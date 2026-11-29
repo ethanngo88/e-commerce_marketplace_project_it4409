@@ -9,8 +9,10 @@ import { RolesGuard } from './common/guards/roles.guard';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
 import { validateEnv } from './config/env.validation';
 import { HealthController } from './health/health.controller';
+import { AdminModule } from './modules/admin/admin.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CategoriesModule } from './modules/categories/categories.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 import { ProductsModule } from './modules/products/products.module';
 import { SellersModule } from './modules/sellers/sellers.module';
 import { UsersModule } from './modules/users/users.module';
@@ -39,6 +41,8 @@ import { UploadModule } from './upload/upload.module';
     SellersModule,
     CategoriesModule,
     ProductsModule,
+    NotificationsModule,
+    AdminModule,
   ],
   controllers: [HealthController],
   providers: [

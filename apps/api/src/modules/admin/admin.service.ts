@@ -1,0 +1,1240 @@
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { Role } from '../../common/auth/auth-user';
+import { AppException, ErrorCode } from '../../common/errors/error-codes';
+import { DomainEvent } from '../../common/events/domain-events';
+import { Paginated } from '../../common/pagination/paginated';
+import {
+  OrderStatus,
+  PaymentMethod,
+  PaymentStatus,
+  Prisma,
+  ProductStatus,
+  SellerOrderStatus,
+  SellerStatus,
+  UserStatus,
+} from '../../generated/prisma/client';
+import { PrismaService } from '../../prisma/prisma.service';
+import { RedisService } from '../../redis/redis.service';
+import { TokenService } from '../auth/token.service';
+import { resolveDateRange } from '../sellers/sellers.service';
+import {
+  AdminCancelSellerOrderDto,
+  AdminRefundPaymentDto,
+  UpdateAdminProductStatusDto,
+  UpdateReviewVisibilityDto,
+  UpdateUserStatusDto,
+} from './dto/admin-action.dto';
+import {
+  AdminOrdersQueryDto,
+  AdminPaymentsQueryDto,
+  AdminProductsQueryDto,
+  AdminRevenueQueryDto,
+  AdminReviewsQueryDto,
+  AdminSellersQueryDto,
+  AdminTopStoresQueryDto,
+  AdminUsersQueryDto,
+} from './dto/admin-query.dto';
+import {
+  AdminDailyRevenueDto,
+  AdminOrderDetailDto,
+  AdminOrderSummaryDto,
+  AdminPaymentItemDto,
+  AdminProductItemDto,
+  AdminReviewItemDto,
+  AdminSellerDetailDto,
+  AdminSellerOrderDto,
+  AdminSellerSummaryDto,
+  AdminStatsOverviewDto,
+  AdminTopStoreDto,
+  AdminUserDetailDto,
+  AdminUserItemDto,
+} from './dto/admin-response.dto';
+
+/** Khóa cache Redis cho thống kê tổng quan Admin (doc 03 mục 9: TTL 5 phút). */
+export const ADMIN_STATS_OVERVIEW_CACHE_KEY = 'admin:stats:overview';
+export const ADMIN_STATS_OVERVIEW_TTL_SECONDS = 300;
+
+const DEFAULT_STATS_DAYS = 30;
+const MAX_REVENUE_RANGE_DAYS = 90;
+
+const ADMIN_USER_SELECT = {
+  id: true,
+  email: true,
+  fullName: true,
+  phone: true,
+  avatarUrl: true,
+  status: true,
+  createdAt: true,
+  userRoles: { select: { role: { select: { name: true } } } },
+  seller: { select: { status: true } },
+} satisfies Prisma.UserSelect;
+
+const ADMIN_SELLER_ORDER_SELECT = {
+  id: true,
+  code: true,
+  status: true,
+  subtotal: true,
+  shippingFee: true,
+  total: true,
+  cancelReason: true,
+  confirmedAt: true,
+  shippedAt: true,
+  deliveredAt: true,
+  completedAt: true,
+  cancelledAt: true,
+  store: { select: { id: true, name: true, slug: true } },
+  items: {
+    orderBy: { createdAt: 'asc' as const },
+    select: {
+      id: true,
+      productId: true,
+      variantId: true,
+      productName: true,
+      variantName: true,
+      sku: true,
+      imageUrl: true,
+      unitPrice: true,
+      quantity: true,
+      lineTotal: true,
+    },
+  },
+} satisfies Prisma.SellerOrderSelect;
+
+type AdminUserRecord = Prisma.UserGetPayload<{
+  select: typeof ADMIN_USER_SELECT;
+}>;
+
+type AdminSellerOrderRecord = Prisma.SellerOrderGetPayload<{
+  select: typeof ADMIN_SELLER_ORDER_SELECT;
+}>;
+
+@Injectable()
+export class AdminService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly tokens: TokenService,
+    private readonly redis: RedisService,
+    private readonly events: EventEmitter2,
+  ) {}
+
+  // ===========================================================================
+  // 14.1 NGƯỜI DÙNG
+  // ===========================================================================
+
+  async listUsers(
+    query: AdminUsersQueryDto,
+  ): Promise<Paginated<AdminUserItemDto>> {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const where: Prisma.UserWhereInput = {
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.role
+        ? { userRoles: { some: { role: { name: query.role } } } }
+        : {}),
+      ...(query.q
+        ? {
+            OR: [
+              { email: { contains: query.q, mode: 'insensitive' } },
+              { fullName: { contains: query.q, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    };
+
+    const [rows, total] = await Promise.all([
+      this.prisma.user.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        select: ADMIN_USER_SELECT,
+      }),
+      this.prisma.user.count({ where }),
+    ]);
+
+    return Paginated.of(rows.map(toAdminUserItem), page, limit, total);
+  }
+
+  async getUserDetail(userId: string): Promise<AdminUserDetailDto> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        ...ADMIN_USER_SELECT,
+        _count: { select: { orders: true } },
+        seller: {
+          select: {
+            id: true,
+            businessName: true,
+            phone: true,
+            status: true,
+            store: { select: { name: true, slug: true } },
+          },
+        },
+      },
+    });
+    if (!user) {
+      throw userNotFound();
+    }
+
+    return {
+      ...toAdminUserItem(user),
+      orderCount: user._count.orders,
+      seller: user.seller
+        ? {
+            id: user.seller.id,
+            businessName: user.seller.businessName,
+            phone: user.seller.phone,
+            status: user.seller.status,
+            storeName: user.seller.store?.name ?? null,
+            storeSlug: user.seller.store?.slug ?? null,
+          }
+        : null,
+    };
+  }
+
+  async updateUserStatus(
+    adminUserId: string,
+    targetUserId: string,
+    dto: UpdateUserStatusDto,
+  ): Promise<AdminUserItemDto> {
+    if (targetUserId === adminUserId && dto.status === UserStatus.BANNED) {
+      throw new AppException(
+        ErrorCode.CANNOT_BAN_SELF,
+        'Không thể tự khóa tài khoản quản trị của chính mình',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    const existing = await this.prisma.user.findUnique({
+      where: { id: targetUserId },
+      select: { id: true },
+    });
+    if (!existing) {
+      throw userNotFound();
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const user = await tx.user.update({
+        where: { id: targetUserId },
+        data: { status: dto.status },
+        select: ADMIN_USER_SELECT,
+      });
+
+      if (dto.status === UserStatus.BANNED) {
+        await this.tokens.revokeAllForUser(targetUserId, tx);
+      }
+
+      return user;
+    });
+
+    return toAdminUserItem(updated);
+  }
+
+  // ===========================================================================
+  // 14.2 NGƯỜI BÁN
+  // ===========================================================================
+
+  async listSellers(
+    query: AdminSellersQueryDto,
+  ): Promise<Paginated<AdminSellerSummaryDto>> {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const where: Prisma.SellerWhereInput = {
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.q
+        ? {
+            OR: [
+              { businessName: { contains: query.q, mode: 'insensitive' } },
+              { store: { name: { contains: query.q, mode: 'insensitive' } } },
+              { user: { email: { contains: query.q, mode: 'insensitive' } } },
+              {
+                user: { fullName: { contains: query.q, mode: 'insensitive' } },
+              },
+            ],
+          }
+        : {}),
+    };
+
+    const [rows, total] = await Promise.all([
+      this.prisma.seller.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          userId: true,
+          businessName: true,
+          phone: true,
+          taxCode: true,
+          status: true,
+          rejectionReason: true,
+          approvedAt: true,
+          createdAt: true,
+          store: {
+            select: { id: true, name: true, slug: true, logoUrl: true },
+          },
+          user: {
+            select: { id: true, email: true, fullName: true, status: true },
+          },
+        },
+      }),
+      this.prisma.seller.count({ where }),
+    ]);
+
+    return Paginated.of(rows, page, limit, total);
+  }
+
+  async getSellerDetail(sellerId: string): Promise<AdminSellerDetailDto> {
+    const seller = await this.prisma.seller.findUnique({
+      where: { id: sellerId },
+      select: {
+        id: true,
+        userId: true,
+        businessName: true,
+        phone: true,
+        taxCode: true,
+        status: true,
+        rejectionReason: true,
+        approvedAt: true,
+        createdAt: true,
+        updatedAt: true,
+        store: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            description: true,
+            logoUrl: true,
+            createdAt: true,
+            updatedAt: true,
+            _count: {
+              select: { products: { where: { deletedAt: null } } },
+            },
+          },
+        },
+        user: {
+          select: {
+            id: true,
+            email: true,
+            fullName: true,
+            phone: true,
+            status: true,
+            createdAt: true,
+          },
+        },
+      },
+    });
+    if (!seller) {
+      throw new AppException(
+        ErrorCode.SELLER_NOT_FOUND,
+        'Không tìm thấy hồ sơ người bán',
+        HttpStatus.NOT_FOUND,
+      );
+    }
+
+    const { store, user, ...sellerData } = seller;
+    return {
+      seller: sellerData,
+      store: store
+        ? {
+            id: store.id,
+            name: store.name,
+            slug: store.slug,
+            description: store.description,
+            logoUrl: store.logoUrl,
+            productCount: store._count.products,
+            createdAt: store.createdAt,
+            updatedAt: store.updatedAt,
+          }
+        : null,
+      user,
+    };
+  }
+
+  // ===========================================================================
+  // 14.3 SẢN PHẨM & REVIEW
+  // ===========================================================================
+
+  async listProducts(
+    query: AdminProductsQueryDto,
+  ): Promise<Paginated<AdminProductItemDto>> {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const where: Prisma.ProductWhereInput = {
+      deletedAt: null,
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.storeId ? { storeId: query.storeId } : {}),
+      ...(query.categoryId ? { categoryId: query.categoryId } : {}),
+      ...(query.q
+        ? {
+            OR: [
+              { name: { contains: query.q, mode: 'insensitive' } },
+              { store: { name: { contains: query.q, mode: 'insensitive' } } },
+            ],
+          }
+        : {}),
+    };
+
+    const [rows, total] = await Promise.all([
+      this.prisma.product.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          status: true,
+          minPrice: true,
+          ratingAvg: true,
+          ratingCount: true,
+          soldCount: true,
+          createdAt: true,
+          store: { select: { id: true, name: true, slug: true } },
+          category: { select: { id: true, name: true, slug: true } },
+          images: {
+            orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+            take: 1,
+            select: { url: true },
+          },
+        },
+      }),
+      this.prisma.product.count({ where }),
+    ]);
+
+    const items: AdminProductItemDto[] = rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      slug: row.slug,
+      status: row.status,
+      minPrice: row.minPrice,
+      ratingAvg: Number(row.ratingAvg),
+      ratingCount: row.ratingCount,
+      soldCount: row.soldCount,
+      thumbnail: row.images[0]?.url ?? null,
+      store: row.store,
+      category: row.category,
+      createdAt: row.createdAt,
+    }));
+
+    return Paginated.of(items, page, limit, total);
+  }
+
+  async updateProductStatus(
+    productId: string,
+    dto: UpdateAdminProductStatusDto,
+  ): Promise<{ id: string; status: ProductStatus }> {
+    const existing = await this.prisma.product.findFirst({
+      where: { id: productId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!existing) {
+      throw new AppException(
+        ErrorCode.PRODUCT_NOT_FOUND,
+        'Không tìm thấy sản phẩm',
+        HttpStatus.NOT_FOUND,
+      );
+    }
+
+    return this.prisma.product.update({
+      where: { id: productId },
+      data: { status: dto.status as ProductStatus },
+      select: { id: true, status: true },
+    });
+  }
+
+  async listReviews(
+    query: AdminReviewsQueryDto,
+  ): Promise<Paginated<AdminReviewItemDto>> {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const where: Prisma.ReviewWhereInput = {
+      ...(query.productId ? { productId: query.productId } : {}),
+      ...(query.isHidden !== undefined ? { isHidden: query.isHidden } : {}),
+    };
+
+    const [rows, total] = await Promise.all([
+      this.prisma.review.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          rating: true,
+          comment: true,
+          isHidden: true,
+          createdAt: true,
+          product: { select: { id: true, name: true, slug: true } },
+          user: { select: { id: true, email: true, fullName: true } },
+        },
+      }),
+      this.prisma.review.count({ where }),
+    ]);
+
+    return Paginated.of(rows, page, limit, total);
+  }
+
+  /**
+   * Ẩn hoặc hiện review (doc 05 mục 14.3) và tính lại ratingAvg, ratingCount
+   * của sản phẩm từ các review đang hiển thị trong cùng transaction.
+   */
+  async updateReviewVisibility(
+    reviewId: string,
+    dto: UpdateReviewVisibilityDto,
+  ): Promise<AdminReviewItemDto> {
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.review.findUnique({
+        where: { id: reviewId },
+        select: { id: true, productId: true },
+      });
+      if (!existing) {
+        throw new AppException(
+          ErrorCode.REVIEW_NOT_FOUND,
+          'Không tìm thấy đánh giá',
+          HttpStatus.NOT_FOUND,
+        );
+      }
+
+      const updated = await tx.review.update({
+        where: { id: reviewId },
+        data: { isHidden: dto.isHidden },
+        select: {
+          id: true,
+          rating: true,
+          comment: true,
+          isHidden: true,
+          createdAt: true,
+          product: { select: { id: true, name: true, slug: true } },
+          user: { select: { id: true, email: true, fullName: true } },
+        },
+      });
+
+      const agg = await tx.review.aggregate({
+        where: { productId: existing.productId, isHidden: false },
+        _count: { _all: true },
+        _avg: { rating: true },
+      });
+
+      const ratingCount = agg._count._all;
+      const ratingAvg =
+        ratingCount > 0 && agg._avg.rating !== null
+          ? Math.round(agg._avg.rating * 100) / 100
+          : 0;
+
+      await tx.product.update({
+        where: { id: existing.productId },
+        data: { ratingCount, ratingAvg },
+      });
+
+      return updated;
+    });
+  }
+
+  // ===========================================================================
+  // 14.4 ĐƠN HÀNG & THANH TOÁN
+  // ===========================================================================
+
+  async listOrders(
+    query: AdminOrdersQueryDto,
+  ): Promise<Paginated<AdminOrderSummaryDto>> {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+
+    let createdAtFilter: Prisma.DateTimeFilter | undefined;
+    if (query.from || query.to) {
+      const range = resolveDateRange(query.from, query.to, DEFAULT_STATS_DAYS);
+      createdAtFilter = {
+        ...(query.from ? { gte: range.fromDate } : {}),
+        ...(query.to ? { lte: range.toDate } : {}),
+      };
+    }
+
+    const where: Prisma.OrderWhereInput = {
+      ...(query.status ? { status: query.status } : {}),
+      ...(createdAtFilter ? { createdAt: createdAtFilter } : {}),
+      ...(query.q
+        ? {
+            OR: [
+              { code: { contains: query.q, mode: 'insensitive' } },
+              {
+                customer: { email: { contains: query.q, mode: 'insensitive' } },
+              },
+            ],
+          }
+        : {}),
+    };
+
+    const [rows, total] = await Promise.all([
+      this.prisma.order.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          code: true,
+          status: true,
+          paymentMethod: true,
+          subtotal: true,
+          shippingFee: true,
+          total: true,
+          createdAt: true,
+          customer: { select: { id: true, email: true, fullName: true } },
+          _count: { select: { sellerOrders: true } },
+          payments: {
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+            select: { status: true },
+          },
+        },
+      }),
+      this.prisma.order.count({ where }),
+    ]);
+
+    const items: AdminOrderSummaryDto[] = rows.map((row) => ({
+      id: row.id,
+      code: row.code,
+      status: row.status,
+      paymentMethod: row.paymentMethod,
+      subtotal: row.subtotal,
+      shippingFee: row.shippingFee,
+      total: row.total,
+      customer: row.customer,
+      sellerOrderCount: row._count.sellerOrders,
+      latestPaymentStatus: row.payments[0]?.status ?? null,
+      createdAt: row.createdAt,
+    }));
+
+    return Paginated.of(items, page, limit, total);
+  }
+
+  async getOrderDetail(orderId: string): Promise<AdminOrderDetailDto> {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      select: {
+        id: true,
+        code: true,
+        status: true,
+        paymentMethod: true,
+        shippingName: true,
+        shippingPhone: true,
+        shippingAddress: true,
+        subtotal: true,
+        shippingFee: true,
+        total: true,
+        note: true,
+        createdAt: true,
+        customer: { select: { id: true, email: true, fullName: true } },
+        sellerOrders: {
+          orderBy: { code: 'asc' },
+          select: ADMIN_SELLER_ORDER_SELECT,
+        },
+        payments: {
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            orderId: true,
+            method: true,
+            amount: true,
+            status: true,
+            providerTxnId: true,
+            expiresAt: true,
+            paidAt: true,
+            createdAt: true,
+          },
+        },
+      },
+    });
+    if (!order) {
+      throw orderNotFound();
+    }
+
+    return {
+      id: order.id,
+      code: order.code,
+      status: order.status,
+      paymentMethod: order.paymentMethod,
+      shippingName: order.shippingName,
+      shippingPhone: order.shippingPhone,
+      shippingAddress: order.shippingAddress,
+      subtotal: order.subtotal,
+      shippingFee: order.shippingFee,
+      total: order.total,
+      note: order.note,
+      customer: order.customer,
+      sellerOrderCount: order.sellerOrders.length,
+      latestPaymentStatus: order.payments[0]?.status ?? null,
+      sellerOrders: order.sellerOrders,
+      payments: order.payments.map((p) => ({
+        ...p,
+        orderCode: order.code,
+      })),
+      createdAt: order.createdAt,
+    };
+  }
+
+  /**
+   * Hủy một seller order ở trạng thái PENDING hoặc CONFIRMED (doc 04 mục 5 & doc 05 mục 14.4).
+   * Trong cùng transaction: hoàn tồn kho theo thứ tự variantId, cập nhật trạng thái đơn tổng
+   * và đánh dấu thanh toán PAID → REFUND_PENDING (hoặc COD PENDING → CANCELLED).
+   */
+  async cancelSellerOrder(
+    sellerOrderId: string,
+    dto: AdminCancelSellerOrderDto,
+  ): Promise<AdminSellerOrderDto> {
+    const result = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.sellerOrder.findUnique({
+        where: { id: sellerOrderId },
+        select: {
+          id: true,
+          code: true,
+          orderId: true,
+          status: true,
+          store: { select: { name: true } },
+          items: { select: { variantId: true, quantity: true } },
+          order: {
+            select: {
+              id: true,
+              customerId: true,
+              status: true,
+              paymentMethod: true,
+              sellerOrders: { select: { id: true, status: true } },
+              payments: { select: { id: true, status: true, method: true } },
+            },
+          },
+        },
+      });
+      if (!existing) {
+        throw orderNotFound();
+      }
+
+      if (
+        existing.status !== SellerOrderStatus.PENDING &&
+        existing.status !== SellerOrderStatus.CONFIRMED
+      ) {
+        throw invalidTransition(
+          `Không thể hủy kiện hàng đang ở trạng thái ${existing.status}`,
+        );
+      }
+
+      const now = new Date();
+      const updated = await tx.sellerOrder.update({
+        where: { id: existing.id },
+        data: {
+          status: SellerOrderStatus.CANCELLED,
+          cancelReason: dto.reason,
+          cancelledAt: now,
+        },
+        select: ADMIN_SELLER_ORDER_SELECT,
+      });
+
+      // Hoàn tồn kho theo thứ tự variantId tăng dần để tránh deadlock.
+      const qtyByVariant = new Map<string, number>();
+      for (const item of existing.items) {
+        qtyByVariant.set(
+          item.variantId,
+          (qtyByVariant.get(item.variantId) ?? 0) + item.quantity,
+        );
+      }
+      const sortedVariantIds = [...qtyByVariant.keys()].sort();
+      for (const variantId of sortedVariantIds) {
+        const qty = qtyByVariant.get(variantId) ?? 0;
+        if (qty > 0) {
+          await tx.inventory.updateMany({
+            where: { variantId },
+            data: { quantity: { increment: qty } },
+          });
+        }
+      }
+
+      // Tính lại trạng thái đơn tổng.
+      const nextOrderStatus = computeOrderStatus(
+        existing.order.status,
+        existing.order.sellerOrders.map((so) =>
+          so.id === existing.id ? SellerOrderStatus.CANCELLED : so.status,
+        ),
+      );
+      if (nextOrderStatus !== existing.order.status) {
+        await tx.order.update({
+          where: { id: existing.order.id },
+          data: { status: nextOrderStatus },
+        });
+      }
+
+      // Cập nhật thanh toán (PAID → REFUND_PENDING; COD PENDING + toàn đơn hủy → CANCELLED).
+      const paidPayment = existing.order.payments.find(
+        (p) => p.status === PaymentStatus.PAID,
+      );
+      if (paidPayment) {
+        await tx.payment.update({
+          where: { id: paidPayment.id },
+          data: { status: PaymentStatus.REFUND_PENDING },
+        });
+      } else if (
+        nextOrderStatus === OrderStatus.CANCELLED &&
+        existing.order.paymentMethod === PaymentMethod.COD
+      ) {
+        const pendingCod = existing.order.payments.find(
+          (p) => p.status === PaymentStatus.PENDING,
+        );
+        if (pendingCod) {
+          await tx.payment.update({
+            where: { id: pendingCod.id },
+            data: { status: PaymentStatus.CANCELLED },
+          });
+        }
+      }
+
+      return {
+        sellerOrder: updated,
+        eventPayload: {
+          orderId: existing.order.id,
+          sellerOrderId: existing.id,
+          sellerOrderCode: existing.code,
+          customerId: existing.order.customerId,
+          storeName: existing.store.name,
+          status: SellerOrderStatus.CANCELLED,
+          reason: dto.reason,
+        },
+      };
+    });
+
+    this.events.emit(
+      DomainEvent.SELLER_ORDER_STATUS_CHANGED,
+      result.eventPayload,
+    );
+    return result.sellerOrder;
+  }
+
+  /**
+   * Hoàn tất một seller order thay khách (DELIVERED → COMPLETED, doc 04 mục 5 & doc 05 mục 14.4).
+   * Cộng soldCount cho sản phẩm, tính lại trạng thái đơn tổng và đánh dấu COD đã trả tiền.
+   */
+  async completeSellerOrder(
+    sellerOrderId: string,
+  ): Promise<AdminSellerOrderDto> {
+    const result = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.sellerOrder.findUnique({
+        where: { id: sellerOrderId },
+        select: {
+          id: true,
+          code: true,
+          orderId: true,
+          status: true,
+          store: { select: { name: true } },
+          items: { select: { productId: true, quantity: true } },
+          order: {
+            select: {
+              id: true,
+              customerId: true,
+              status: true,
+              paymentMethod: true,
+              sellerOrders: { select: { id: true, status: true } },
+              payments: { select: { id: true, status: true, method: true } },
+            },
+          },
+        },
+      });
+      if (!existing) {
+        throw orderNotFound();
+      }
+
+      if (existing.status !== SellerOrderStatus.DELIVERED) {
+        throw invalidTransition(
+          `Chỉ có thể hoàn tất kiện hàng đang ở trạng thái DELIVERED (hiện tại: ${existing.status})`,
+        );
+      }
+
+      const now = new Date();
+      const updated = await tx.sellerOrder.update({
+        where: { id: existing.id },
+        data: {
+          status: SellerOrderStatus.COMPLETED,
+          completedAt: now,
+        },
+        select: ADMIN_SELLER_ORDER_SELECT,
+      });
+
+      // Cộng soldCount theo từng productId.
+      const qtyByProduct = new Map<string, number>();
+      for (const item of existing.items) {
+        qtyByProduct.set(
+          item.productId,
+          (qtyByProduct.get(item.productId) ?? 0) + item.quantity,
+        );
+      }
+      for (const [productId, qty] of qtyByProduct.entries()) {
+        if (qty > 0) {
+          await tx.product.update({
+            where: { id: productId },
+            data: { soldCount: { increment: qty } },
+          });
+        }
+      }
+
+      const updatedStatuses = existing.order.sellerOrders.map((so) =>
+        so.id === existing.id ? SellerOrderStatus.COMPLETED : so.status,
+      );
+      const nextOrderStatus = computeOrderStatus(
+        existing.order.status,
+        updatedStatuses,
+      );
+      if (nextOrderStatus !== existing.order.status) {
+        await tx.order.update({
+          where: { id: existing.order.id },
+          data: { status: nextOrderStatus },
+        });
+      }
+
+      // COD chuyển sang PAID khi mọi kiện không hủy đều đã giao hoặc hoàn tất.
+      if (existing.order.paymentMethod === PaymentMethod.COD) {
+        const nonCancelled = updatedStatuses.filter(
+          (s) => s !== SellerOrderStatus.CANCELLED,
+        );
+        const allDeliveredOrCompleted =
+          nonCancelled.length > 0 &&
+          nonCancelled.every(
+            (s) =>
+              s === SellerOrderStatus.DELIVERED ||
+              s === SellerOrderStatus.COMPLETED,
+          );
+        if (allDeliveredOrCompleted) {
+          const pendingCod = existing.order.payments.find(
+            (p) => p.status === PaymentStatus.PENDING,
+          );
+          if (pendingCod) {
+            await tx.payment.update({
+              where: { id: pendingCod.id },
+              data: { status: PaymentStatus.PAID, paidAt: now },
+            });
+          }
+        }
+      }
+
+      return {
+        sellerOrder: updated,
+        eventPayload: {
+          orderId: existing.order.id,
+          sellerOrderId: existing.id,
+          sellerOrderCode: existing.code,
+          customerId: existing.order.customerId,
+          storeName: existing.store.name,
+          status: SellerOrderStatus.COMPLETED,
+        },
+      };
+    });
+
+    this.events.emit(
+      DomainEvent.SELLER_ORDER_STATUS_CHANGED,
+      result.eventPayload,
+    );
+    return result.sellerOrder;
+  }
+
+  async listPayments(
+    query: AdminPaymentsQueryDto,
+  ): Promise<Paginated<AdminPaymentItemDto>> {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const where: Prisma.PaymentWhereInput = {
+      ...(query.status ? { status: query.status } : {}),
+    };
+
+    const [rows, total] = await Promise.all([
+      this.prisma.payment.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          orderId: true,
+          method: true,
+          amount: true,
+          status: true,
+          providerTxnId: true,
+          expiresAt: true,
+          paidAt: true,
+          createdAt: true,
+          order: { select: { code: true } },
+        },
+      }),
+      this.prisma.payment.count({ where }),
+    ]);
+
+    const items: AdminPaymentItemDto[] = rows.map(({ order, ...payment }) => ({
+      ...payment,
+      orderCode: order.code,
+    }));
+
+    return Paginated.of(items, page, limit, total);
+  }
+
+  async refundPayment(
+    paymentId: string,
+    dto: AdminRefundPaymentDto,
+  ): Promise<AdminPaymentItemDto> {
+    const existing = await this.prisma.payment.findUnique({
+      where: { id: paymentId },
+      select: {
+        id: true,
+        status: true,
+        providerPayload: true,
+      },
+    });
+    if (!existing) {
+      throw new AppException(
+        ErrorCode.PAYMENT_NOT_FOUND,
+        'Không tìm thấy giao dịch thanh toán',
+        HttpStatus.NOT_FOUND,
+      );
+    }
+
+    if (existing.status !== PaymentStatus.REFUND_PENDING) {
+      throw invalidTransition(
+        `Chỉ xác nhận hoàn tiền cho giao dịch ở trạng thái REFUND_PENDING (hiện tại: ${existing.status})`,
+      );
+    }
+
+    const basePayload =
+      existing.providerPayload !== null &&
+      typeof existing.providerPayload === 'object' &&
+      !Array.isArray(existing.providerPayload)
+        ? (existing.providerPayload as Record<string, unknown>)
+        : {};
+
+    const nextPayload: Prisma.InputJsonValue = {
+      ...basePayload,
+      refundedAt: new Date().toISOString(),
+      ...(dto.note ? { refundNote: dto.note } : {}),
+    } as Prisma.InputJsonValue;
+
+    const updated = await this.prisma.payment.update({
+      where: { id: paymentId },
+      data: {
+        status: PaymentStatus.REFUNDED,
+        providerPayload: nextPayload,
+      },
+      select: {
+        id: true,
+        orderId: true,
+        method: true,
+        amount: true,
+        status: true,
+        providerTxnId: true,
+        expiresAt: true,
+        paidAt: true,
+        createdAt: true,
+        order: { select: { code: true } },
+      },
+    });
+
+    const { order, ...payment } = updated;
+    return { ...payment, orderCode: order.code };
+  }
+
+  // ===========================================================================
+  // 14.5 THỐNG KÊ TOÀN SÀN
+  // ===========================================================================
+
+  async getOverviewStats(): Promise<AdminStatsOverviewDto> {
+    const cached = await this.redis.getJson<AdminStatsOverviewDto>(
+      ADMIN_STATS_OVERVIEW_CACHE_KEY,
+    );
+    if (cached) {
+      return cached;
+    }
+
+    const [
+      userCount,
+      sellerCount,
+      pendingSellerCount,
+      productCount,
+      orderCount,
+      revenueAgg,
+    ] = await Promise.all([
+      this.prisma.user.count(),
+      this.prisma.seller.count({ where: { status: SellerStatus.APPROVED } }),
+      this.prisma.seller.count({ where: { status: SellerStatus.PENDING } }),
+      this.prisma.product.count({ where: { deletedAt: null } }),
+      this.prisma.order.count(),
+      this.prisma.sellerOrder.aggregate({
+        where: { status: SellerOrderStatus.COMPLETED },
+        _sum: { total: true },
+      }),
+    ]);
+
+    const overview: AdminStatsOverviewDto = {
+      userCount,
+      sellerCount,
+      pendingSellerCount,
+      productCount,
+      orderCount,
+      revenue: revenueAgg._sum.total ?? 0,
+    };
+
+    await this.redis.setJson(
+      ADMIN_STATS_OVERVIEW_CACHE_KEY,
+      overview,
+      ADMIN_STATS_OVERVIEW_TTL_SECONDS,
+    );
+
+    return overview;
+  }
+
+  async getDailyRevenue(
+    query: AdminRevenueQueryDto,
+  ): Promise<AdminDailyRevenueDto[]> {
+    const { fromDate, toDate } = resolveDateRange(
+      query.from,
+      query.to,
+      DEFAULT_STATS_DAYS,
+      MAX_REVENUE_RANGE_DAYS,
+    );
+
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        date: string;
+        revenue: bigint | number;
+        order_count: bigint | number;
+      }>
+    >(Prisma.sql`
+      SELECT
+        to_char(completed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS date,
+        COALESCE(SUM(total), 0)::bigint AS revenue,
+        COUNT(*)::bigint AS order_count
+      FROM seller_orders
+      WHERE status = 'COMPLETED'::"seller_order_status"
+        AND completed_at >= ${fromDate}
+        AND completed_at <= ${toDate}
+      GROUP BY 1
+      ORDER BY 1 ASC
+    `);
+
+    return rows.map((row) => ({
+      date: row.date,
+      revenue: Number(row.revenue),
+      orderCount: Number(row.order_count),
+    }));
+  }
+
+  async getTopStores(
+    query: AdminTopStoresQueryDto,
+  ): Promise<AdminTopStoreDto[]> {
+    const { fromDate, toDate } = resolveDateRange(
+      query.from,
+      query.to,
+      DEFAULT_STATS_DAYS,
+    );
+    const limit = query.limit ?? 5;
+
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        store_id: string;
+        name: string;
+        revenue: bigint | number;
+        order_count: bigint | number;
+      }>
+    >(Prisma.sql`
+      SELECT
+        s.id AS store_id,
+        s.name AS name,
+        COALESCE(SUM(so.total), 0)::bigint AS revenue,
+        COUNT(*)::bigint AS order_count
+      FROM seller_orders so
+      INNER JOIN stores s ON s.id = so.store_id
+      WHERE so.status = 'COMPLETED'::"seller_order_status"
+        AND so.completed_at >= ${fromDate}
+        AND so.completed_at <= ${toDate}
+      GROUP BY s.id, s.name
+      ORDER BY revenue DESC, order_count DESC, s.id ASC
+      LIMIT ${limit}
+    `);
+
+    return rows.map((row) => ({
+      storeId: row.store_id,
+      name: row.name,
+      revenue: Number(row.revenue),
+      orderCount: Number(row.order_count),
+    }));
+  }
+}
+
+function toAdminUserItem(record: AdminUserRecord): AdminUserItemDto {
+  return {
+    id: record.id,
+    email: record.email,
+    fullName: record.fullName,
+    phone: record.phone,
+    avatarUrl: record.avatarUrl,
+    status: record.status,
+    roles: record.userRoles
+      .map((ur) => ur.role.name as Role)
+      .filter((r) => Object.values(Role).includes(r)),
+    sellerStatus: record.seller?.status ?? null,
+    createdAt: record.createdAt,
+  };
+}
+
+/**
+ * Tính lại trạng thái đơn tổng `orders.status` từ danh sách trạng thái các kiện `seller_orders`
+ * theo đúng state machine docs/04_Database_Design.md mục 5.2.
+ */
+export function computeOrderStatus(
+  currentStatus: OrderStatus,
+  sellerOrderStatuses: SellerOrderStatus[],
+): OrderStatus {
+  if (sellerOrderStatuses.length === 0) {
+    return currentStatus;
+  }
+
+  const allCancelled = sellerOrderStatuses.every(
+    (s) => s === SellerOrderStatus.CANCELLED,
+  );
+  if (allCancelled) {
+    return OrderStatus.CANCELLED;
+  }
+
+  const allTerminal = sellerOrderStatuses.every(
+    (s) =>
+      s === SellerOrderStatus.COMPLETED || s === SellerOrderStatus.CANCELLED,
+  );
+  const hasCompleted = sellerOrderStatuses.some(
+    (s) => s === SellerOrderStatus.COMPLETED,
+  );
+  if (allTerminal && hasCompleted) {
+    return OrderStatus.COMPLETED;
+  }
+
+  return currentStatus;
+}
+
+function userNotFound(): AppException {
+  return new AppException(
+    ErrorCode.USER_NOT_FOUND,
+    'Không tìm thấy người dùng',
+    HttpStatus.NOT_FOUND,
+  );
+}
+
+function orderNotFound(): AppException {
+  return new AppException(
+    ErrorCode.ORDER_NOT_FOUND,
+    'Không tìm thấy đơn hàng',
+    HttpStatus.NOT_FOUND,
+  );
+}
+
+function invalidTransition(message: string): AppException {
+  return new AppException(
+    ErrorCode.INVALID_STATUS_TRANSITION,
+    message,
+    HttpStatus.CONFLICT,
+  );
+}
+
+export type { AdminSellerOrderRecord };
