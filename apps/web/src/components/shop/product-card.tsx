@@ -1,0 +1,61 @@
+import { Star } from "lucide-react";
+import Link from "next/link";
+import { SafeImage } from "@/components/shop/safe-image";
+import { Card, CardContent } from "@/components/ui/card";
+import { formatNumber, formatVnd } from "@/lib/format";
+import type { ProductSummary } from "@/types/shop";
+
+interface ProductCardProps {
+  product: ProductSummary;
+}
+
+export function ProductCard({ product }: ProductCardProps) {
+  return (
+    <Card
+      className="group overflow-hidden py-0 transition-shadow hover:shadow-md"
+      data-testid={`product-card-${product.slug}`}
+    >
+      <Link
+        href={`/products/${product.slug}`}
+        className="relative block aspect-square w-full overflow-hidden bg-muted"
+      >
+        <SafeImage
+          src={product.thumbnailUrl}
+          alt={product.name}
+          className="transition-transform duration-300 group-hover:scale-105"
+        />
+      </Link>
+      <CardContent className="flex flex-1 flex-col justify-between gap-2 p-3.5">
+        <div className="space-y-1">
+          <Link
+            href={`/products/${product.slug}`}
+            className="line-clamp-2 text-sm font-medium leading-snug text-foreground hover:text-primary"
+          >
+            {product.name}
+          </Link>
+          <Link
+            href={`/stores/${product.store.slug}`}
+            className="block truncate text-xs text-muted-foreground hover:underline"
+          >
+            {product.store.name}
+          </Link>
+        </div>
+
+        <div className="space-y-1 pt-1">
+          <p className="text-base font-bold text-primary">
+            {formatVnd(product.minPrice)}
+          </p>
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1">
+              <Star className="size-3.5 fill-amber-400 text-amber-400" />
+              {product.ratingCount > 0
+                ? `${product.ratingAvg.toFixed(1)} (${product.ratingCount})`
+                : "Chưa có đánh giá"}
+            </span>
+            <span>Đã bán {formatNumber(product.soldCount)}</span>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
