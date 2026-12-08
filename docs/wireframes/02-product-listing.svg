@@ -1,0 +1,133 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 860" font-family="Inter, Segoe UI, Arial, sans-serif">
+  <rect width="1200" height="860" fill="#f8fafc"/>
+
+  <!-- Header -->
+  <rect x="0" y="0" width="1200" height="68" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="40" y="41" font-size="20" font-weight="700" fill="#0f172a">Marketplace</text>
+  <rect x="210" y="16" width="520" height="36" rx="8" fill="#ffffff" stroke="#0f172a"/>
+  <text x="228" y="39" font-size="13" fill="#0f172a">ao thun</text>
+  <rect x="738" y="16" width="44" height="36" rx="8" fill="#0f172a"/>
+  <text x="752" y="39" font-size="13" fill="#ffffff">🔍</text>
+  <text x="935" y="39" font-size="12" fill="#334155">Giỏ hàng (2) · Tài khoản</text>
+
+  <!-- Breadcrumb & URL hint -->
+  <text x="40" y="96" font-size="12" fill="#64748b">Trang chủ / Sản phẩm · URL: /products?q=ao+thun&amp;minPrice=100000&amp;sort=best_selling&amp;page=1</text>
+
+  <!-- Filter Sidebar -->
+  <rect x="40" y="114" width="260" height="680" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="60" y="144" font-size="15" font-weight="700" fill="#0f172a">Bộ lọc tìm kiếm</text>
+  <line x1="60" y1="158" x2="280" y2="158" stroke="#e2e8f0"/>
+
+  <!-- Category filter -->
+  <text x="60" y="184" font-size="13" font-weight="600" fill="#0f172a">Danh mục (2 cấp)</text>
+  <text x="60" y="208" font-size="12" fill="#0f172a">☑ Thời trang nam (10)</text>
+  <text x="76" y="230" font-size="12" fill="#2563eb">• Áo nam (6)</text>
+  <text x="76" y="250" font-size="12" fill="#475569">• Quần nam (4)</text>
+  <text x="60" y="274" font-size="12" fill="#475569">☐ Thời trang nữ (12)</text>
+  <text x="60" y="296" font-size="12" fill="#475569">☐ Điện thoại &amp; Phụ kiện (6)</text>
+  <text x="60" y="318" font-size="12" fill="#475569">☐ Nhà cửa &amp; Đời sống (6)</text>
+
+  <line x1="60" y1="338" x2="280" y2="338" stroke="#e2e8f0"/>
+
+  <!-- Price range -->
+  <text x="60" y="364" font-size="13" font-weight="600" fill="#0f172a">Khoảng giá (VND)</text>
+  <rect x="60" y="378" width="100" height="32" rx="6" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="70" y="399" font-size="12" fill="#0f172a">100.000</text>
+  <text x="166" y="399" font-size="12" fill="#64748b">–</text>
+  <rect x="180" y="378" width="100" height="32" rx="6" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="190" y="399" font-size="12" fill="#94a3b8">Tối đa</text>
+
+  <line x1="60" y1="430" x2="280" y2="430" stroke="#e2e8f0"/>
+
+  <!-- Rating filter -->
+  <text x="60" y="456" font-size="13" font-weight="600" fill="#0f172a">Đánh giá tối thiểu</text>
+  <text x="60" y="480" font-size="12" fill="#f59e0b">★★★★★</text><text x="135" y="480" font-size="12" fill="#334155">5 sao</text>
+  <text x="60" y="504" font-size="12" fill="#f59e0b">★★★★☆</text><text x="135" y="504" font-size="12" font-weight="600" fill="#2563eb">Từ 4 sao trở lên</text>
+  <text x="60" y="528" font-size="12" fill="#f59e0b">★★★☆☆</text><text x="135" y="528" font-size="12" fill="#334155">Từ 3 sao trở lên</text>
+
+  <line x1="60" y1="548" x2="280" y2="548" stroke="#e2e8f0"/>
+
+  <!-- In stock -->
+  <text x="60" y="576" font-size="12" fill="#0f172a">☑ Chỉ hiển thị còn hàng (inStock)</text>
+
+  <rect x="60" y="608" width="220" height="36" rx="8" fill="#0f172a"/>
+  <text x="132" y="631" font-size="13" font-weight="600" fill="#ffffff">Áp dụng lọc</text>
+  <rect x="60" y="654" width="220" height="34" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="130" y="676" font-size="12" fill="#475569">Xóa tất cả lọc</text>
+
+  <!-- Main Content -->
+  <!-- Sort bar -->
+  <rect x="320" y="114" width="840" height="52" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="340" y="145" font-size="13" fill="#475569">Tìm thấy <tspan font-weight="700" fill="#0f172a">34</tspan> sản phẩm · Sắp xếp:</text>
+  <rect x="570" y="124" width="90" height="32" rx="6" fill="#f1f5f9"/>
+  <text x="590" y="144" font-size="12" fill="#334155">Mới nhất</text>
+  <rect x="668" y="124" width="90" height="32" rx="6" fill="#0f172a"/>
+  <text x="687" y="144" font-size="12" font-weight="600" fill="#ffffff">Bán chạy</text>
+  <rect x="766" y="124" width="92" height="32" rx="6" fill="#f1f5f9"/>
+  <text x="784" y="144" font-size="12" fill="#334155">Giá tăng</text>
+  <rect x="866" y="124" width="92" height="32" rx="6" fill="#f1f5f9"/>
+  <text x="884" y="144" font-size="12" fill="#334155">Giá giảm</text>
+  <rect x="966" y="124" width="90" height="32" rx="6" fill="#f1f5f9"/>
+  <text x="984" y="144" font-size="12" fill="#334155">Đánh giá</text>
+
+  <!-- 3x2 Product Cards -->
+  <g transform="translate(320,182)">
+    <!-- Row 1 -->
+    <rect x="0" y="0" width="268" height="266" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+    <rect x="14" y="14" width="240" height="142" rx="8" fill="#e2e8f0"/>
+    <text x="14" y="180" font-size="14" font-weight="600" fill="#0f172a">Áo thun cotton basic</text>
+    <text x="14" y="204" font-size="15" font-weight="700" fill="#dc2626">150.000₫</text>
+    <text x="14" y="226" font-size="12" fill="#f59e0b">★ 4.8 (120) · Đã bán 340</text>
+    <text x="14" y="248" font-size="11" fill="#64748b">Thời Trang An</text>
+
+    <rect x="286" y="0" width="268" height="266" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+    <rect x="300" y="14" width="240" height="142" rx="8" fill="#e2e8f0"/>
+    <text x="300" y="180" font-size="14" font-weight="600" fill="#0f172a">Áo thun oversize cổ tròn</text>
+    <text x="300" y="204" font-size="15" font-weight="700" fill="#dc2626">199.000₫</text>
+    <text x="300" y="226" font-size="12" fill="#f59e0b">★ 4.7 (62) · Đã bán 180</text>
+    <text x="300" y="248" font-size="11" fill="#64748b">Thời Trang An</text>
+
+    <rect x="572" y="0" width="268" height="266" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+    <rect x="586" y="14" width="240" height="142" rx="8" fill="#e2e8f0"/>
+    <text x="586" y="180" font-size="14" font-weight="600" fill="#0f172a">Áo thun nữ croptop</text>
+    <text x="586" y="204" font-size="15" font-weight="700" fill="#dc2626">165.000₫</text>
+    <text x="586" y="226" font-size="12" fill="#f59e0b">★ 4.6 (45) · Đã bán 120</text>
+    <text x="586" y="248" font-size="11" fill="#64748b">Shop Minh</text>
+
+    <!-- Row 2 -->
+    <rect x="0" y="284" width="268" height="266" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+    <rect x="14" y="298" width="240" height="142" rx="8" fill="#e2e8f0"/>
+    <text x="14" y="464" font-size="14" font-weight="600" fill="#0f172a">Áo polo nam thoáng mát</text>
+    <text x="14" y="488" font-size="15" font-weight="700" fill="#dc2626">240.000₫</text>
+    <text x="14" y="510" font-size="12" fill="#f59e0b">★ 4.5 (31) · Đã bán 90</text>
+    <text x="14" y="532" font-size="11" fill="#64748b">Thời Trang An</text>
+
+    <rect x="286" y="284" width="268" height="266" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+    <rect x="300" y="298" width="240" height="142" rx="8" fill="#e2e8f0"/>
+    <text x="300" y="464" font-size="14" font-weight="600" fill="#0f172a">Quần jeans slim-fit</text>
+    <text x="300" y="488" font-size="15" font-weight="700" fill="#dc2626">420.000₫</text>
+    <text x="300" y="510" font-size="12" fill="#f59e0b">★ 4.8 (54) · Đã bán 115</text>
+    <text x="300" y="532" font-size="11" fill="#64748b">Thời Trang An</text>
+
+    <rect x="572" y="284" width="268" height="266" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+    <rect x="586" y="298" width="240" height="142" rx="8" fill="#e2e8f0"/>
+    <text x="586" y="464" font-size="14" font-weight="600" fill="#0f172a">Áo sơ mi Oxford trắng</text>
+    <text x="586" y="488" font-size="15" font-weight="700" fill="#dc2626">310.000₫</text>
+    <text x="586" y="510" font-size="12" fill="#f59e0b">★ 4.7 (29) · Đã bán 84</text>
+    <text x="586" y="532" font-size="11" fill="#64748b">Shop Minh</text>
+  </g>
+
+  <!-- Pagination -->
+  <g transform="translate(610,756)">
+    <rect x="0" y="0" width="64" height="32" rx="6" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="16" y="21" font-size="12" fill="#64748b">← Trước</text>
+    <rect x="72" y="0" width="32" height="32" rx="6" fill="#0f172a"/>
+    <text x="84" y="21" font-size="12" font-weight="600" fill="#ffffff">1</text>
+    <rect x="112" y="0" width="32" height="32" rx="6" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="124" y="21" font-size="12" fill="#334155">2</text>
+    <rect x="152" y="0" width="64" height="32" rx="6" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="168" y="21" font-size="12" fill="#334155">Sau →</text>
+  </g>
+
+  <text x="40" y="838" font-size="12" fill="#64748b">Wireframe 02/06 — Danh sách &amp; Tìm kiếm sản phẩm (/products) · Đồng bộ toàn bộ bộ lọc với URL query (GET /api/products)</text>
+</svg>
