@@ -1,25 +1,85 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import {
+  ChevronDown,
+  LogOut,
+  Package,
+  Search,
+  ShoppingCart,
+  Store,
+  User,
+} from "lucide-react";
 import Link from "next/link";
-import { Search, ShoppingCart, Store } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { NotificationBell } from "@/components/admin/notification-bell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useAuth } from "@/contexts/auth-context";
+import { api } from "@/lib/api";
+import type { Cart } from "@/types/shop";
 
 /**
- * Header khu vực mua sắm. Các trang đích (/products, /cart, /login...) được làm ở
- * T-23, T-24, T-25; trạng thái đăng nhập và số lượng giỏ hàng được nối ở T-23, T-25.
+ * Header khu vực mua sắm (T-23..T-26).
+ * Responsive từ 360px trở lên: thanh tìm kiếm tự xuống hàng trên mobile.
  */
 export function SiteHeader() {
+  const router = useRouter();
+  const { user, status, isAuthenticated, hasRole, logout } = useAuth();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  const canShop = isAuthenticated && hasRole("CUSTOMER");
+
+  const cartQuery = useQuery({
+    queryKey: ["cart"],
+    queryFn: ({ signal }) => api.get<Cart>("/cart", { signal }),
+    enabled: canShop,
+    staleTime: 15_000,
+  });
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        menuRef.current &&
+        !menuRef.current.contains(event.target as Node)
+      ) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [menuOpen]);
+
+  const itemCount = canShop ? (cartQuery.data?.itemCount ?? 0) : 0;
+
+  async function handleLogout() {
+    setMenuOpen(false);
+    await logout();
+    router.refresh();
+  }
+
   return (
     <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4">
-        <Link href="/" className="shrink-0 text-lg font-bold tracking-tight">
-          Marketplace
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5 md:h-16 md:flex-nowrap md:py-0">
+        <Link
+          href="/"
+          className="order-1 flex shrink-0 items-center gap-2 text-lg font-bold tracking-tight"
+          data-testid="header-logo"
+        >
+          <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">
+            M
+          </span>
+          <span>Marketplace</span>
         </Link>
 
-        {/* Form GET thường: tìm kiếm chạy được cả khi JavaScript chưa tải xong. */}
+        {/* Form GET thường: hỗ trợ cả SSR/progressive enhancement */}
         <form
           action="/products"
           role="search"
-          className="flex flex-1 items-center gap-2"
+          className="order-3 flex w-full items-center gap-1.5 md:order-2 md:mx-4 md:flex-1 md:max-w-xl"
         >
           <label htmlFor="site-search" className="sr-only">
             Tìm kiếm sản phẩm
@@ -30,28 +90,141 @@ export function SiteHeader() {
             type="search"
             maxLength={100}
             placeholder="Tìm sản phẩm, ví dụ: áo thun"
-            className="max-w-xl"
+            className="h-9 flex-1"
+            data-testid="header-search-input"
           />
-          <Button type="submit" size="icon" aria-label="Tìm kiếm">
-            <Search />
+          <Button
+            type="submit"
+            size="icon"
+            className="size-9 shrink-0"
+            aria-label="Tìm kiếm"
+            data-testid="header-search-submit"
+          >
+            <Search className="size-4" />
           </Button>
         </form>
 
-        <nav className="flex items-center gap-1">
-          <Button asChild variant="ghost" size="sm" className="hidden md:inline-flex">
-            <Link href="/seller">
-              <Store />
+        <nav className="order-2 flex items-center gap-1 md:order-3 md:gap-1.5">
+          <Button
+            asChild
+            variant="ghost"
+            size="sm"
+            className="hidden lg:inline-flex"
+          >
+            <Link href="/seller" data-testid="header-seller-link">
+              <Store className="size-4" />
               Kênh người bán
             </Link>
           </Button>
-          <Button asChild variant="ghost" size="icon" aria-label="Giỏ hàng">
-            <Link href="/cart">
-              <ShoppingCart />
+
+          <Button
+            asChild
+            variant="ghost"
+            size="icon"
+            aria-label="Giỏ hàng"
+            className="relative"
+          >
+            <Link href="/cart" data-testid="header-cart-link">
+              <ShoppingCart className="size-4" />
+              {itemCount > 0 ? (
+                <span
+                  data-testid="header-cart-badge"
+                  className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground"
+                >
+                  {itemCount > 99 ? "99+" : itemCount}
+                </span>
+              ) : null}
             </Link>
           </Button>
-          <Button asChild size="sm">
-            <Link href="/login">Đăng nhập</Link>
-          </Button>
+
+          {isAuthenticated ? <NotificationBell /> : null}
+
+          {status === "loading" ? (
+            <div className="h-8 w-20 animate-pulse rounded-lg bg-muted" />
+          ) : isAuthenticated && user ? (
+            <div ref={menuRef} className="relative">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setMenuOpen((prev) => !prev)}
+                className="gap-1.5 px-2.5"
+                data-testid="header-user-menu-trigger"
+              >
+                <User className="size-4" />
+                <span className="hidden max-w-[120px] truncate sm:inline">
+                  {user.fullName}
+                </span>
+                <ChevronDown className="size-3.5 text-muted-foreground" />
+              </Button>
+
+              {menuOpen ? (
+                <div
+                  className="absolute right-0 mt-2 w-56 overflow-hidden rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg"
+                  data-testid="header-user-menu"
+                >
+                  <div className="border-b px-2.5 py-2 text-xs">
+                    <p className="truncate font-semibold text-foreground">
+                      {user.fullName}
+                    </p>
+                    <p className="truncate text-muted-foreground">
+                      {user.email}
+                    </p>
+                  </div>
+                  <div className="mt-1 flex flex-col gap-0.5">
+                    <Link
+                      href="/account"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-muted"
+                    >
+                      <User className="size-4 text-muted-foreground" />
+                      Tài khoản
+                    </Link>
+                    <Link
+                      href="/orders"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-muted"
+                    >
+                      <Package className="size-4 text-muted-foreground" />
+                      Đơn hàng của tôi
+                    </Link>
+                    <Link
+                      href="/seller"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-muted"
+                    >
+                      <Store className="size-4 text-muted-foreground" />
+                      Kênh người bán
+                    </Link>
+                  </div>
+                  <div className="mt-1 border-t pt-1">
+                    <button
+                      type="button"
+                      onClick={() => void handleLogout()}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-sm text-destructive hover:bg-destructive/10"
+                      data-testid="header-logout-button"
+                    >
+                      <LogOut className="size-4" />
+                      Đăng xuất
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5">
+              <Button asChild variant="ghost" size="sm">
+                <Link href="/login" data-testid="header-login-link">
+                  Đăng nhập
+                </Link>
+              </Button>
+              <Button asChild size="sm" className="hidden sm:inline-flex">
+                <Link href="/register" data-testid="header-register-link">
+                  Đăng ký
+                </Link>
+              </Button>
+            </div>
+          )}
         </nav>
       </div>
     </header>
