@@ -1,0 +1,151 @@
+import { NotificationType } from '../../common/events/domain-events';
+import { NotificationsListener } from './notifications.listener';
+import { NotificationsService } from './notifications.service';
+
+describe('NotificationsListener', () => {
+  let notifications: jest.Mocked<
+    Pick<NotificationsService, 'createSafe' | 'createManySafe'>
+  >;
+  let listener: NotificationsListener;
+
+  beforeEach(() => {
+    notifications = {
+      createSafe: jest.fn().mockResolvedValue(undefined),
+      createManySafe: jest.fn().mockResolvedValue(undefined),
+    };
+    listener = new NotificationsListener(
+      notifications as unknown as NotificationsService,
+    );
+  });
+
+  it('should create SELLER_APPROVED notification on seller.approved', async () => {
+    await listener.handleSellerApproved({
+      sellerId: 'seller-1',
+      userId: 'user-1',
+    });
+
+    expect(notifications.createSafe).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'user-1',
+        type: NotificationType.SELLER_APPROVED,
+        data: { sellerId: 'seller-1' },
+      }),
+    );
+  });
+
+  it('should create SELLER_REJECTED notification with reason on seller.rejected', async () => {
+    await listener.handleSellerRejected({
+      sellerId: 'seller-1',
+      userId: 'user-1',
+      reason: 'Thiếu giấy phép kinh doanh',
+    });
+
+    expect(notifications.createSafe).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'user-1',
+        type: NotificationType.SELLER_REJECTED,
+        body: expect.stringContaining('Thiếu giấy phép kinh doanh'),
+      }),
+    );
+  });
+
+  it('should create ORDER_NEW notifications for every seller on order.created', async () => {
+    await listener.handleOrderCreated({
+      orderId: 'order-1',
+      orderCode: 'ORD-20261129-001',
+      customerId: 'cust-1',
+      sellerOrders: [
+        {
+          sellerOrderId: 'so-1',
+          code: 'ORD-20261129-001-1',
+          storeId: 'store-1',
+          sellerUserId: 'seller-u1',
+          total: 330000,
+        },
+        {
+          sellerOrderId: 'so-2',
+          code: 'ORD-20261129-001-2',
+          storeId: 'store-2',
+          sellerUserId: 'seller-u2',
+          total: 500000,
+        },
+      ],
+    });
+
+    expect(notifications.createManySafe).toHaveBeenCalledWith([
+      expect.objectContaining({
+        userId: 'seller-u1',
+        type: NotificationType.ORDER_NEW,
+      }),
+      expect.objectContaining({
+        userId: 'seller-u2',
+        type: NotificationType.ORDER_NEW,
+      }),
+    ]);
+  });
+
+  it('should create ORDER_STATUS_CHANGED notification on seller-order.status-changed', async () => {
+    await listener.handleSellerOrderStatusChanged({
+      orderId: 'order-1',
+      sellerOrderId: 'so-1',
+      sellerOrderCode: 'ORD-001-1',
+      customerId: 'cust-1',
+      storeName: 'Shop An',
+      status: 'CANCELLED',
+      reason: 'Hết hàng',
+    });
+
+    expect(notifications.createSafe).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'cust-1',
+        type: NotificationType.ORDER_STATUS_CHANGED,
+        body: expect.stringContaining('Hết hàng'),
+      }),
+    );
+  });
+
+  it('should create PAYMENT_SUCCEEDED, PAYMENT_FAILED, and expired notifications', async () => {
+    await listener.handlePaymentSucceeded({
+      paymentId: 'pay-1',
+      orderId: 'order-1',
+      orderCode: 'ORD-001',
+      customerId: 'cust-1',
+      amount: 330000,
+    });
+    expect(notifications.createSafe).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'cust-1',
+        type: NotificationType.PAYMENT_SUCCEEDED,
+      }),
+    );
+
+    await listener.handlePaymentFailed({
+      paymentId: 'pay-2',
+      orderId: 'order-2',
+      orderCode: 'ORD-002',
+      customerId: 'cust-1',
+      reason: 'Ngân hàng từ chối',
+    });
+    expect(notifications.createSafe).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'cust-1',
+        type: NotificationType.PAYMENT_FAILED,
+        body: expect.stringContaining('Ngân hàng từ chối'),
+      }),
+    );
+
+    await listener.handlePaymentExpired({
+      paymentId: 'pay-3',
+      orderId: 'order-3',
+      orderCode: 'ORD-003',
+      customerId: 'cust-1',
+    });
+    expect(notifications.createSafe).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'cust-1',
+        type: NotificationType.PAYMENT_FAILED,
+        data: expect.objectContaining({ expired: true }),
+      }),
+    );
+  });
+});
