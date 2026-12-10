@@ -3,7 +3,7 @@
 - **Dự án:** E-commerce Marketplace Platform (lấy cảm hứng từ Amazon)
 - **Học phần:** IT4409 – Công nghệ Web và dịch vụ trực tuyến
 - **Nhóm:** 4 thành viên · **Thời lượng:** 8 tuần (09/11/2026 – 03/01/2027)
-- **Trạng thái tài liệu:** v1.1 – phạm vi và thiết kế đã được xác nhận; dự án đang ở Phase 3 (khởi tạo)
+- **Trạng thái tài liệu:** v1.2 – Phase 1–3 (phân tích, thiết kế, khởi tạo) đã hoàn tất; dự án đang ở Phase 4 (Core Development)
 
 ## 1. Mục tiêu dự án
 
@@ -248,3 +248,4 @@ Ký hiệu: Priority **P0** = chặn việc khác, **P1** = thuộc MVP, **P2** 
 | [07_Git_Workflow.md](07_Git_Workflow.md) | Quy trình Git/GitHub, template, Definition of Done |
 | [08_Testing_Plan.md](08_Testing_Plan.md) | Kế hoạch kiểm thử |
 | [09_Deployment_Guide.md](09_Deployment_Guide.md) | Hướng dẫn cài đặt và triển khai |
+| [wireframes/README.md](wireframes/README.md) | Wireframe 6 màn hình Customer chính (T-04) |

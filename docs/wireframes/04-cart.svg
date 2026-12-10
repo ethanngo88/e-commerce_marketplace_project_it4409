@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 820" font-family="Inter, Segoe UI, Arial, sans-serif">
+  <rect width="1200" height="820" fill="#f8fafc"/>
+
+  <!-- Header -->
+  <rect x="0" y="0" width="1200" height="64" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="40" y="39" font-size="20" font-weight="700" fill="#0f172a">Marketplace</text>
+  <text x="174" y="39" font-size="14" fill="#64748b">| Giỏ hàng của tôi</text>
+
+  <text x="40" y="104" font-size="22" font-weight="700" fill="#0f172a">Giỏ hàng (3 sản phẩm · 2 cửa hàng)</text>
+
+  <!-- Left Column: Grouped by Store -->
+  <rect x="40" y="122" width="760" height="44" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="60" y="149" font-size="13" font-weight="600" fill="#0f172a">☑ Chọn tất cả (2 sản phẩm khả dụng)</text>
+  <text x="720" y="149" font-size="12" fill="#dc2626">Xóa đã chọn</text>
+
+  <!-- Store Group 1 -->
+  <rect x="40" y="180" width="760" height="248" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+  <rect x="40" y="180" width="760" height="44" rx="12" fill="#f1f5f9"/>
+  <text x="60" y="207" font-size="14" font-weight="700" fill="#0f172a">☑ Cửa hàng: Thời Trang An</text>
+  <text x="640" y="207" font-size="12" fill="#64748b">Phí ship dự kiến: 30.000₫</text>
+
+  <!-- Item 1 -->
+  <text x="60" y="274" font-size="14" fill="#0f172a">☑</text>
+  <rect x="86" y="238" width="64" height="64" rx="8" fill="#e2e8f0"/>
+  <text x="166" y="258" font-size="14" font-weight="600" fill="#0f172a">Áo thun cotton basic</text>
+  <text x="166" y="278" font-size="12" fill="#64748b">Phân loại: Đỏ / L · Còn 24</text>
+  <text x="166" y="298" font-size="13" font-weight="600" fill="#0f172a">150.000₫</text>
+  <rect x="520" y="256" width="92" height="30" rx="6" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="536" y="276" font-size="13" fill="#0f172a">−   2   +</text>
+  <text x="634" y="276" font-size="14" font-weight="700" fill="#dc2626">300.000₫</text>
+  <text x="744" y="276" font-size="12" fill="#64748b">Xóa</text>
+
+  <line x1="60" y1="316" x2="780" y2="316" stroke="#e2e8f0"/>
+
+  <!-- Item 2 (Out of stock warning) -->
+  <text x="60" y="368" font-size="14" fill="#94a3b8">☐</text>
+  <rect x="86" y="332" width="64" height="64" rx="8" fill="#f1f5f9"/>
+  <text x="166" y="352" font-size="14" font-weight="600" fill="#94a3b8">Áo khoác gió chống nước</text>
+  <text x="166" y="372" font-size="12" fill="#94a3b8">Phân loại: Đen / M</text>
+  <rect x="166" y="382" width="210" height="22" rx="4" fill="#fef2f2"/>
+  <text x="174" y="397" font-size="11" font-weight="600" fill="#dc2626">⚠ Hết hàng (không thể đặt mua)</text>
+  <text x="744" y="368" font-size="12" fill="#dc2626">Xóa</text>
+
+  <!-- Store Group 2 -->
+  <rect x="40" y="446" width="760" height="150" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+  <rect x="40" y="446" width="760" height="44" rx="12" fill="#f1f5f9"/>
+  <text x="60" y="473" font-size="14" font-weight="700" fill="#0f172a">☑ Cửa hàng: Gia Dụng Bình</text>
+  <text x="640" y="473" font-size="12" fill="#64748b">Phí ship dự kiến: 30.000₫</text>
+
+  <text x="60" y="540" font-size="14" fill="#0f172a">☑</text>
+  <rect x="86" y="504" width="64" height="64" rx="8" fill="#e2e8f0"/>
+  <text x="166" y="524" font-size="14" font-weight="600" fill="#0f172a">Nồi chiên không dầu 5L</text>
+  <text x="166" y="544" font-size="12" fill="#64748b">Phân loại: Đen / 5L · Còn 7</text>
+  <text x="166" y="564" font-size="13" font-weight="600" fill="#0f172a">1.290.000₫</text>
+  <rect x="520" y="522" width="92" height="30" rx="6" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="536" y="542" font-size="13" fill="#0f172a">−   1   +</text>
+  <text x="626" y="542" font-size="14" font-weight="700" fill="#dc2626">1.290.000₫</text>
+  <text x="744" y="542" font-size="12" fill="#64748b">Xóa</text>
+
+  <!-- Right Column: Summary -->
+  <rect x="824" y="122" width="336" height="310" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="848" y="156" font-size="16" font-weight="700" fill="#0f172a">Tóm tắt đơn hàng</text>
+  <line x1="848" y1="170" x2="1136" y2="170" stroke="#e2e8f0"/>
+
+  <text x="848" y="200" font-size="13" fill="#475569">Tạm tính (2 mặt hàng)</text>
+  <text x="1050" y="200" font-size="13" font-weight="600" fill="#0f172a">1.590.000₫</text>
+
+  <text x="848" y="228" font-size="13" fill="#475569">Phí vận chuyển (2 cửa hàng)</text>
+  <text x="1076" y="228" font-size="13" font-weight="600" fill="#0f172a">60.000₫</text>
+
+  <line x1="848" y1="248" x2="1136" y2="248" stroke="#e2e8f0"/>
+  <text x="848" y="280" font-size="15" font-weight="700" fill="#0f172a">Tổng dự kiến</text>
+  <text x="1028" y="280" font-size="18" font-weight="700" fill="#dc2626">1.650.000₫</text>
+
+  <text x="848" y="308" font-size="11" fill="#64748b">Đơn hàng sẽ tự động tách thành 2 kiện riêng theo từng Store.</text>
+
+  <rect x="848" y="330" width="288" height="44" rx="8" fill="#0f172a"/>
+  <text x="920" y="357" font-size="14" font-weight="600" fill="#ffffff">Tiến hành đặt hàng →</text>
+
+  <text x="848" y="402" font-size="11" fill="#64748b">Giá luôn được cập nhật mới nhất từ cửa hàng.</text>
+
+  <text x="40" y="792" font-size="12" fill="#64748b">Wireframe 04/06 — Giỏ hàng nhóm theo cửa hàng (/cart) · GET/POST/PATCH/DELETE /api/cart/items</text>
+</svg>
