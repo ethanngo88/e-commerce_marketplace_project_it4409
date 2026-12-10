@@ -2,32 +2,67 @@
 
 Nền tảng thương mại điện tử nhiều người bán, lấy cảm hứng từ Amazon. Đồ án học phần IT4409 – Công nghệ Web và dịch vụ trực tuyến, nhóm 4 thành viên.
 
-**Trạng thái:** phân tích và thiết kế đã chốt; kế hoạch thực hiện 8 tuần (xem [Project Overview](docs/01_Project_Overview.md), mục 6). Repo hiện là bộ khung: tài liệu, quy trình làm việc và cấu trúc thư mục. Mã nguồn ứng dụng do các thành viên viết theo bảng phân công.
+**Trạng thái:** Phase 1–3 (phân tích, thiết kế, khởi tạo monorepo, Prisma 20 bảng, seed data, Docker Compose và CI) đã hoàn tất; dự án đang ở **Phase 4 – Core Development** (xem [Project Overview](docs/01_Project_Overview.md), mục 6).
 
 ## Công nghệ
 
 | Tầng | Công nghệ |
 |------|-----------|
-| Frontend | Next.js, React, TypeScript, Tailwind CSS, shadcn/ui |
-| Backend | NestJS, TypeScript, RESTful API (Modular Monolith) |
-| Database | PostgreSQL, Prisma ORM |
-| Khác | JWT, bcrypt, Redis, Cloudinary, Docker, Jest, Playwright |
+| Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS, shadcn/ui, TanStack Query |
+| Backend | NestJS 11, TypeScript, RESTful API (Modular Monolith) |
+| Database | PostgreSQL 16, Prisma ORM 7 (`unaccent`, `pg_trgm`) |
+| Khác | JWT, bcrypt, Redis 7, Cloudinary, Docker Compose, GitHub Actions, Jest, Playwright |
 
 ## Cấu trúc repository
 
 | Đường dẫn | Nội dung |
 |-----------|----------|
-| [docs/](docs/) | Tài liệu phân tích, thiết kế, quy trình |
-| [apps/](apps/README.md) | Backend (`api/`) và frontend (`web/`): cây thư mục đã tạo sẵn, file README hướng dẫn cách khởi tạo |
+| [docs/](docs/) | Tài liệu phân tích, thiết kế, quy trình và [wireframe 6 màn Customer](docs/wireframes/README.md) |
+| [apps/api/](apps/api/) | Backend NestJS + Prisma schema, migration và seed data |
+| [apps/web/](apps/web/) | Frontend Next.js + shadcn/ui + API client dùng chung |
 | `e2e/` | E2E test Playwright (T-31) |
-| [.github/](.github/) | Template Pull Request, template Issue, CODEOWNERS |
+| [.github/](.github/) | Workflow CI (PostgreSQL, migration, seed, lint, test, build), template PR/Issue, CODEOWNERS |
+| [docker-compose.yml](docker-compose.yml) | Hạ tầng đầy đủ 4 service: `postgres`, `redis`, `api`, `web` |
 
-## Bắt đầu
+## Khởi chạy cục bộ
 
-1. Đọc tài liệu theo thứ tự 01 → 02 → 06 → 03 → 04 → 05 → 07.
-2. Tìm task của mình trong [bảng phân công](docs/01_Project_Overview.md) (mục 7) và lịch theo tuần (mục 6.3).
-3. Cài công cụ theo [Deployment Guide](docs/09_Deployment_Guide.md), mục 1.
-4. Làm việc theo [Git Workflow](docs/07_Git_Workflow.md): mỗi task một nhánh, một Pull Request vào `develop`.
+### Cách 1: Phát triển cục bộ (DB + Redis bằng Docker, API & Web chạy hot-reload)
+
+```bash
+# 1. Tạo file biến môi trường từ mẫu (đổi JWT_ACCESS_SECRET >= 32 ký tự)
+cp apps/api/.env.example apps/api/.env
+cp apps/web/.env.example apps/web/.env.local
+
+# 2. Khởi chạy PostgreSQL 16 và Redis 7
+docker compose up -d postgres redis
+
+# 3. Cài đặt, áp dụng migration và nạp dữ liệu mẫu (chạy lại nhiều lần không lỗi)
+cd apps/api
+npm ci
+npx prisma migrate deploy
+npx prisma db seed
+npm run start:dev
+
+# 4. Ở terminal khác, chạy Frontend
+cd apps/web
+npm ci
+npm run dev
+```
+
+### Cách 2: Chạy toàn bộ 4 container bằng Docker Compose
+
+```bash
+docker compose up -d --build
+# Lưu ý: container `api` không tự chạy migration khi khởi động.
+# Lần đầu chạy (hoặc sau khi có migration mới), áp dụng migration và seed:
+docker compose exec api npx prisma migrate deploy
+```
+
+- Frontend: `http://localhost:3000`
+- Backend API: `http://localhost:4000/api` (Health check: `GET /api/health`)
+- Swagger Docs: `http://localhost:4000/api/docs`
+
+Chi tiết cài đặt môi trường và triển khai xem tại [Deployment Guide](docs/09_Deployment_Guide.md).
 
 ## Tài liệu
 
@@ -42,3 +77,4 @@ Nền tảng thương mại điện tử nhiều người bán, lấy cảm hứ
 | [07 – Git Workflow](docs/07_Git_Workflow.md) | Quy trình Git/GitHub, template, Definition of Done |
 | [08 – Testing Plan](docs/08_Testing_Plan.md) | Kế hoạch kiểm thử |
 | [09 – Deployment Guide](docs/09_Deployment_Guide.md) | Cài đặt và triển khai |
+| [Wireframes (T-04)](docs/wireframes/README.md) | Wireframe 6 màn hình Customer chính |

@@ -1,0 +1,158 @@
+import { Injectable } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
+import {
+  DomainEvent,
+  NotificationType,
+  OrderCreatedEvent,
+  PaymentExpiredEvent,
+  PaymentFailedEvent,
+  PaymentSucceededEvent,
+  SellerApprovedEvent,
+  SellerOrderStatusChangedEvent,
+  SellerRejectedEvent,
+} from '../../common/events/domain-events';
+import { NotificationsService } from './notifications.service';
+
+const SELLER_ORDER_STATUS_LABELS: Record<string, string> = {
+  PENDING: 'chờ xác nhận',
+  CONFIRMED: 'đã được người bán xác nhận',
+  SHIPPING: 'đang được giao đến bạn',
+  DELIVERED: 'đã giao thành công',
+  COMPLETED: 'đã hoàn tất',
+  CANCELLED: 'đã bị hủy',
+};
+
+@Injectable()
+export class NotificationsListener {
+  constructor(private readonly notifications: NotificationsService) {}
+
+  @OnEvent(DomainEvent.SELLER_APPROVED)
+  async handleSellerApproved(payload: SellerApprovedEvent): Promise<void> {
+    await this.notifications.createSafe({
+      userId: payload.userId,
+      type: NotificationType.SELLER_APPROVED,
+      title: 'Hồ sơ người bán đã được duyệt',
+      body: 'Chúc mừng! Hồ sơ người bán của bạn đã được phê duyệt. Bạn có thể bắt đầu đăng sản phẩm và quản lý cửa hàng ngay bây giờ.',
+      data: { sellerId: payload.sellerId },
+    });
+  }
+
+  @OnEvent(DomainEvent.SELLER_REJECTED)
+  async handleSellerRejected(payload: SellerRejectedEvent): Promise<void> {
+    const reasonText = payload.reason?.trim()
+      ? ` Lý do: ${payload.reason.trim()}`
+      : '';
+    await this.notifications.createSafe({
+      userId: payload.userId,
+      type: NotificationType.SELLER_REJECTED,
+      title: 'Hồ sơ người bán chưa được duyệt',
+      body: `Hồ sơ đăng ký người bán của bạn bị từ chối.${reasonText} Bạn có thể chỉnh sửa và gửi lại hồ sơ.`,
+      data: {
+        sellerId: payload.sellerId,
+        reason: payload.reason ?? null,
+      },
+    });
+  }
+
+  @OnEvent(DomainEvent.ORDER_CREATED)
+  async handleOrderCreated(payload: OrderCreatedEvent): Promise<void> {
+    const items = payload.sellerOrders.map((so) => ({
+      userId: so.sellerUserId,
+      type: NotificationType.ORDER_NEW,
+      title: `Bạn có đơn hàng mới #${so.code}`,
+      body: `Cửa hàng của bạn vừa nhận được đơn hàng #${so.code} trị giá ${formatVnd(so.total)}. Vui lòng kiểm tra và xác nhận đơn.`,
+      data: {
+        orderId: payload.orderId,
+        orderCode: payload.orderCode,
+        sellerOrderId: so.sellerOrderId,
+        sellerOrderCode: so.code,
+        storeId: so.storeId,
+        total: so.total,
+      },
+    }));
+    await this.notifications.createManySafe(items);
+  }
+
+  @OnEvent(DomainEvent.SELLER_ORDER_STATUS_CHANGED)
+  async handleSellerOrderStatusChanged(
+    payload: SellerOrderStatusChangedEvent,
+  ): Promise<void> {
+    const statusLabel =
+      SELLER_ORDER_STATUS_LABELS[payload.status] ??
+      `chuyển sang trạng thái ${payload.status}`;
+    const storePrefix = payload.storeName ? ` từ ${payload.storeName}` : '';
+    const reasonSuffix =
+      payload.status === 'CANCELLED' && payload.reason?.trim()
+        ? ` Lý do: ${payload.reason.trim()}`
+        : '';
+
+    await this.notifications.createSafe({
+      userId: payload.customerId,
+      type: NotificationType.ORDER_STATUS_CHANGED,
+      title: `Cập nhật đơn hàng #${payload.sellerOrderCode}`,
+      body: `Kiện hàng #${payload.sellerOrderCode}${storePrefix} ${statusLabel}.${reasonSuffix}`,
+      data: {
+        orderId: payload.orderId,
+        sellerOrderId: payload.sellerOrderId,
+        sellerOrderCode: payload.sellerOrderCode,
+        status: payload.status,
+        reason: payload.reason ?? null,
+      },
+    });
+  }
+
+  @OnEvent(DomainEvent.PAYMENT_SUCCEEDED)
+  async handlePaymentSucceeded(payload: PaymentSucceededEvent): Promise<void> {
+    await this.notifications.createSafe({
+      userId: payload.customerId,
+      type: NotificationType.PAYMENT_SUCCEEDED,
+      title: `Thanh toán thành công đơn #${payload.orderCode}`,
+      body: `Giao dịch thanh toán ${formatVnd(payload.amount)} cho đơn hàng #${payload.orderCode} đã được xác nhận.`,
+      data: {
+        paymentId: payload.paymentId,
+        orderId: payload.orderId,
+        orderCode: payload.orderCode,
+        amount: payload.amount,
+      },
+    });
+  }
+
+  @OnEvent(DomainEvent.PAYMENT_FAILED)
+  async handlePaymentFailed(payload: PaymentFailedEvent): Promise<void> {
+    const reasonSuffix = payload.reason?.trim()
+      ? ` (${payload.reason.trim()})`
+      : '';
+    await this.notifications.createSafe({
+      userId: payload.customerId,
+      type: NotificationType.PAYMENT_FAILED,
+      title: `Thanh toán thất bại đơn #${payload.orderCode}`,
+      body: `Thanh toán cho đơn hàng #${payload.orderCode} không thành công${reasonSuffix}. Bạn có thể thử thanh toán lại trước khi hết hạn.`,
+      data: {
+        paymentId: payload.paymentId,
+        orderId: payload.orderId,
+        orderCode: payload.orderCode,
+        reason: payload.reason ?? null,
+      },
+    });
+  }
+
+  @OnEvent(DomainEvent.PAYMENT_EXPIRED)
+  async handlePaymentExpired(payload: PaymentExpiredEvent): Promise<void> {
+    await this.notifications.createSafe({
+      userId: payload.customerId,
+      type: NotificationType.PAYMENT_FAILED,
+      title: `Đơn hàng #${payload.orderCode} đã hết hạn thanh toán`,
+      body: `Đơn hàng #${payload.orderCode} đã bị hủy tự động do quá thời hạn thanh toán.`,
+      data: {
+        paymentId: payload.paymentId,
+        orderId: payload.orderId,
+        orderCode: payload.orderCode,
+        expired: true,
+      },
+    });
+  }
+}
+
+function formatVnd(amount: number): string {
+  return `${amount.toLocaleString('vi-VN')}đ`;
+}
