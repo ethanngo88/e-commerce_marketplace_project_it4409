@@ -16,7 +16,13 @@ import {
 } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../redis/redis.service';
+import { BannedUsersService } from '../auth/banned-users.service';
 import { TokenService } from '../auth/token.service';
+import {
+  lockOrder,
+  settleCodPaymentIfFulfilled,
+} from '../orders/order-transaction.helpers';
+import { recalculateProductRating } from '../reviews/reviews.service';
 import { resolveDateRange } from '../sellers/sellers.service';
 import {
   AdminCancelSellerOrderDto,
@@ -116,6 +122,7 @@ export class AdminService {
     private readonly tokens: TokenService,
     private readonly redis: RedisService,
     private readonly events: EventEmitter2,
+    private readonly bannedUsers: BannedUsersService,
   ) {}
 
   // ===========================================================================
@@ -227,6 +234,14 @@ export class AdminService {
 
       return user;
     });
+
+    // Sau khi commit: chặn luôn access token còn hạn của user bị khóa (JwtAuthGuard),
+    // và bỏ chặn ngay khi mở khóa.
+    if (dto.status === UserStatus.BANNED) {
+      await this.bannedUsers.markBanned(targetUserId);
+    } else {
+      await this.bannedUsers.clear(targetUserId);
+    }
 
     return toAdminUserItem(updated);
   }
@@ -513,22 +528,7 @@ export class AdminService {
         },
       });
 
-      const agg = await tx.review.aggregate({
-        where: { productId: existing.productId, isHidden: false },
-        _count: { _all: true },
-        _avg: { rating: true },
-      });
-
-      const ratingCount = agg._count._all;
-      const ratingAvg =
-        ratingCount > 0 && agg._avg.rating !== null
-          ? Math.round(agg._avg.rating * 100) / 100
-          : 0;
-
-      await tx.product.update({
-        where: { id: existing.productId },
-        data: { ratingCount, ratingAvg },
-      });
+      await recalculateProductRating(tx, existing.productId);
 
       return updated;
     });
@@ -687,6 +687,10 @@ export class AdminService {
     dto: AdminCancelSellerOrderDto,
   ): Promise<AdminSellerOrderDto> {
     const result = await this.prisma.$transaction(async (tx) => {
+      // Khóa đơn trước khi đọc trạng thái: admin hủy cùng lúc với khách hủy hoặc
+      // seller chuyển trạng thái thì chỉ một thao tác thắng, kho không bị hoàn hai lần.
+      await this.lockOrderOfSellerOrder(tx, sellerOrderId);
+
       const existing = await tx.sellerOrder.findUnique({
         where: { id: sellerOrderId },
         select: {
@@ -722,13 +726,21 @@ export class AdminService {
       }
 
       const now = new Date();
-      const updated = await tx.sellerOrder.update({
-        where: { id: existing.id },
+      const cancelled = await tx.sellerOrder.updateMany({
+        where: { id: existing.id, status: existing.status },
         data: {
           status: SellerOrderStatus.CANCELLED,
           cancelReason: dto.reason,
           cancelledAt: now,
         },
+      });
+      if (cancelled.count !== 1) {
+        throw invalidTransition(
+          `Trạng thái kiện hàng đã thay đổi, không thể hủy (đang là ${existing.status})`,
+        );
+      }
+      const updated = await tx.sellerOrder.findUniqueOrThrow({
+        where: { id: existing.id },
         select: ADMIN_SELLER_ORDER_SELECT,
       });
 
@@ -752,15 +764,16 @@ export class AdminService {
       }
 
       // Tính lại trạng thái đơn tổng.
+      const statusesAfter = existing.order.sellerOrders.map((so) =>
+        so.id === existing.id ? SellerOrderStatus.CANCELLED : so.status,
+      );
       const nextOrderStatus = computeOrderStatus(
         existing.order.status,
-        existing.order.sellerOrders.map((so) =>
-          so.id === existing.id ? SellerOrderStatus.CANCELLED : so.status,
-        ),
+        statusesAfter,
       );
       if (nextOrderStatus !== existing.order.status) {
-        await tx.order.update({
-          where: { id: existing.order.id },
+        await tx.order.updateMany({
+          where: { id: existing.order.id, status: existing.order.status },
           data: { status: nextOrderStatus },
         });
       }
@@ -770,8 +783,8 @@ export class AdminService {
         (p) => p.status === PaymentStatus.PAID,
       );
       if (paidPayment) {
-        await tx.payment.update({
-          where: { id: paidPayment.id },
+        await tx.payment.updateMany({
+          where: { id: paidPayment.id, status: PaymentStatus.PAID },
           data: { status: PaymentStatus.REFUND_PENDING },
         });
       } else if (
@@ -782,11 +795,19 @@ export class AdminService {
           (p) => p.status === PaymentStatus.PENDING,
         );
         if (pendingCod) {
-          await tx.payment.update({
-            where: { id: pendingCod.id },
+          await tx.payment.updateMany({
+            where: { id: pendingCod.id, status: PaymentStatus.PENDING },
             data: { status: PaymentStatus.CANCELLED },
           });
         }
+      } else {
+        // Hủy kiện cuối cùng chưa giao có thể làm cả đơn hoàn tất: COD phải thành PAID.
+        await settleCodPaymentIfFulfilled(
+          tx,
+          existing.order,
+          statusesAfter,
+          now,
+        );
       }
 
       return {
@@ -818,6 +839,10 @@ export class AdminService {
     sellerOrderId: string,
   ): Promise<AdminSellerOrderDto> {
     const result = await this.prisma.$transaction(async (tx) => {
+      // Khóa đơn trước khi đọc trạng thái: admin hoàn tất cùng lúc khách xác nhận
+      // đã nhận thì soldCount chỉ được cộng một lần.
+      await this.lockOrderOfSellerOrder(tx, sellerOrderId);
+
       const existing = await tx.sellerOrder.findUnique({
         where: { id: sellerOrderId },
         select: {
@@ -850,12 +875,20 @@ export class AdminService {
       }
 
       const now = new Date();
-      const updated = await tx.sellerOrder.update({
-        where: { id: existing.id },
+      const completed = await tx.sellerOrder.updateMany({
+        where: { id: existing.id, status: SellerOrderStatus.DELIVERED },
         data: {
           status: SellerOrderStatus.COMPLETED,
           completedAt: now,
         },
+      });
+      if (completed.count !== 1) {
+        throw invalidTransition(
+          `Trạng thái kiện hàng đã thay đổi, không thể hoàn tất (đang là ${existing.status})`,
+        );
+      }
+      const updated = await tx.sellerOrder.findUniqueOrThrow({
+        where: { id: existing.id },
         select: ADMIN_SELLER_ORDER_SELECT,
       });
 
@@ -884,36 +917,19 @@ export class AdminService {
         updatedStatuses,
       );
       if (nextOrderStatus !== existing.order.status) {
-        await tx.order.update({
-          where: { id: existing.order.id },
+        await tx.order.updateMany({
+          where: { id: existing.order.id, status: existing.order.status },
           data: { status: nextOrderStatus },
         });
       }
 
       // COD chuyển sang PAID khi mọi kiện không hủy đều đã giao hoặc hoàn tất.
-      if (existing.order.paymentMethod === PaymentMethod.COD) {
-        const nonCancelled = updatedStatuses.filter(
-          (s) => s !== SellerOrderStatus.CANCELLED,
-        );
-        const allDeliveredOrCompleted =
-          nonCancelled.length > 0 &&
-          nonCancelled.every(
-            (s) =>
-              s === SellerOrderStatus.DELIVERED ||
-              s === SellerOrderStatus.COMPLETED,
-          );
-        if (allDeliveredOrCompleted) {
-          const pendingCod = existing.order.payments.find(
-            (p) => p.status === PaymentStatus.PENDING,
-          );
-          if (pendingCod) {
-            await tx.payment.update({
-              where: { id: pendingCod.id },
-              data: { status: PaymentStatus.PAID, paidAt: now },
-            });
-          }
-        }
-      }
+      await settleCodPaymentIfFulfilled(
+        tx,
+        existing.order,
+        updatedStatuses,
+        now,
+      );
 
       return {
         sellerOrder: updated,
@@ -1161,6 +1177,21 @@ export class AdminService {
       revenue: Number(row.revenue),
       orderCount: Number(row.order_count),
     }));
+  }
+
+  /** Khóa đơn tổng chứa seller order; seller order không tồn tại thì 404. */
+  private async lockOrderOfSellerOrder(
+    tx: Prisma.TransactionClient,
+    sellerOrderId: string,
+  ): Promise<void> {
+    const ref = await tx.sellerOrder.findUnique({
+      where: { id: sellerOrderId },
+      select: { orderId: true },
+    });
+    if (!ref) {
+      throw orderNotFound();
+    }
+    await lockOrder(tx, ref.orderId);
   }
 }
 

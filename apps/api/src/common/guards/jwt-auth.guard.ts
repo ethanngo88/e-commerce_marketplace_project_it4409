@@ -11,6 +11,7 @@ import {
   AuthenticatedRequest,
   Role,
 } from '../auth/auth-user';
+import { BannedUsersService } from '../../modules/auth/banned-users.service';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
 
 const KNOWN_ROLES = new Set<string>(Object.values(Role));
@@ -26,6 +27,7 @@ export class JwtAuthGuard implements CanActivate {
   constructor(
     private readonly jwt: JwtService,
     private readonly reflector: Reflector,
+    private readonly bannedUsers: BannedUsersService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -55,6 +57,12 @@ export class JwtAuthGuard implements CanActivate {
       typeof payload.email !== 'string' ||
       !Array.isArray(payload.roles)
     ) {
+      throw new UnauthorizedException();
+    }
+
+    // Tài khoản vừa bị khóa: chặn ngay, không đợi access token hết hạn. Frontend nhận
+    // 401, thử refresh, refresh thất bại (token đã bị thu hồi) nên đăng xuất.
+    if (await this.bannedUsers.isBanned(payload.sub)) {
       throw new UnauthorizedException();
     }
 

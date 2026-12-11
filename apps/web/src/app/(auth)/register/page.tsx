@@ -14,14 +14,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/contexts/auth-context";
 import { ApiError } from "@/lib/api";
-
-function getSafeRedirect(raw: string | null): string {
-  if (!raw) return "/";
-  if (raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/\\")) {
-    return raw;
-  }
-  return "/";
-}
+import { getSafeRedirect } from "@/lib/safe-redirect";
 
 function RegisterForm() {
   const router = useRouter();

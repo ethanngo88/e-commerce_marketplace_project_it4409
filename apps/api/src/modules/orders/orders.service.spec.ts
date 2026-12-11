@@ -316,6 +316,48 @@ describe('OrdersService', () => {
       );
     });
 
+    it('should lock the cart and roll back with CART_EMPTY when a concurrent checkout already took the items', async () => {
+      setupAddress();
+      prisma.cartItem.findMany.mockResolvedValue([
+        makeCartItem('ci-1', 'store-1', 'var-1', 150000, 2),
+        makeCartItem('ci-2', 'store-2', 'var-2', 250000, 1),
+      ] as never);
+      prisma.order.create.mockResolvedValue({
+        id: 'order-1',
+        code: 'ORD-20261208-ABC123',
+      } as never);
+      prisma.sellerOrder.create.mockResolvedValue({
+        id: 'so-1',
+        code: 'ORD-20261208-ABC123-1',
+        storeId: 'store-1',
+        total: 330000,
+      } as never);
+      payments.createInitialPayment.mockResolvedValue({
+        payment: {} as never,
+        paymentUrl: null,
+      });
+      // Request kia đã đặt hàng và xóa mất 1 trong 2 item.
+      prisma.cartItem.deleteMany.mockResolvedValue({ count: 1 });
+
+      await expect(
+        service.create(
+          userId,
+          {
+            cartItemIds: ['ci-1', 'ci-2'],
+            addressId,
+            paymentMethod: PaymentMethod.COD,
+          },
+          '127.0.0.1',
+        ),
+      ).rejects.toMatchObject({ code: ErrorCode.CART_EMPTY, status: 400 });
+      // Khóa giỏ hàng là lệnh đầu tiên của transaction.
+      expect(prisma.$queryRaw).toHaveBeenCalled();
+      expect(prisma.$queryRaw.mock.invocationCallOrder[0]).toBeLessThan(
+        prisma.cartItem.findMany.mock.invocationCallOrder[0],
+      );
+      expect(events.emit).not.toHaveBeenCalled();
+    });
+
     it('should reject foreign address with 404 ADDRESS_NOT_FOUND', async () => {
       users.findAddressForUser.mockRejectedValue(
         new AppException(
@@ -558,6 +600,47 @@ describe('OrdersService', () => {
       expect(prisma.order.updateMany).not.toHaveBeenCalled();
     });
 
+    it('should mark COD PAID when cancelling the last undelivered sellerOrder completes the order', async () => {
+      prisma.order.findFirst.mockResolvedValue({
+        id: 'order-1',
+        customerId: userId,
+        status: OrderStatus.PROCESSING,
+        paymentMethod: PaymentMethod.COD,
+        payments: [{ id: 'pay-1', status: PaymentStatus.PENDING }],
+        sellerOrders: [
+          {
+            id: 'so-1',
+            code: 'ORD-1-1',
+            status: SellerOrderStatus.COMPLETED,
+            store: { name: 'Store 1' },
+            items: [],
+          },
+          {
+            id: 'so-2',
+            code: 'ORD-1-2',
+            status: SellerOrderStatus.PENDING,
+            store: { name: 'Store 2' },
+            items: [{ variantId: 'var-2', quantity: 1 }],
+          },
+        ],
+      } as never);
+      prisma.sellerOrder.updateMany.mockResolvedValue({ count: 1 });
+      prisma.order.findUniqueOrThrow.mockResolvedValue(
+        makeOrderDetailRow() as never,
+      );
+
+      await service.cancelSellerOrder(userId, 'order-1', 'so-2', {});
+
+      expect(prisma.order.updateMany).toHaveBeenCalledWith({
+        where: { id: 'order-1', status: OrderStatus.PROCESSING },
+        data: { status: OrderStatus.COMPLETED },
+      });
+      expect(prisma.payment.updateMany).toHaveBeenCalledWith({
+        where: { id: 'pay-1', status: PaymentStatus.PENDING },
+        data: { status: PaymentStatus.PAID, paidAt: expect.any(Date) },
+      });
+    });
+
     it('should throw 409 and NOT restore stock if cancelSellerOrder conditional update count is 0', async () => {
       prisma.order.findFirst.mockResolvedValue({
         id: 'order-1',
@@ -793,6 +876,42 @@ describe('OrdersService', () => {
         });
         expect(res.status).toBe(toStatus);
       }
+    });
+
+    it('should mark COD PAID when the seller delivers the last active sellerOrder', async () => {
+      prisma.sellerOrder.findFirst
+        .mockResolvedValueOnce({ orderId: 'order-1' } as never)
+        .mockResolvedValueOnce({
+          id: 'so-1',
+          code: 'ORD-1-1',
+          status: SellerOrderStatus.SHIPPING,
+          store: { name: 'Store 1' },
+          items: [],
+          order: {
+            id: 'order-1',
+            customerId: userId,
+            status: OrderStatus.PROCESSING,
+            paymentMethod: PaymentMethod.COD,
+            sellerOrders: [
+              { id: 'so-1', status: SellerOrderStatus.SHIPPING },
+              { id: 'so-2', status: SellerOrderStatus.CANCELLED },
+            ],
+            payments: [{ id: 'pay-1', status: PaymentStatus.PENDING }],
+          },
+        } as never);
+      prisma.sellerOrder.updateMany.mockResolvedValueOnce({ count: 1 });
+      prisma.sellerOrder.findUniqueOrThrow.mockResolvedValueOnce(
+        makeSellerOrderRow(SellerOrderStatus.DELIVERED) as never,
+      );
+
+      await service.updateSellerOrderStatus('store-1', 'so-1', {
+        status: SellerTargetOrderStatus.DELIVERED,
+      });
+
+      expect(prisma.payment.updateMany).toHaveBeenCalledWith({
+        where: { id: 'pay-1', status: PaymentStatus.PENDING },
+        data: { status: PaymentStatus.PAID, paidAt: expect.any(Date) },
+      });
     });
 
     it('should require reason when seller cancels and restore stock', async () => {

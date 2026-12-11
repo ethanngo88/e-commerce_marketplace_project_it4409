@@ -1,6 +1,7 @@
 import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
+import { BannedUsersService } from '../../modules/auth/banned-users.service';
 import { AuthenticatedRequest } from '../auth/auth-user';
 import { JwtAuthGuard } from './jwt-auth.guard';
 
@@ -18,12 +19,34 @@ describe('JwtAuthGuard', () => {
     signOptions: { expiresIn: '15m' },
   });
   let reflector: Reflector;
+  let bannedUsers: { isBanned: jest.Mock };
   let guard: JwtAuthGuard;
 
   beforeEach(() => {
     reflector = new Reflector();
     jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(undefined);
-    guard = new JwtAuthGuard(jwt, reflector);
+    bannedUsers = { isBanned: jest.fn().mockResolvedValue(false) };
+    guard = new JwtAuthGuard(
+      jwt,
+      reflector,
+      bannedUsers as unknown as BannedUsersService,
+    );
+  });
+
+  it('should reject a valid token of a user who has just been banned', async () => {
+    bannedUsers.isBanned.mockResolvedValue(true);
+    const token = await jwt.signAsync({
+      sub: 'user-1',
+      email: 'an@example.com',
+      roles: ['CUSTOMER'],
+    });
+
+    await expect(
+      guard.canActivate(
+        contextFor({ headers: { authorization: `Bearer ${token}` } }),
+      ),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(bannedUsers.isBanned).toHaveBeenCalledWith('user-1');
   });
 
   it('should allow a @Public() route without a token', async () => {
