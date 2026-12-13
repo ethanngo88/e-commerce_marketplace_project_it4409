@@ -99,9 +99,16 @@ export default function AdminPaymentsPage() {
       key: "amount",
       header: "Số tiền",
       cell: (row) => (
-        <span className="whitespace-nowrap font-semibold">
-          {formatVnd(row.amount)}
-        </span>
+        <div className="whitespace-nowrap">
+          <span className="font-semibold">{formatVnd(row.amount)}</span>
+          {row.refundableAmount > 0 &&
+          row.refundableAmount < row.amount &&
+          (row.status === "REFUND_PENDING" || row.status === "PAID") ? (
+            <span className="block text-xs text-muted-foreground">
+              Cần hoàn {formatVnd(row.refundableAmount)}
+            </span>
+          ) : null}
+        </div>
       ),
     },
     {
@@ -203,7 +210,11 @@ export default function AdminPaymentsPage() {
         title="Xác nhận đã hoàn tiền"
         description={
           refundTarget
-            ? `Xác nhận đã hoàn ${formatVnd(refundTarget.amount)} cho đơn ${refundTarget.orderCode}?`
+            ? `Xác nhận đã hoàn ${formatVnd(
+                refundTarget.refundableAmount > 0
+                  ? refundTarget.refundableAmount
+                  : refundTarget.amount,
+              )} cho đơn ${refundTarget.orderCode}?`
             : undefined
         }
         onClose={() => setRefundTarget(null)}

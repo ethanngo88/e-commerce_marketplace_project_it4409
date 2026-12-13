@@ -66,6 +66,32 @@ describe('PaymentsService & VnpayProvider', () => {
       expect(formatVnpayDateGmt7(utc)).toBe('20261209003005');
     });
 
+    /** Production thiếu cấu hình VNPay thì phải chết lúc khởi động, không dùng khóa dev. */
+    it('should refuse to start in production without VNPay credentials', () => {
+      expect(
+        () =>
+          new VnpayProvider(
+            new ConfigService({
+              NODE_ENV: 'production',
+              VNPAY_RETURN_URL: 'https://shop.example.com/checkout/result',
+            }),
+          ),
+      ).toThrow(/VNPAY_TMN_CODE and VNPAY_HASH_SECRET/);
+    });
+
+    it('should refuse to start in production without a return URL', () => {
+      expect(
+        () =>
+          new VnpayProvider(
+            new ConfigService({
+              NODE_ENV: 'production',
+              VNPAY_TMN_CODE: 'LIVECODE',
+              VNPAY_HASH_SECRET: 'live-secret-at-least-32-characters-long',
+            }),
+          ),
+      ).toThrow(/VNPAY_RETURN_URL/);
+    });
+
     it('should normalize IPv6/IPv4-mapped addresses to IPv4', () => {
       expect(normalizeVnpayIp('::1')).toBe('127.0.0.1');
       expect(normalizeVnpayIp('::ffff:192.168.1.5')).toBe('192.168.1.5');
@@ -323,7 +349,8 @@ describe('PaymentsService & VnpayProvider', () => {
       expect(res).toEqual({ RspCode: '04', Message: 'Invalid amount' });
     });
 
-    it('should return RspCode 02 idempotently when payment is already PAID', async () => {
+    /** Doc 03 mục 6.10: payment đã PAID thì IPN gửi lại phải trả thành công. */
+    it('should return RspCode 00 idempotently when payment is already PAID', async () => {
       prisma.payment.findUnique
         .mockResolvedValueOnce({ id: paymentId, orderId } as never)
         .mockResolvedValueOnce({
@@ -331,16 +358,257 @@ describe('PaymentsService & VnpayProvider', () => {
           orderId,
           amount: 330000,
           status: PaymentStatus.PAID,
-          order: { code: 'ORD-1', customerId: 'user-1' },
+          order: {
+            code: 'ORD-1',
+            customerId: 'user-1',
+            status: OrderStatus.PROCESSING,
+            payments: [{ id: paymentId, status: PaymentStatus.PAID }],
+          },
         } as never);
 
       const res = await service.handleVnpayIpn(buildSignedQuery());
+      expect(res).toEqual({ RspCode: '00', Message: 'Confirm Success' });
+      expect(prisma.payment.updateMany).not.toHaveBeenCalled();
+      expect(events.emitAsync).not.toHaveBeenCalled();
+    });
+
+    it('should re-emit PAYMENT_SUCCEEDED when a PAID order is still stuck at PENDING_PAYMENT', async () => {
+      prisma.payment.findUnique
+        .mockResolvedValueOnce({ id: paymentId, orderId } as never)
+        .mockResolvedValueOnce({
+          id: paymentId,
+          orderId,
+          amount: 330000,
+          status: PaymentStatus.PAID,
+          paidAt: new Date(Date.now() - 5 * 60_000),
+          order: {
+            code: 'ORD-1',
+            customerId: 'user-1',
+            status: OrderStatus.PENDING_PAYMENT,
+            payments: [{ id: paymentId, status: PaymentStatus.PAID }],
+          },
+        } as never);
+
+      const res = await service.handleVnpayIpn(buildSignedQuery());
+
+      expect(res).toEqual({ RspCode: '00', Message: 'Confirm Success' });
+      expect(prisma.payment.updateMany).not.toHaveBeenCalled();
+      expect(events.emitAsync).toHaveBeenCalledWith(
+        DomainEvent.PAYMENT_SUCCEEDED,
+        expect.objectContaining({ paymentId, orderId }),
+      );
+    });
+
+    it('should not re-emit for a payment confirmed moments ago (parallel IPNs)', async () => {
+      prisma.payment.findUnique
+        .mockResolvedValueOnce({ id: paymentId, orderId } as never)
+        .mockResolvedValueOnce({
+          id: paymentId,
+          orderId,
+          amount: 330000,
+          status: PaymentStatus.PAID,
+          paidAt: new Date(),
+          order: {
+            code: 'ORD-1',
+            customerId: 'user-1',
+            status: OrderStatus.PENDING_PAYMENT,
+            payments: [{ id: paymentId, status: PaymentStatus.PAID }],
+          },
+        } as never);
+
+      const res = await service.handleVnpayIpn(buildSignedQuery());
+
+      expect(res).toEqual({ RspCode: '00', Message: 'Confirm Success' });
+      expect(events.emitAsync).not.toHaveBeenCalled();
+    });
+
+    it('should close a leftover PENDING retry when a late IPN is recorded as PAID', async () => {
+      prisma.payment.findUnique
+        .mockResolvedValueOnce({ id: paymentId, orderId } as never)
+        .mockResolvedValueOnce({
+          id: paymentId,
+          orderId,
+          amount: 330000,
+          status: PaymentStatus.FAILED,
+          paidAt: null,
+          order: {
+            code: 'ORD-1',
+            customerId: 'user-1',
+            status: OrderStatus.PENDING_PAYMENT,
+            payments: [
+              { id: paymentId, status: PaymentStatus.FAILED },
+              { id: 'retry-payment', status: PaymentStatus.PENDING },
+            ],
+          },
+        } as never);
+      prisma.payment.updateMany.mockResolvedValue({ count: 1 });
+
+      const res = await service.handleVnpayIpn(buildSignedQuery());
+
+      expect(res).toEqual({ RspCode: '00', Message: 'Confirm Success' });
+      // Không để đơn vừa có payment PAID vừa còn link thanh toán PENDING.
+      expect(prisma.payment.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: { in: ['retry-payment'] },
+          status: PaymentStatus.PENDING,
+        },
+        data: { status: PaymentStatus.FAILED },
+      });
+    });
+
+    it('should record a late successful IPN as PAID while the order is still awaiting payment', async () => {
+      prisma.payment.findUnique
+        .mockResolvedValueOnce({ id: paymentId, orderId } as never)
+        .mockResolvedValueOnce({
+          id: paymentId,
+          orderId,
+          amount: 330000,
+          status: PaymentStatus.EXPIRED,
+          order: {
+            code: 'ORD-1',
+            customerId: 'user-1',
+            status: OrderStatus.PENDING_PAYMENT,
+            payments: [{ id: paymentId, status: PaymentStatus.EXPIRED }],
+          },
+        } as never);
+      prisma.payment.updateMany.mockResolvedValue({ count: 1 });
+
+      const res = await service.handleVnpayIpn(buildSignedQuery());
+
+      expect(res).toEqual({ RspCode: '00', Message: 'Confirm Success' });
+      expect(prisma.payment.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: paymentId, status: PaymentStatus.EXPIRED },
+          data: expect.objectContaining({
+            status: PaymentStatus.PAID,
+            providerTxnId: '14000001',
+          }),
+        }),
+      );
+      expect(events.emitAsync).toHaveBeenCalledWith(
+        DomainEvent.PAYMENT_SUCCEEDED,
+        expect.objectContaining({ paymentId, amount: 330000 }),
+      );
+    });
+
+    it('should flag REFUND_PENDING when money arrives after the order was cancelled', async () => {
+      prisma.payment.findUnique
+        .mockResolvedValueOnce({ id: paymentId, orderId } as never)
+        .mockResolvedValueOnce({
+          id: paymentId,
+          orderId,
+          amount: 330000,
+          status: PaymentStatus.EXPIRED,
+          order: {
+            code: 'ORD-1',
+            customerId: 'user-1',
+            status: OrderStatus.CANCELLED,
+            payments: [{ id: paymentId, status: PaymentStatus.EXPIRED }],
+          },
+        } as never);
+      prisma.payment.updateMany.mockResolvedValue({ count: 1 });
+
+      const res = await service.handleVnpayIpn(buildSignedQuery());
+
+      expect(res).toEqual({ RspCode: '00', Message: 'Confirm Success' });
+      expect(prisma.payment.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: PaymentStatus.REFUND_PENDING,
+            providerTxnId: '14000001',
+          }),
+        }),
+      );
+      expect(events.emitAsync).toHaveBeenCalledWith(
+        DomainEvent.PAYMENT_FAILED,
+        expect.objectContaining({ paymentId }),
+      );
+    });
+
+    it('should flag REFUND_PENDING when the order was already paid by another transaction', async () => {
+      prisma.payment.findUnique
+        .mockResolvedValueOnce({ id: paymentId, orderId } as never)
+        .mockResolvedValueOnce({
+          id: paymentId,
+          orderId,
+          amount: 330000,
+          status: PaymentStatus.FAILED,
+          order: {
+            code: 'ORD-1',
+            customerId: 'user-1',
+            status: OrderStatus.PENDING_PAYMENT,
+            payments: [
+              { id: paymentId, status: PaymentStatus.FAILED },
+              { id: 'other-payment', status: PaymentStatus.PAID },
+            ],
+          },
+        } as never);
+      prisma.payment.updateMany.mockResolvedValue({ count: 1 });
+
+      const res = await service.handleVnpayIpn(buildSignedQuery());
+
+      expect(res).toEqual({ RspCode: '00', Message: 'Confirm Success' });
+      expect(prisma.payment.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: PaymentStatus.REFUND_PENDING,
+          }),
+        }),
+      );
+    });
+
+    it('should keep RspCode 02 when a failed IPN arrives for a closed payment', async () => {
+      prisma.payment.findUnique
+        .mockResolvedValueOnce({ id: paymentId, orderId } as never)
+        .mockResolvedValueOnce({
+          id: paymentId,
+          orderId,
+          amount: 330000,
+          status: PaymentStatus.EXPIRED,
+          order: {
+            code: 'ORD-1',
+            customerId: 'user-1',
+            status: OrderStatus.CANCELLED,
+            payments: [{ id: paymentId, status: PaymentStatus.EXPIRED }],
+          },
+        } as never);
+
+      const res = await service.handleVnpayIpn(
+        buildSignedQuery({
+          vnp_ResponseCode: '24',
+          vnp_TransactionStatus: '02',
+        }),
+      );
+
       expect(res).toEqual({
         RspCode: '02',
         Message: 'Order already confirmed',
       });
       expect(prisma.payment.updateMany).not.toHaveBeenCalled();
-      expect(events.emitAsync).not.toHaveBeenCalled();
+    });
+
+    /** Listener lỗi không được biến IPN thành 99: tiền đã ghi nhận xong. */
+    it('should still return RspCode 00 when an event listener throws', async () => {
+      prisma.payment.findUnique
+        .mockResolvedValueOnce({ id: paymentId, orderId } as never)
+        .mockResolvedValueOnce({
+          id: paymentId,
+          orderId,
+          amount: 330000,
+          status: PaymentStatus.PENDING,
+          order: {
+            code: 'ORD-1',
+            customerId: 'user-1',
+            status: OrderStatus.PENDING_PAYMENT,
+            payments: [{ id: paymentId, status: PaymentStatus.PENDING }],
+          },
+        } as never);
+      prisma.payment.updateMany.mockResolvedValue({ count: 1 });
+      events.emitAsync.mockRejectedValueOnce(new Error('listener down'));
+
+      const res = await service.handleVnpayIpn(buildSignedQuery());
+
+      expect(res).toEqual({ RspCode: '00', Message: 'Confirm Success' });
     });
 
     it('should transition PENDING -> PAID and emit PAYMENT_SUCCEEDED on valid IPN', async () => {
@@ -518,6 +786,113 @@ describe('PaymentsService & VnpayProvider', () => {
         DomainEvent.PAYMENT_EXPIRED,
         expect.objectContaining({ orderId }),
       );
+    });
+
+    /**
+     * Lần chạy trước đã đánh dấu EXPIRED nhưng listener lỗi nên đơn còn
+     * PENDING_PAYMENT: lần sau phải phát lại event để đơn được hủy và hoàn kho.
+     */
+    it('should re-emit PAYMENT_EXPIRED when the payment is already EXPIRED but the order is still pending', async () => {
+      const past = new Date(Date.now() - 60_000);
+      prisma.order.findMany.mockResolvedValue([{ id: orderId }] as never);
+      prisma.order.findUnique.mockResolvedValue({
+        id: orderId,
+        code: 'ORD-1',
+        customerId: 'user-1',
+        status: OrderStatus.PENDING_PAYMENT,
+        payments: [
+          { id: paymentId, status: PaymentStatus.EXPIRED, expiresAt: past },
+        ],
+      } as never);
+      prisma.payment.updateMany.mockResolvedValue({ count: 0 });
+
+      const count = await service.expirePendingPayments(new Date());
+
+      expect(count).toBe(1);
+      expect(events.emitAsync).toHaveBeenCalledWith(
+        DomainEvent.PAYMENT_EXPIRED,
+        expect.objectContaining({ orderId, paymentId }),
+      );
+    });
+
+    it('should keep expiring the next orders when one listener throws', async () => {
+      const past = new Date(Date.now() - 60_000);
+      const secondOrderId = '44444444-4444-4444-8444-444444444444';
+      prisma.order.findMany.mockResolvedValue([
+        { id: orderId },
+        { id: secondOrderId },
+      ] as never);
+      prisma.order.findUnique
+        .mockResolvedValueOnce({
+          id: orderId,
+          code: 'ORD-1',
+          customerId: 'user-1',
+          status: OrderStatus.PENDING_PAYMENT,
+          payments: [
+            { id: paymentId, status: PaymentStatus.PENDING, expiresAt: past },
+          ],
+        } as never)
+        .mockResolvedValueOnce({
+          id: secondOrderId,
+          code: 'ORD-2',
+          customerId: 'user-2',
+          status: OrderStatus.PENDING_PAYMENT,
+          payments: [
+            { id: paymentId, status: PaymentStatus.PENDING, expiresAt: past },
+          ],
+        } as never);
+      prisma.payment.updateMany.mockResolvedValue({ count: 1 });
+      events.emitAsync.mockRejectedValueOnce(new Error('listener down'));
+
+      const count = await service.expirePendingPayments(new Date());
+
+      expect(count).toBe(2);
+      expect(events.emitAsync).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('reconcilePaidOrders', () => {
+    it('should re-emit PAYMENT_SUCCEEDED for orders paid but stuck at PENDING_PAYMENT', async () => {
+      prisma.order.findMany.mockResolvedValue([
+        {
+          id: orderId,
+          code: 'ORD-1',
+          customerId: 'user-1',
+          payments: [{ id: paymentId, amount: 330000 }],
+        },
+      ] as never);
+
+      const healed = await service.reconcilePaidOrders();
+
+      expect(healed).toBe(1);
+      // Chỉ quét đơn đã quá thời gian ân hạn, không bắt các IPN vừa xử lý.
+      expect(prisma.order.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            status: OrderStatus.PENDING_PAYMENT,
+            payments: {
+              some: expect.objectContaining({ status: PaymentStatus.PAID }),
+            },
+          }),
+        }),
+      );
+      expect(events.emitAsync).toHaveBeenCalledWith(
+        DomainEvent.PAYMENT_SUCCEEDED,
+        {
+          paymentId,
+          orderId,
+          orderCode: 'ORD-1',
+          customerId: 'user-1',
+          amount: 330000,
+        },
+      );
+    });
+
+    it('should do nothing when no order is stuck', async () => {
+      prisma.order.findMany.mockResolvedValue([] as never);
+
+      await expect(service.reconcilePaidOrders()).resolves.toBe(0);
+      expect(events.emitAsync).not.toHaveBeenCalled();
     });
   });
 });

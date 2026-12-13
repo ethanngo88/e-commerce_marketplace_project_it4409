@@ -382,7 +382,10 @@ describe('AdminService', () => {
         note: null,
         createdAt: new Date(),
         customer: { id: 'u-1', email: 'c@e.com', fullName: 'C' },
-        sellerOrders: [],
+        sellerOrders: [
+          { id: 'so-1', status: SellerOrderStatus.CANCELLED, total: 130000 },
+          { id: 'so-2', status: SellerOrderStatus.SHIPPING, total: 200000 },
+        ],
         payments: [
           {
             id: 'pay-1',
@@ -400,6 +403,8 @@ describe('AdminService', () => {
 
       const detail = await service.getOrderDetail('ord-1');
       expect(detail.payments[0].orderCode).toBe('ORD-001');
+      // Mới hủy một kiện: chỉ hoàn tiền kiện đó, không hoàn cả 330.000đ.
+      expect(detail.payments[0].refundableAmount).toBe(130000);
     });
 
     it('should cancel PENDING seller order, restore stock in sorted order, mark PAID payment REFUND_PENDING and emit event', async () => {
@@ -629,6 +634,41 @@ describe('AdminService', () => {
       });
     });
 
+    /** Giống phía seller: đơn online chưa trả tiền thì không hủy từng kiện. */
+    it('should reject cancelling a seller order while the online order is unpaid', async () => {
+      prisma.sellerOrder.findUnique.mockResolvedValue({
+        id: 'so-1',
+        code: 'ORD-001-1',
+        orderId: 'ord-1',
+        status: SellerOrderStatus.PENDING,
+        store: { name: 'Shop An' },
+        items: [{ variantId: 'var-a', quantity: 1 }],
+        order: {
+          id: 'ord-1',
+          customerId: 'cust-1',
+          status: OrderStatus.PENDING_PAYMENT,
+          paymentMethod: PaymentMethod.VNPAY,
+          sellerOrders: [{ id: 'so-1', status: SellerOrderStatus.PENDING }],
+          payments: [
+            {
+              id: 'pay-1',
+              status: PaymentStatus.PENDING,
+              method: PaymentMethod.VNPAY,
+            },
+          ],
+        },
+      } as never);
+
+      await expect(
+        service.cancelSellerOrder('so-1', { reason: 'Hết hàng' }),
+      ).rejects.toMatchObject({
+        code: 'ORDER_NOT_PAID',
+        status: 409,
+      });
+      expect(prisma.sellerOrder.updateMany).not.toHaveBeenCalled();
+      expect(prisma.inventory.updateMany).not.toHaveBeenCalled();
+    });
+
     it('should list payments and confirm refund from REFUND_PENDING to REFUNDED', async () => {
       prisma.payment.findMany.mockResolvedValue([
         {
@@ -641,7 +681,12 @@ describe('AdminService', () => {
           expiresAt: null,
           paidAt: new Date(),
           createdAt: new Date(),
-          order: { code: 'ORD-001' },
+          order: {
+            code: 'ORD-001',
+            sellerOrders: [
+              { status: SellerOrderStatus.CANCELLED, total: 330000 },
+            ],
+          },
         } as never,
       ]);
       prisma.payment.count.mockResolvedValue(1);
@@ -651,6 +696,8 @@ describe('AdminService', () => {
         }),
       );
       expect(list.data[0].orderCode).toBe('ORD-001');
+      // Cả đơn bị hủy: hoàn đúng toàn bộ số tiền đã trả.
+      expect(list.data[0].refundableAmount).toBe(330000);
 
       prisma.payment.findUnique.mockResolvedValue({
         id: 'pay-1',
@@ -667,7 +714,12 @@ describe('AdminService', () => {
         expiresAt: null,
         paidAt: new Date(),
         createdAt: new Date(),
-        order: { code: 'ORD-001' },
+        order: {
+          code: 'ORD-001',
+          sellerOrders: [
+            { status: SellerOrderStatus.CANCELLED, total: 330000 },
+          ],
+        },
       } as never);
 
       const refunded = await service.refundPayment('pay-1', {

@@ -172,6 +172,8 @@ export interface AdminPaymentItem {
   orderCode: string;
   method: PaymentMethod;
   amount: number;
+  /** Tổng tiền các kiện hàng đã hủy của đơn, tối đa bằng `amount`. */
+  refundableAmount: number;
   status: PaymentStatus;
   providerTxnId: string | null;
   expiresAt: string | null;

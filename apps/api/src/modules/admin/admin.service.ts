@@ -76,6 +76,24 @@ const ADMIN_USER_SELECT = {
   seller: { select: { status: true } },
 } satisfies Prisma.UserSelect;
 
+/**
+ * Số tiền cần hoàn của một giao dịch: tổng tiền các kiện hàng đã hủy trong đơn.
+ *
+ * Mỗi đơn chỉ có một bản ghi `payments` (doc 04 mục 5.3) nên khi khách/seller/admin
+ * hủy MỘT kiện của đơn đã trả tiền, cả giao dịch chuyển sang REFUND_PENDING. Nếu chỉ
+ * nhìn `amount`, Admin sẽ hoàn thừa tiền của những kiện vẫn đang giao; giá trị này
+ * cho biết đúng phần phải hoàn.
+ */
+function refundableAmountOf(
+  amount: number,
+  sellerOrders: Array<{ status: SellerOrderStatus; total: number }>,
+): number {
+  const cancelled = sellerOrders
+    .filter((so) => so.status === SellerOrderStatus.CANCELLED)
+    .reduce((sum, so) => sum + so.total, 0);
+  return Math.min(cancelled, amount);
+}
+
 const ADMIN_SELLER_ORDER_SELECT = {
   id: true,
   code: true,
@@ -672,6 +690,7 @@ export class AdminService {
       payments: order.payments.map((p) => ({
         ...p,
         orderCode: order.code,
+        refundableAmount: refundableAmountOf(p.amount, order.sellerOrders),
       })),
       createdAt: order.createdAt,
     };
@@ -722,6 +741,16 @@ export class AdminService {
       ) {
         throw invalidTransition(
           `Không thể hủy kiện hàng đang ở trạng thái ${existing.status}`,
+        );
+      }
+
+      if (existing.order.status === OrderStatus.PENDING_PAYMENT) {
+        // Như phía seller: đơn online chưa trả tiền thì không hủy từng kiện,
+        // vì khách có thể đang thanh toán và kho sẽ bị hoàn sai.
+        throw new AppException(
+          ErrorCode.ORDER_NOT_PAID,
+          'Đơn hàng thanh toán trực tuyến chưa được thanh toán, chờ khách hủy hoặc hết hạn thanh toán',
+          HttpStatus.CONFLICT,
         );
       }
 
@@ -976,7 +1005,12 @@ export class AdminService {
           expiresAt: true,
           paidAt: true,
           createdAt: true,
-          order: { select: { code: true } },
+          order: {
+            select: {
+              code: true,
+              sellerOrders: { select: { status: true, total: true } },
+            },
+          },
         },
       }),
       this.prisma.payment.count({ where }),
@@ -985,6 +1019,7 @@ export class AdminService {
     const items: AdminPaymentItemDto[] = rows.map(({ order, ...payment }) => ({
       ...payment,
       orderCode: order.code,
+      refundableAmount: refundableAmountOf(payment.amount, order.sellerOrders),
     }));
 
     return Paginated.of(items, page, limit, total);
@@ -1045,12 +1080,21 @@ export class AdminService {
         expiresAt: true,
         paidAt: true,
         createdAt: true,
-        order: { select: { code: true } },
+        order: {
+          select: {
+            code: true,
+            sellerOrders: { select: { status: true, total: true } },
+          },
+        },
       },
     });
 
     const { order, ...payment } = updated;
-    return { ...payment, orderCode: order.code };
+    return {
+      ...payment,
+      orderCode: order.code,
+      refundableAmount: refundableAmountOf(payment.amount, order.sellerOrders),
+    };
   }
 
   // ===========================================================================

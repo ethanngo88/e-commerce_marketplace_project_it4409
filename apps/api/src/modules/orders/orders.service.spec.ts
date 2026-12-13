@@ -843,6 +843,42 @@ describe('OrdersService', () => {
       });
     });
 
+    /**
+     * Đơn VNPay chưa thanh toán: seller hủy sẽ hoàn kho trong khi khách còn đang
+     * trả tiền ở cổng. Chỉ khách hủy hoặc job hết hạn mới được đụng vào đơn này.
+     */
+    it('should reject CANCELLED transition on PENDING_PAYMENT order with 409 ORDER_NOT_PAID', async () => {
+      prisma.sellerOrder.findFirst
+        .mockResolvedValueOnce({ orderId: 'order-1' } as never)
+        .mockResolvedValueOnce({
+          id: 'so-1',
+          code: 'ORD-1-1',
+          status: SellerOrderStatus.PENDING,
+          store: { name: 'Store 1' },
+          items: [{ variantId: 'var-1', quantity: 2 }],
+          order: {
+            id: 'order-1',
+            customerId: userId,
+            status: OrderStatus.PENDING_PAYMENT,
+            paymentMethod: PaymentMethod.VNPAY,
+            sellerOrders: [{ id: 'so-1', status: SellerOrderStatus.PENDING }],
+            payments: [{ id: 'pay-1', status: PaymentStatus.PENDING }],
+          },
+        } as never);
+
+      await expect(
+        service.updateSellerOrderStatus('store-1', 'so-1', {
+          status: SellerTargetOrderStatus.CANCELLED,
+          reason: 'Hết hàng',
+        }),
+      ).rejects.toMatchObject({
+        code: ErrorCode.ORDER_NOT_PAID,
+        status: 409,
+      });
+      expect(prisma.sellerOrder.updateMany).not.toHaveBeenCalled();
+      expect(inventory.increaseMany).not.toHaveBeenCalled();
+    });
+
     it('should transition PENDING -> CONFIRMED -> SHIPPING -> DELIVERED', async () => {
       for (const [fromStatus, toStatus] of [
         [SellerOrderStatus.PENDING, SellerTargetOrderStatus.CONFIRMED],

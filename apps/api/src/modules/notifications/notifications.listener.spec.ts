@@ -134,6 +134,30 @@ describe('NotificationsListener', () => {
       }),
     );
 
+    // Tiền về sau khi đơn đã kết thúc: không được mời khách "thanh toán lại".
+    await listener.handlePaymentFailed({
+      paymentId: 'pay-2',
+      orderId: 'order-2',
+      orderCode: 'ORD-002',
+      customerId: 'cust-1',
+      reason: 'đơn đã kết thúc trước khi tiền về',
+      refundPending: true,
+    });
+    expect(notifications.createSafe).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'cust-1',
+        type: NotificationType.PAYMENT_FAILED,
+        title: expect.stringContaining('hoàn lại'),
+        body: expect.stringContaining('sẽ được hoàn lại'),
+      }),
+    );
+    expect(notifications.createSafe).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: expect.stringContaining('thử thanh toán lại'),
+        data: expect.objectContaining({ refundPending: true }),
+      }),
+    );
+
     await listener.handlePaymentExpired({
       paymentId: 'pay-3',
       orderId: 'order-3',

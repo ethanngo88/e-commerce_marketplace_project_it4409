@@ -489,6 +489,15 @@ describe('Commerce API (T-16 .. T-20) Real-DB Integration (e2e)', () => {
         .expect(409);
       expect(unpaidRes.body.error.code).toBe('ORDER_NOT_PAID');
 
+      // Seller cũng không được hủy kiện hàng khi khách còn đang thanh toán:
+      // hủy sẽ hoàn kho trong lúc tiền có thể về bất cứ lúc nào.
+      const unpaidCancelRes = await request(app.getHttpServer())
+        .patch(`/api/seller/orders/${sellerOrderId}/status`)
+        .set('Authorization', `Bearer ${ctx.seller1Token}`)
+        .send({ status: 'CANCELLED', reason: 'Hết hàng' })
+        .expect(409);
+      expect(unpaidCancelRes.body.error.code).toBe('ORDER_NOT_PAID');
+
       // IT-10: Bad signature & wrong amount
       const badSigRes = await request(app.getHttpServer())
         .get('/api/payments/vnpay/ipn')
@@ -541,15 +550,22 @@ describe('Commerce API (T-16 .. T-20) Real-DB Integration (e2e)', () => {
       expect(updatedOrder.status).toBe(OrderStatus.PROCESSING);
       expect(updatedPayment.status).toBe(PaymentStatus.PAID);
 
-      // Idempotent second IPN call
+      // Idempotent second IPN call: giao dịch đã ghi nhận thành công nên trả
+      // thành công, VNPay không cần gửi lại nữa (doc 03 mục 6.10).
       const ipn2 = await request(app.getHttpServer())
         .get('/api/payments/vnpay/ipn')
         .query(makeSignedVnpayQuery(paymentId, order.total))
         .expect(200);
       expect(ipn2.body).toEqual({
-        RspCode: '02',
-        Message: 'Order already confirmed',
+        RspCode: '00',
+        Message: 'Confirm Success',
       });
+
+      const paymentsAfterIpn = await prisma.payment.findMany({
+        where: { orderId: order.id },
+      });
+      expect(paymentsAfterIpn).toHaveLength(1);
+      expect(paymentsAfterIpn[0].status).toBe(PaymentStatus.PAID);
     });
 
     it('IT-11: should allow retry before expiry, expire overdue payments, cancel order and restore stock', async () => {

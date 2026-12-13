@@ -8,7 +8,13 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AppException, ErrorCode } from '../../common/errors/error-codes';
-import { DomainEvent } from '../../common/events/domain-events';
+import {
+  DomainEvent,
+  type DomainEventName,
+  type PaymentExpiredEvent,
+  type PaymentFailedEvent,
+  type PaymentSucceededEvent,
+} from '../../common/events/domain-events';
 import {
   OrderStatus,
   PaymentMethod,
@@ -28,6 +34,14 @@ import { VnpayProvider } from './vnpay.provider';
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EXPIRATION_INTERVAL_MS = 60_000;
+const RECONCILE_BATCH_SIZE = 50;
+/**
+ * Listener cập nhật đơn chạy sau khi transaction commit, nên ngay sau một IPN
+ * thành công đơn có thể còn ở PENDING_PAYMENT trong vài trăm ms. Chỉ coi đơn là
+ * kẹt (và phát lại event) khi đã quá mốc này, tránh gửi trùng thông báo cho
+ * khách khi VNPay bắn nhiều IPN song song.
+ */
+const STUCK_ORDER_GRACE_MS = 60_000;
 
 const PAYMENT_SELECT = {
   id: true,
@@ -40,6 +54,13 @@ const PAYMENT_SELECT = {
   paidAt: true,
   createdAt: true,
 } satisfies Prisma.PaymentSelect;
+
+/** Kết quả xử lý một IPN: phản hồi cho VNPay và event phát sau khi commit. */
+interface IpnOutcome {
+  rsp: VnpayIpnResponseDto;
+  eventName?: DomainEventName;
+  eventPayload?: PaymentSucceededEvent | PaymentFailedEvent;
+}
 
 export interface CreateInitialPaymentInput {
   orderId: string;
@@ -78,6 +99,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       void this.expirePendingPayments().catch((err: unknown) => {
         this.logger.error(
           `Payment expiration job failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      });
+      // Đối soát đơn đã nhận tiền nhưng chưa chuyển trạng thái (listener lỗi).
+      void this.reconcilePaidOrders().catch((err: unknown) => {
+        this.logger.error(
+          `Paid order reconciliation failed: ${err instanceof Error ? err.message : String(err)}`,
         );
       });
     }, EXPIRATION_INTERVAL_MS);
@@ -301,55 +328,90 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           verified.transactionStatus === '00');
       const sanitizedPayload = query as Prisma.InputJsonValue;
 
-      const txOutcome = await this.prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT id FROM orders WHERE id = ${paymentRef.orderId}::uuid FOR UPDATE`;
+      const txOutcome = await this.prisma.$transaction(
+        async (tx): Promise<IpnOutcome> => {
+          await tx.$queryRaw`SELECT id FROM orders WHERE id = ${paymentRef.orderId}::uuid FOR UPDATE`;
 
-        const payment = await tx.payment.findUnique({
-          where: { id: paymentRef.id },
-          select: {
-            id: true,
-            orderId: true,
-            amount: true,
-            status: true,
-            order: {
-              select: {
-                code: true,
-                customerId: true,
+          const payment = await tx.payment.findUnique({
+            where: { id: paymentRef.id },
+            select: {
+              id: true,
+              orderId: true,
+              amount: true,
+              status: true,
+              paidAt: true,
+              order: {
+                select: {
+                  code: true,
+                  customerId: true,
+                  status: true,
+                  payments: { select: { id: true, status: true } },
+                },
               },
-            },
-          },
-        });
-
-        if (!payment) {
-          return { rsp: { RspCode: '01', Message: 'Order not found' } };
-        }
-
-        if (verified.amount !== payment.amount * 100) {
-          return { rsp: { RspCode: '04', Message: 'Invalid amount' } };
-        }
-
-        if (payment.status !== PaymentStatus.PENDING) {
-          return { rsp: { RspCode: '02', Message: 'Order already confirmed' } };
-        }
-
-        if (isSuccess) {
-          const txnNo =
-            verified.transactionNo && verified.transactionNo !== '0'
-              ? verified.transactionNo
-              : null;
-          const paidAt = new Date();
-
-          const result = await tx.payment.updateMany({
-            where: { id: payment.id, status: PaymentStatus.PENDING },
-            data: {
-              status: PaymentStatus.PAID,
-              providerTxnId: txnNo,
-              providerPayload: sanitizedPayload,
-              paidAt,
             },
           });
 
-          if (result.count === 0) {
+          if (!payment) {
+            return { rsp: { RspCode: '01', Message: 'Order not found' } };
+          }
+
+          if (verified.amount !== payment.amount * 100) {
+            return { rsp: { RspCode: '04', Message: 'Invalid amount' } };
+          }
+
+          if (payment.status !== PaymentStatus.PENDING) {
+            return this.resolveLateIpn(tx, payment, isSuccess, {
+              transactionNo: verified.transactionNo,
+              responseCode: verified.responseCode,
+              payload: sanitizedPayload,
+            });
+          }
+
+          if (isSuccess) {
+            const txnNo =
+              verified.transactionNo && verified.transactionNo !== '0'
+                ? verified.transactionNo
+                : null;
+            const paidAt = new Date();
+
+            const result = await tx.payment.updateMany({
+              where: { id: payment.id, status: PaymentStatus.PENDING },
+              data: {
+                status: PaymentStatus.PAID,
+                providerTxnId: txnNo,
+                providerPayload: sanitizedPayload,
+                paidAt,
+              },
+            });
+
+            if (result.count === 0) {
+              return {
+                rsp: { RspCode: '02', Message: 'Order already confirmed' },
+              };
+            }
+
+            return {
+              rsp: { RspCode: '00', Message: 'Confirm Success' },
+              eventName: DomainEvent.PAYMENT_SUCCEEDED,
+              eventPayload: {
+                paymentId: payment.id,
+                orderId: payment.orderId,
+                orderCode: payment.order.code,
+                customerId: payment.order.customerId,
+                amount: payment.amount,
+              },
+            };
+          }
+
+          const failedResult = await tx.payment.updateMany({
+            where: { id: payment.id, status: PaymentStatus.PENDING },
+            data: {
+              status: PaymentStatus.FAILED,
+              providerPayload: sanitizedPayload,
+            },
+          });
+
+          if (failedResult.count === 0) {
             return {
               rsp: { RspCode: '02', Message: 'Order already confirmed' },
             };
@@ -357,49 +419,26 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
           return {
             rsp: { RspCode: '00', Message: 'Confirm Success' },
-            eventName: DomainEvent.PAYMENT_SUCCEEDED,
+            eventName: DomainEvent.PAYMENT_FAILED,
             eventPayload: {
               paymentId: payment.id,
               orderId: payment.orderId,
               orderCode: payment.order.code,
               customerId: payment.order.customerId,
-              amount: payment.amount,
+              reason: verified.responseCode
+                ? `Mã lỗi VNPay ${verified.responseCode}`
+                : null,
             },
           };
-        }
-
-        const failedResult = await tx.payment.updateMany({
-          where: { id: payment.id, status: PaymentStatus.PENDING },
-          data: {
-            status: PaymentStatus.FAILED,
-            providerPayload: sanitizedPayload,
-          },
-        });
-
-        if (failedResult.count === 0) {
-          return { rsp: { RspCode: '02', Message: 'Order already confirmed' } };
-        }
-
-        return {
-          rsp: { RspCode: '00', Message: 'Confirm Success' },
-          eventName: DomainEvent.PAYMENT_FAILED,
-          eventPayload: {
-            paymentId: payment.id,
-            orderId: payment.orderId,
-            orderCode: payment.order.code,
-            customerId: payment.order.customerId,
-            reason: verified.responseCode
-              ? `Mã lỗi VNPay ${verified.responseCode}`
-              : null,
-          },
-        };
-      });
+        },
+      );
 
       if (txOutcome.eventName && txOutcome.eventPayload) {
-        await this.events.emitAsync(
-          txOutcome.eventName,
-          txOutcome.eventPayload,
-        );
+        // Giao dịch đã ghi vào database. Listener lỗi (ví dụ cập nhật trạng thái
+        // đơn) chỉ được log lại: nếu ném ra ngoài, IPN trả 99, VNPay gửi lại và
+        // lần sau payment không còn PENDING nên đơn kẹt ở PENDING_PAYMENT.
+        // Job reconcilePaidOrders() ở dưới sẽ phát lại event cho các đơn như vậy.
+        await this.emitSafely(txOutcome.eventName, txOutcome.eventPayload);
       }
 
       return txOutcome.rsp;
@@ -408,6 +447,182 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         `VNPay IPN processing failed: ${error instanceof Error ? error.message : String(error)}`,
       );
       return { RspCode: '99', Message: 'Unknown error' };
+    }
+  }
+
+  /**
+   * Xử lý IPN đến khi payment KHÔNG còn PENDING.
+   *
+   * - Doc 03 mục 6.10: payment đã PAID thì trả thành công mà không làm gì thêm
+   *   (idempotent) — trước đây trả `02` nên VNPay coi là lỗi đối soát.
+   * - Nếu VNPay báo thành công cho payment đã EXPIRED/FAILED/CANCELLED thì tiền
+   *   của khách đã bị trừ thật. Không được bỏ qua: ghi nhận giao dịch rồi tùy
+   *   trạng thái đơn mà chuyển sang PAID (đơn còn chờ thanh toán) hoặc
+   *   REFUND_PENDING (đơn đã hủy, hoặc đơn đã trả tiền bằng lần thanh toán khác).
+   */
+  private async resolveLateIpn(
+    tx: Prisma.TransactionClient,
+    payment: {
+      id: string;
+      orderId: string;
+      amount: number;
+      status: PaymentStatus;
+      paidAt: Date | null;
+      order: {
+        code: string;
+        customerId: string;
+        status: OrderStatus;
+        payments: Array<{ id: string; status: PaymentStatus }>;
+      };
+    },
+    isSuccess: boolean,
+    vnpay: {
+      transactionNo?: string;
+      responseCode?: string;
+      payload: Prisma.InputJsonValue;
+    },
+  ): Promise<IpnOutcome> {
+    const alreadySettled =
+      payment.status === PaymentStatus.PAID ||
+      payment.status === PaymentStatus.REFUND_PENDING ||
+      payment.status === PaymentStatus.REFUNDED;
+
+    if (alreadySettled) {
+      if (!isSuccess) {
+        // VNPay báo thất bại cho giao dịch đã ghi nhận thành công: không sửa gì.
+        return { rsp: { RspCode: '02', Message: 'Order already confirmed' } };
+      }
+
+      // Idempotent. Nếu đơn vẫn kẹt ở PENDING_PAYMENT (listener lỗi ở lần IPN
+      // trước) thì phát lại event để đơn được chuyển sang PROCESSING. Các IPN
+      // song song của cùng một giao dịch vừa ghi nhận không tính là kẹt.
+      if (
+        payment.status === PaymentStatus.PAID &&
+        payment.order.status === OrderStatus.PENDING_PAYMENT &&
+        isStuckSince(payment.paidAt)
+      ) {
+        return {
+          rsp: { RspCode: '00', Message: 'Confirm Success' },
+          eventName: DomainEvent.PAYMENT_SUCCEEDED,
+          eventPayload: {
+            paymentId: payment.id,
+            orderId: payment.orderId,
+            orderCode: payment.order.code,
+            customerId: payment.order.customerId,
+            amount: payment.amount,
+          },
+        };
+      }
+
+      return { rsp: { RspCode: '00', Message: 'Confirm Success' } };
+    }
+
+    if (!isSuccess) {
+      // Payment đã kết thúc (EXPIRED/FAILED/CANCELLED) và VNPay cũng báo thất bại.
+      return { rsp: { RspCode: '02', Message: 'Order already confirmed' } };
+    }
+
+    const paidElsewhere = payment.order.payments.some(
+      (p) =>
+        p.id !== payment.id &&
+        (p.status === PaymentStatus.PAID ||
+          p.status === PaymentStatus.REFUND_PENDING ||
+          p.status === PaymentStatus.REFUNDED),
+    );
+    const orderStillWaiting =
+      payment.order.status === OrderStatus.PENDING_PAYMENT;
+
+    // Đơn còn chờ thanh toán và chưa có giao dịch nào thành công: tiền về kịp,
+    // ghi nhận PAID. Ngược lại tiền phải hoàn cho khách.
+    const nextStatus =
+      orderStillWaiting && !paidElsewhere
+        ? PaymentStatus.PAID
+        : PaymentStatus.REFUND_PENDING;
+
+    const txnNo =
+      vnpay.transactionNo && vnpay.transactionNo !== '0'
+        ? vnpay.transactionNo
+        : null;
+    const paidAt = new Date();
+
+    const updated = await tx.payment.updateMany({
+      where: { id: payment.id, status: payment.status },
+      data: {
+        status: nextStatus,
+        providerTxnId: txnNo,
+        providerPayload: vnpay.payload,
+        paidAt,
+      },
+    });
+
+    if (updated.count === 0) {
+      // Một IPN khác vừa xử lý xong giao dịch này.
+      return { rsp: { RspCode: '02', Message: 'Order already confirmed' } };
+    }
+
+    if (nextStatus === PaymentStatus.PAID) {
+      // Khách có thể đã bấm "Thanh toán lại" và sinh một payment PENDING mới.
+      // Tiền của lần này đã về nên phải đóng lần đó lại, không để đơn vừa có
+      // PAID vừa còn link thanh toán sống (nguy cơ khách bị trừ tiền hai lần).
+      const supersededIds = payment.order.payments
+        .filter(
+          (p) => p.id !== payment.id && p.status === PaymentStatus.PENDING,
+        )
+        .map((p) => p.id);
+      if (supersededIds.length > 0) {
+        await tx.payment.updateMany({
+          where: { id: { in: supersededIds }, status: PaymentStatus.PENDING },
+          data: { status: PaymentStatus.FAILED },
+        });
+      }
+
+      this.logger.warn(
+        `IPN thành công đến sau khi payment ${payment.id} ở trạng thái ${payment.status}; đơn còn hạn nên ghi nhận PAID`,
+      );
+      return {
+        rsp: { RspCode: '00', Message: 'Confirm Success' },
+        eventName: DomainEvent.PAYMENT_SUCCEEDED,
+        eventPayload: {
+          paymentId: payment.id,
+          orderId: payment.orderId,
+          orderCode: payment.order.code,
+          customerId: payment.order.customerId,
+          amount: payment.amount,
+        },
+      };
+    }
+
+    this.logger.warn(
+      `Giao dịch ${payment.id} của đơn ${payment.order.code} đã bị trừ tiền sau khi đơn kết thúc (${payment.order.status}); đánh dấu REFUND_PENDING để Admin hoàn tiền`,
+    );
+    return {
+      rsp: { RspCode: '00', Message: 'Confirm Success' },
+      eventName: DomainEvent.PAYMENT_FAILED,
+      eventPayload: {
+        paymentId: payment.id,
+        orderId: payment.orderId,
+        orderCode: payment.order.code,
+        customerId: payment.order.customerId,
+        reason: 'đơn đã kết thúc trước khi tiền về',
+        refundPending: true,
+      },
+    };
+  }
+
+  /**
+   * Phát event sau khi transaction đã commit. Listener lỗi chỉ được log: nghiệp vụ
+   * chính (ghi nhận tiền, hết hạn đơn) đã xong và không được rollback theo.
+   */
+  private async emitSafely(
+    eventName: DomainEventName,
+    payload: PaymentSucceededEvent | PaymentFailedEvent | PaymentExpiredEvent,
+  ): Promise<void> {
+    try {
+      await this.events.emitAsync(eventName, payload);
+    } catch (error) {
+      this.logger.error(
+        `Listener của event ${eventName} lỗi: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
   }
 
@@ -458,6 +673,65 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       orderCode: payment.order.code,
       success,
     };
+  }
+
+  /**
+   * Đối soát các đơn đã có giao dịch PAID nhưng vẫn kẹt ở PENDING_PAYMENT: xảy ra
+   * khi listener của `payment.succeeded` lỗi ở lần IPN đầu (VNPay gửi lại thì
+   * payment không còn PENDING nữa). Phát lại event; listener chỉ cập nhật đơn còn
+   * ở PENDING_PAYMENT nên chạy lại nhiều lần vẫn an toàn.
+   *
+   * Trả về số đơn đã phát lại event trong lần chạy này.
+   */
+  async reconcilePaidOrders(limit = RECONCILE_BATCH_SIZE): Promise<number> {
+    const stuck = await this.prisma.order.findMany({
+      where: {
+        status: OrderStatus.PENDING_PAYMENT,
+        payments: {
+          some: {
+            status: PaymentStatus.PAID,
+            OR: [
+              { paidAt: null },
+              { paidAt: { lte: new Date(Date.now() - STUCK_ORDER_GRACE_MS) } },
+            ],
+          },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+      take: limit,
+      select: {
+        id: true,
+        code: true,
+        customerId: true,
+        payments: {
+          where: { status: PaymentStatus.PAID },
+          orderBy: [{ paidAt: 'desc' }, { id: 'desc' }],
+          take: 1,
+          select: { id: true, amount: true },
+        },
+      },
+    });
+
+    let healed = 0;
+    for (const order of stuck) {
+      const payment = order.payments[0];
+      if (!payment) {
+        continue;
+      }
+      this.logger.warn(
+        `Đơn ${order.code} đã thanh toán nhưng còn ở PENDING_PAYMENT; phát lại payment.succeeded`,
+      );
+      await this.emitSafely(DomainEvent.PAYMENT_SUCCEEDED, {
+        paymentId: payment.id,
+        orderId: order.id,
+        orderCode: order.code,
+        customerId: order.customerId,
+        amount: payment.amount,
+      });
+      healed += 1;
+    }
+
+    return healed;
   }
 
   /**
@@ -535,10 +809,11 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             },
           });
 
-          if (
-            updatedPending.count === 0 &&
-            latestPayment.status !== PaymentStatus.FAILED
-          ) {
+          const alreadyClosed =
+            latestPayment.status === PaymentStatus.FAILED ||
+            latestPayment.status === PaymentStatus.EXPIRED ||
+            latestPayment.status === PaymentStatus.CANCELLED;
+          if (updatedPending.count === 0 && !alreadyClosed) {
             return null;
           }
 
@@ -552,10 +827,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
         if (expiredOrder) {
           expiredCount += 1;
-          await this.events.emitAsync(
-            DomainEvent.PAYMENT_EXPIRED,
-            expiredOrder,
-          );
+          await this.emitSafely(DomainEvent.PAYMENT_EXPIRED, expiredOrder);
         }
       } finally {
         this.inFlightExpirations.delete(candidate.id);
@@ -564,4 +836,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
     return expiredCount;
   }
+}
+
+/** Đơn chỉ được coi là kẹt khi mốc thanh toán đã quá thời gian ân hạn. */
+function isStuckSince(paidAt: Date | null): boolean {
+  if (!paidAt) {
+    return true;
+  }
+  return Date.now() - paidAt.getTime() >= STUCK_ORDER_GRACE_MS;
 }

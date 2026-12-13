@@ -617,10 +617,17 @@ describe('Commerce API Challenger Probes (e2e)', () => {
       );
 
       if (ipnRes.body.RspCode === '00') {
-        expect(retryRes.status).toBe(409);
-        expect(retryRes.body.error.code).toBe('ORDER_ALREADY_PAID');
+        // Tiền đã về nên đơn có đúng một payment PAID. Nếu retry kịp tạo link
+        // thanh toán mới thì link đó phải bị đóng lại, không để khách trả hai lần.
         expect(paidPayments).toHaveLength(1);
         expect(pendingPayments).toHaveLength(0);
+        if (retryRes.status === 409) {
+          // IPN xử lý trước: retry bị từ chối.
+          expect(retryRes.body.error.code).toBe('ORDER_ALREADY_PAID');
+        } else {
+          // Retry xử lý trước: IPN đến sau vẫn ghi nhận tiền và đóng link mới.
+          expect(retryRes.status).toBe(201);
+        }
       } else {
         expect(ipnRes.body.RspCode).toBe('02');
         expect(retryRes.status).toBe(201);
@@ -629,7 +636,7 @@ describe('Commerce API Challenger Probes (e2e)', () => {
       }
     });
 
-    it('5 concurrent identical PAID IPNs -> 1x RspCode 00, 4x RspCode 02, 1x PAYMENT_SUCCEEDED notification', async () => {
+    it('5 concurrent identical PAID IPNs -> all RspCode 00, 1x PAID payment, 1x PAYMENT_SUCCEEDED notification', async () => {
       const ctx = await seedBaseScenario();
       const order = await seedOrderDirectly({
         customerId: ctx.customer.id,
@@ -665,9 +672,17 @@ describe('Commerce API Challenger Probes (e2e)', () => {
         ),
       );
 
+      // Mọi IPN của cùng một giao dịch thành công đều trả 00 (idempotent, doc 03
+      // mục 6.10) nhưng chỉ một lần được ghi nhận tiền và thông báo cho khách.
       const rspCodes = responses.map((r) => r.body.RspCode);
-      expect(rspCodes.filter((c) => c === '00')).toHaveLength(1);
-      expect(rspCodes.filter((c) => c === '02')).toHaveLength(4);
+      expect(rspCodes).toEqual(['00', '00', '00', '00', '00']);
+
+      const dbPayments = await prisma.payment.findMany({
+        where: { orderId: order.id },
+      });
+      expect(
+        dbPayments.filter((p) => p.status === PaymentStatus.PAID),
+      ).toHaveLength(1);
 
       const dbOrder = await prisma.order.findUniqueOrThrow({
         where: { id: order.id },
@@ -681,6 +696,103 @@ describe('Commerce API Challenger Probes (e2e)', () => {
         },
       });
       expect(notifs).toHaveLength(1);
+    });
+
+    /**
+     * Tiền về sau khi payment đã hết hạn nhưng đơn vẫn chờ thanh toán (job hết
+     * hạn chưa kịp hủy đơn): phải ghi nhận PAID để khách không mất tiền.
+     */
+    it('signed PAID IPN after the payment expired -> payment PAID, order PROCESSING', async () => {
+      const ctx = await seedBaseScenario();
+      const order = await seedOrderDirectly({
+        customerId: ctx.customer.id,
+        paymentMethod: PaymentMethod.VNPAY,
+        orderStatus: OrderStatus.PENDING_PAYMENT,
+        paymentStatus: PaymentStatus.EXPIRED,
+        expiresAt: new Date(Date.now() - 60_000),
+        stores: [
+          {
+            storeId: ctx.seller1.store.id,
+            items: [
+              {
+                productId: ctx.product1.id,
+                variantId: ctx.variant1.id,
+                productName: ctx.product1.name,
+                variantName: ctx.variant1.name,
+                sku: ctx.variant1.sku,
+                unitPrice: 200000,
+                quantity: 1,
+              },
+            ],
+          },
+        ],
+      });
+      const payment = order.payments[0];
+
+      const res = await request(app.getHttpServer())
+        .get('/api/payments/vnpay/ipn')
+        .query(makeSignedVnpayQuery(payment.id, order.total, '00'))
+        .expect(200);
+
+      expect(res.body).toEqual({ RspCode: '00', Message: 'Confirm Success' });
+      const dbPayment = await prisma.payment.findUniqueOrThrow({
+        where: { id: payment.id },
+      });
+      expect(dbPayment.status).toBe(PaymentStatus.PAID);
+      expect(dbPayment.paidAt).not.toBeNull();
+      const dbOrder = await prisma.order.findUniqueOrThrow({
+        where: { id: order.id },
+      });
+      expect(dbOrder.status).toBe(OrderStatus.PROCESSING);
+    });
+
+    /**
+     * Tiền về sau khi đơn đã bị hủy: không hồi sinh đơn (kho đã hoàn), nhưng
+     * phải đánh dấu REFUND_PENDING để Admin hoàn tiền cho khách.
+     */
+    it('signed PAID IPN after the order was cancelled -> payment REFUND_PENDING, order stays CANCELLED', async () => {
+      const ctx = await seedBaseScenario();
+      const order = await seedOrderDirectly({
+        customerId: ctx.customer.id,
+        paymentMethod: PaymentMethod.VNPAY,
+        orderStatus: OrderStatus.CANCELLED,
+        paymentStatus: PaymentStatus.EXPIRED,
+        expiresAt: new Date(Date.now() - 60_000),
+        stores: [
+          {
+            storeId: ctx.seller1.store.id,
+            sellerOrderStatus: SellerOrderStatus.CANCELLED,
+            items: [
+              {
+                productId: ctx.product1.id,
+                variantId: ctx.variant1.id,
+                productName: ctx.product1.name,
+                variantName: ctx.variant1.name,
+                sku: ctx.variant1.sku,
+                unitPrice: 200000,
+                quantity: 1,
+              },
+            ],
+          },
+        ],
+      });
+      const payment = order.payments[0];
+
+      const res = await request(app.getHttpServer())
+        .get('/api/payments/vnpay/ipn')
+        .query(makeSignedVnpayQuery(payment.id, order.total, '00'))
+        .expect(200);
+
+      expect(res.body).toEqual({ RspCode: '00', Message: 'Confirm Success' });
+      const dbPayment = await prisma.payment.findUniqueOrThrow({
+        where: { id: payment.id },
+      });
+      expect(dbPayment.status).toBe(PaymentStatus.REFUND_PENDING);
+      expect(dbPayment.providerTxnId).not.toBeNull();
+      const dbOrder = await prisma.order.findUniqueOrThrow({
+        where: { id: order.id },
+      });
+      expect(dbOrder.status).toBe(OrderStatus.CANCELLED);
     });
   });
 

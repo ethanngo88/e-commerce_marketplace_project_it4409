@@ -316,6 +316,14 @@ export class AdminPaymentItemDto {
   @ApiPropertyOptional({ nullable: true })
   paidAt!: Date | null;
 
+  @ApiProperty({
+    description:
+      'Số tiền cần hoàn cho giao dịch này: tổng tiền các kiện hàng đã hủy của đơn. ' +
+      'Bằng 0 khi chưa hủy kiện nào và bằng `amount` khi cả đơn bị hủy; dùng khi ' +
+      'trạng thái là REFUND_PENDING để hoàn đúng số tiền của phần đã hủy.',
+  })
+  refundableAmount!: number;
+
   @ApiProperty()
   createdAt!: Date;
 }

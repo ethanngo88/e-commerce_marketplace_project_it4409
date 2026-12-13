@@ -125,13 +125,18 @@ export class NotificationsListener {
     await this.notifications.createSafe({
       userId: payload.customerId,
       type: NotificationType.PAYMENT_FAILED,
-      title: `Thanh toán thất bại đơn #${payload.orderCode}`,
-      body: `Thanh toán cho đơn hàng #${payload.orderCode} không thành công${reasonSuffix}. Bạn có thể thử thanh toán lại trước khi hết hạn.`,
+      title: payload.refundPending
+        ? `Khoản thanh toán đơn #${payload.orderCode} sẽ được hoàn lại`
+        : `Thanh toán thất bại đơn #${payload.orderCode}`,
+      body: payload.refundPending
+        ? `Giao dịch cho đơn hàng #${payload.orderCode} được xác nhận sau khi đơn đã kết thúc${reasonSuffix}. Khoản tiền này sẽ được hoàn lại cho bạn, bộ phận hỗ trợ sẽ liên hệ nếu cần thêm thông tin.`
+        : `Thanh toán cho đơn hàng #${payload.orderCode} không thành công${reasonSuffix}. Bạn có thể thử thanh toán lại trước khi hết hạn.`,
       data: {
         paymentId: payload.paymentId,
         orderId: payload.orderId,
         orderCode: payload.orderCode,
         reason: payload.reason ?? null,
+        refundPending: payload.refundPending ?? false,
       },
     });
   }

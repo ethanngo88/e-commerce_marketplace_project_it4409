@@ -322,8 +322,10 @@ Mỗi module dưới đây nêu mục tiêu, entity, business logic và lỗi ch
   - Interface `PaymentProvider { createPaymentUrl(); verifyCallback(); }` với hai cài đặt: `CodProvider`, `VnpayProvider`. Thêm cổng mới không đụng đến `OrdersService`.
   - COD: payment PENDING, order sang PROCESSING ngay; payment thành PAID khi tất cả seller order của đơn đã giao.
   - VNPay: tạo URL có chữ ký, khách được chuyển hướng sang VNPay. Kết quả chính thức đến qua IPN; trang return chỉ để hiển thị.
-  - IPN: kiểm tra chữ ký → kiểm tra số tiền → nếu payment đã PAID thì trả thành công mà không làm gì thêm (idempotent).
-  - Cron mỗi phút tìm payment PENDING quá `expires_at`, đánh dấu EXPIRED và phát event để hủy đơn.
+  - IPN: kiểm tra chữ ký → kiểm tra số tiền → khóa đơn (`SELECT ... FOR UPDATE`) → cập nhật payment. Nếu payment đã PAID thì trả `RspCode 00` mà không làm gì thêm (idempotent), kể cả khi nhiều IPN đến song song.
+  - IPN thành công đến sau khi lần thanh toán đó đã đóng (EXPIRED/FAILED/CANCELLED): tiền của khách đã bị trừ thật nên luôn được ghi nhận — đơn còn chờ thanh toán thì chuyển PAID (và đóng lần thanh toán PENDING còn sót), đơn đã kết thúc thì chuyển REFUND_PENDING cho Admin hoàn tiền (doc 04 mục 5.3).
+  - Listener của event thanh toán chạy sau khi transaction commit và lỗi của nó chỉ được log, không làm IPN trả `99`: tiền đã ghi nhận xong. Job `reconcilePaidOrders()` mỗi phút phát lại `payment.succeeded` cho đơn đã có payment PAID quá 1 phút mà vẫn còn `PENDING_PAYMENT`.
+  - Cron mỗi phút tìm payment PENDING quá `expires_at`, đánh dấu EXPIRED và phát event để hủy đơn; nếu payment đã EXPIRED mà đơn vẫn `PENDING_PAYMENT` (lần trước listener lỗi) thì phát lại event.
   - Không nhận và không lưu dữ liệu thẻ.
 - **Lỗi chính:** `PAYMENT_NOT_FOUND` (404), `PAYMENT_EXPIRED` (409), `ORDER_ALREADY_PAID` (409), `INVALID_SIGNATURE` (400).
 

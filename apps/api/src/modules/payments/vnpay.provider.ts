@@ -118,14 +118,19 @@ export class VnpayProvider implements PaymentProvider {
       );
     }
 
+    // Mặc định của VNPAY_RETURN_URL trỏ về localhost: nếu production bỏ trống
+    // thì khách thanh toán xong sẽ bị đưa tới một địa chỉ không tồn tại.
+    const configuredReturnUrl = readOptionalConfig(config, 'VNPAY_RETURN_URL');
+    if (nodeEnv === 'production' && !configuredReturnUrl) {
+      throw new Error('VNPAY_RETURN_URL must be configured in production');
+    }
+
     this.tmnCode = tmnCode ?? DEV_VNPAY_TMN_CODE;
     this.hashSecret = hashSecret ?? DEV_VNPAY_HASH_SECRET;
     this.paymentUrl =
       readOptionalConfig(config, 'VNPAY_PAYMENT_URL') ??
       DEFAULT_VNPAY_PAYMENT_URL;
-    this.returnUrl =
-      readOptionalConfig(config, 'VNPAY_RETURN_URL') ??
-      DEFAULT_VNPAY_RETURN_URL;
+    this.returnUrl = configuredReturnUrl ?? DEFAULT_VNPAY_RETURN_URL;
   }
 
   getHashSecret(): string {
