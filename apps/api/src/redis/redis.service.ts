@@ -10,6 +10,12 @@ import { NodeEnv } from '../config/env.validation';
 
 /** Thời gian tối đa mở kết nối tới Redis trước khi bỏ qua cache (fail-open). */
 const REDIS_CONNECT_TIMEOUT_MS = 2_000;
+/**
+ * Thời gian tối đa cho một lệnh. Redis treo mà không đóng kết nối thì lệnh bị hủy sau
+ * khoảng này và coi như cache trống, thay vì làm treo request (JwtAuthGuard gọi Redis
+ * ở mọi request cần đăng nhập).
+ */
+const REDIS_COMMAND_TIMEOUT_MS = 500;
 
 /**
  * Redis cache tùy chọn theo doc 03 mục 9:
@@ -34,6 +40,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       lazyConnect: true,
       maxRetriesPerRequest: 1,
       connectTimeout: REDIS_CONNECT_TIMEOUT_MS,
+      commandTimeout: REDIS_COMMAND_TIMEOUT_MS,
       enableOfflineQueue: false,
       retryStrategy: (times) => Math.min(times * 500, 5_000),
     });

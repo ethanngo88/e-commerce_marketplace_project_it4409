@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtModule, JwtSignOptions } from '@nestjs/jwt';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { BannedUsersService } from './banned-users.service';
 import { TokenService } from './token.service';
 
 @Module({
@@ -27,8 +28,9 @@ import { TokenService } from './token.service';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, TokenService],
-  // TokenService được Admin (T-22) dùng để thu hồi token khi khóa tài khoản.
-  exports: [TokenService],
+  providers: [AuthService, TokenService, BannedUsersService],
+  // TokenService và BannedUsersService được Admin (T-22) dùng khi khóa tài khoản;
+  // BannedUsersService còn được JwtAuthGuard (đăng ký trong AppModule) dùng.
+  exports: [TokenService, BannedUsersService],
 })
 export class AuthModule {}

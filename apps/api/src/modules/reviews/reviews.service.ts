@@ -330,10 +330,20 @@ export class ReviewsService {
   }
 }
 
-async function recalculateProductRating(
+/**
+ * Tính lại ratingAvg, ratingCount của sản phẩm từ các review không bị ẩn (doc 04 mục 6.3).
+ * Dùng chung cho tạo, sửa review và Admin ẩn/hiện review.
+ *
+ * Khóa dòng sản phẩm trước khi tính: hai review của cùng sản phẩm ghi đồng thời thì
+ * transaction sau đợi transaction trước commit rồi mới đếm, nên thấy đủ cả hai review.
+ * Không khóa thì mỗi bên chỉ thấy review của mình và ghi đè số của bên kia.
+ */
+export async function recalculateProductRating(
   tx: Prisma.TransactionClient,
   productId: string,
 ): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM products WHERE id = ${productId}::uuid FOR UPDATE`;
+
   const agg = await tx.review.aggregate({
     where: { productId, isHidden: false },
     _count: { _all: true },

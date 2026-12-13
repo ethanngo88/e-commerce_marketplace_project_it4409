@@ -22,6 +22,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { PaymentsService } from '../payments/payments.service';
 import { UsersService } from '../users/users.service';
+import { settleCodPaymentIfFulfilled } from './order-transaction.helpers';
 import {
   CancelOrderDto,
   CreateOrderDto,
@@ -264,6 +265,11 @@ export class OrdersService {
     const uniqueIds = [...new Set(dto.cartItemIds)];
 
     const txResult = await this.prisma.$transaction(async (tx) => {
+      // Khóa giỏ hàng của user: hai lần bấm đặt hàng (hoặc hai tab) phải chạy lần lượt.
+      // Lần sau đọc lại giỏ sau khi lần trước đã xóa item nên nhận CART_EMPTY,
+      // thay vì tạo đơn thứ hai và trừ kho hai lần.
+      await tx.$queryRaw`SELECT id FROM carts WHERE user_id = ${userId}::uuid FOR UPDATE`;
+
       const address = await this.users.findAddressForUser(
         userId,
         dto.addressId,
@@ -377,12 +383,21 @@ export class OrdersService {
         clientIp,
       });
 
-      await tx.cartItem.deleteMany({
+      const removed = await tx.cartItem.deleteMany({
         where: {
           id: { in: uniqueIds },
           cart: { userId },
         },
       });
+      // Lớp bảo vệ thứ hai: item đã bị một request khác lấy mất thì hủy cả transaction
+      // (kho vừa trừ được hoàn lại cùng lúc).
+      if (removed.count !== uniqueIds.length) {
+        throw new AppException(
+          ErrorCode.CART_EMPTY,
+          'Giỏ hàng trống hoặc có sản phẩm không còn trong giỏ',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
 
       const fullOrder = await tx.order.findUniqueOrThrow({
         where: { id: createdOrder.id },
@@ -679,12 +694,10 @@ export class OrdersService {
         await this.inventory.increaseMany(tx, target.items);
       }
 
-      const nextOrderStatus = computeOrderStatus(
-        order.status,
-        order.sellerOrders.map((so) =>
-          so.id === target.id ? SellerOrderStatus.CANCELLED : so.status,
-        ),
+      const statusesAfter = order.sellerOrders.map((so) =>
+        so.id === target.id ? SellerOrderStatus.CANCELLED : so.status,
       );
+      const nextOrderStatus = computeOrderStatus(order.status, statusesAfter);
       if (nextOrderStatus !== order.status) {
         await tx.order.updateMany({
           where: { id: order.id, status: order.status },
@@ -705,6 +718,9 @@ export class OrdersService {
           where: { orderId: order.id, status: PaymentStatus.PENDING },
           data: { status: PaymentStatus.CANCELLED },
         });
+      } else {
+        // Hủy kiện cuối cùng chưa giao có thể làm cả đơn hoàn tất: COD phải thành PAID.
+        await settleCodPaymentIfFulfilled(tx, order, statusesAfter, now);
       }
 
       const updated = await tx.order.findUniqueOrThrow({
@@ -821,29 +837,7 @@ export class OrdersService {
         });
       }
 
-      if (order.paymentMethod === PaymentMethod.COD) {
-        const nonCancelled = updatedStatuses.filter(
-          (s) => s !== SellerOrderStatus.CANCELLED,
-        );
-        const allDeliveredOrCompleted =
-          nonCancelled.length > 0 &&
-          nonCancelled.every(
-            (s) =>
-              s === SellerOrderStatus.DELIVERED ||
-              s === SellerOrderStatus.COMPLETED,
-          );
-        if (allDeliveredOrCompleted) {
-          const pendingCod = order.payments.find(
-            (p) => p.status === PaymentStatus.PENDING,
-          );
-          if (pendingCod) {
-            await tx.payment.updateMany({
-              where: { id: pendingCod.id, status: PaymentStatus.PENDING },
-              data: { status: PaymentStatus.PAID, paidAt: now },
-            });
-          }
-        }
-      }
+      await settleCodPaymentIfFulfilled(tx, order, updatedStatuses, now);
 
       const updated = await tx.order.findUniqueOrThrow({
         where: { id: order.id },
@@ -1043,6 +1037,20 @@ export class OrdersService {
         );
       }
 
+      const statusesAfter = existing.order.sellerOrders.map((so) =>
+        so.id === existing.id ? targetStatus : so.status,
+      );
+
+      if (targetStatus === SellerOrderStatus.DELIVERED) {
+        // Kiện cuối cùng được giao: COD thành PAID (doc 03 mục 6.10).
+        await settleCodPaymentIfFulfilled(
+          tx,
+          existing.order,
+          statusesAfter,
+          now,
+        );
+      }
+
       if (targetStatus === SellerOrderStatus.CANCELLED) {
         if (existing.items.length > 0) {
           await this.inventory.increaseMany(tx, existing.items);
@@ -1050,9 +1058,7 @@ export class OrdersService {
 
         const nextOrderStatus = computeOrderStatus(
           existing.order.status,
-          existing.order.sellerOrders.map((so) =>
-            so.id === existing.id ? SellerOrderStatus.CANCELLED : so.status,
-          ),
+          statusesAfter,
         );
         if (nextOrderStatus !== existing.order.status) {
           await tx.order.updateMany({
@@ -1080,6 +1086,14 @@ export class OrdersService {
             },
             data: { status: PaymentStatus.CANCELLED },
           });
+        } else {
+          // Hủy kiện cuối cùng chưa giao có thể làm cả đơn hoàn tất: COD phải thành PAID.
+          await settleCodPaymentIfFulfilled(
+            tx,
+            existing.order,
+            statusesAfter,
+            now,
+          );
         }
       }
 

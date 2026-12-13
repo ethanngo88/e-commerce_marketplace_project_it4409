@@ -71,10 +71,13 @@ describe('Notifications (T-21) & Admin (T-22) API (e2e)', () => {
       findUnique: jest.fn(),
       count: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
     },
     sellerOrder: {
       findUnique: jest.fn(),
+      findUniqueOrThrow: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
       aggregate: jest.fn(),
     },
     inventory: {
@@ -85,6 +88,7 @@ describe('Notifications (T-21) & Admin (T-22) API (e2e)', () => {
       findUnique: jest.fn(),
       count: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
     },
   };
 
@@ -341,7 +345,9 @@ describe('Notifications (T-21) & Admin (T-22) API (e2e)', () => {
           ],
         },
       });
-      prismaMock.sellerOrder.update.mockResolvedValue({
+      // Hủy có điều kiện (status vẫn PENDING) rồi đọc lại kiện hàng.
+      prismaMock.sellerOrder.updateMany.mockResolvedValue({ count: 1 });
+      prismaMock.sellerOrder.findUniqueOrThrow.mockResolvedValue({
         id: soId,
         code: 'ORD-001-1',
         status: SellerOrderStatus.CANCELLED,
@@ -358,8 +364,8 @@ describe('Notifications (T-21) & Admin (T-22) API (e2e)', () => {
         items: [],
       });
       prismaMock.inventory.updateMany.mockResolvedValue({ count: 1 });
-      prismaMock.order.update.mockResolvedValue({});
-      prismaMock.payment.update.mockResolvedValue({});
+      prismaMock.order.updateMany.mockResolvedValue({ count: 1 });
+      prismaMock.payment.updateMany.mockResolvedValue({ count: 1 });
       prismaMock.notification.create.mockResolvedValue({});
 
       const cancelRes = await request(app.getHttpServer())

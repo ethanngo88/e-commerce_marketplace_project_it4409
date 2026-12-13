@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
@@ -36,6 +37,7 @@ const AdminAuthContext = createContext<AdminAuthContextValue | null>(null);
 export function AdminAuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<AuthUserProfile | null>(null);
   const [status, setStatus] = useState<
     "loading" | "authenticated" | "unauthenticated"
@@ -43,6 +45,8 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const unsubscribe = onSessionExpire(() => {
+      // Xóa toàn bộ cache: người đăng nhập sau không được thấy dữ liệu của phiên này.
+      queryClient.clear();
       setUser(null);
       setStatus("unauthenticated");
       if (pathname !== "/admin/login") {
@@ -50,7 +54,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       }
     });
     return unsubscribe;
-  }, [pathname, router]);
+  }, [pathname, router, queryClient]);
 
   useEffect(() => {
     let active = true;
@@ -68,7 +72,10 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
           }
         }
 
-        const profile = await api.get<AuthUserProfile>("/auth/me");
+        // GET /auth/me trả `{ user }` (doc 05 mục 3), không phải user trực tiếp.
+        const { user: profile } = await api.get<{ user: AuthUserProfile }>(
+          "/auth/me",
+        );
         if (!active) return;
 
         if (!profile.roles.includes("ADMIN")) {
@@ -111,8 +118,12 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     });
 
     if (!res.user.roles.includes("ADMIN")) {
-      setAccessToken(null);
+      // Đăng xuất bằng chính token vừa nhận rồi mới xóa. Nếu xóa trước, /auth/logout
+      // trả 401, API client tự refresh bằng cookie vừa tạo và token của tài khoản
+      // không phải admin lại nằm trong bộ nhớ.
+      setAccessToken(res.accessToken);
       await api.post("/auth/logout").catch(() => undefined);
+      setAccessToken(null);
       throw new ApiError(
         403,
         "FORBIDDEN",
@@ -120,10 +131,11 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       );
     }
 
+    queryClient.clear();
     setAccessToken(res.accessToken);
     setUser(res.user);
     setStatus("authenticated");
-  }, []);
+  }, [queryClient]);
 
   const logout = useCallback(async () => {
     try {
@@ -132,11 +144,12 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       // Bỏ qua lỗi mạng khi đăng xuất cục bộ
     } finally {
       setAccessToken(null);
+      queryClient.clear();
       setUser(null);
       setStatus("unauthenticated");
       router.replace("/admin/login");
     }
-  }, [router]);
+  }, [router, queryClient]);
 
   return (
     <AdminAuthContext.Provider value={{ user, status, login, logout }}>

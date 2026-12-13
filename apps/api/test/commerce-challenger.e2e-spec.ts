@@ -872,6 +872,57 @@ describe('Commerce API Challenger Probes (e2e)', () => {
       expect(inv1.quantity).toBe(1);
       expect(inv2.quantity).toBe(1);
     });
+
+    it('5 concurrent checkouts of the SAME cart (double click, two tabs) -> exactly 1 order, stock decreased once', async () => {
+      const ctx = await seedBaseScenario();
+      const cart = await prisma.cart.create({
+        data: {
+          userId: ctx.customer.id,
+          items: {
+            create: [
+              { variantId: ctx.variant1.id, quantity: 2 },
+              { variantId: ctx.variant2.id, quantity: 1 },
+            ],
+          },
+        },
+        include: { items: true },
+      });
+      const cartItemIds = cart.items.map((item) => item.id);
+
+      const responses = await Promise.all(
+        Array.from({ length: 5 }, () =>
+          request(app.getHttpServer())
+            .post('/api/orders')
+            .set('Authorization', `Bearer ${ctx.customerToken}`)
+            .send({
+              cartItemIds,
+              addressId: ctx.address.id,
+              paymentMethod: PaymentMethod.COD,
+            }),
+        ),
+      );
+
+      const created = responses.filter((res) => res.status === 201);
+      const rejected = responses.filter((res) => res.status !== 201);
+      expect(created).toHaveLength(1);
+      expect(rejected).toHaveLength(4);
+      for (const res of rejected) {
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('CART_EMPTY');
+      }
+
+      expect(
+        await prisma.order.count({ where: { customerId: ctx.customer.id } }),
+      ).toBe(1);
+      const inv1 = await prisma.inventory.findUniqueOrThrow({
+        where: { variantId: ctx.variant1.id },
+      });
+      const inv2 = await prisma.inventory.findUniqueOrThrow({
+        where: { variantId: ctx.variant2.id },
+      });
+      expect(inv1.quantity).toBe(8);
+      expect(inv2.quantity).toBe(9);
+    });
   });
 
   describe('7. Security (Mass Assignment, IDOR) & Boundary Probes', () => {

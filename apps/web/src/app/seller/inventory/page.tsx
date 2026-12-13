@@ -20,6 +20,12 @@ import type {
   SellerInventoryUpdateResponse,
 } from "@/types/seller";
 
+/** Số nguyên không âm từ ô nhập; ô trống hoặc có ký tự khác chữ số trả `null`. */
+function parseWholeNumber(raw: string): number | null {
+  const value = raw.trim();
+  return /^\d+$/.test(value) ? Number(value) : null;
+}
+
 function SellerInventoryContent() {
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
@@ -59,16 +65,14 @@ function SellerInventoryContent() {
   const updateMutation = useMutation({
     mutationFn: ({
       variantId,
-      quantity,
-      lowStockThreshold,
+      changes,
     }: {
       variantId: string;
-      quantity: number;
-      lowStockThreshold: number;
+      changes: { quantity?: number; lowStockThreshold?: number };
     }) =>
       api.patch<SellerInventoryUpdateResponse>(
         `/seller/inventory/${variantId}`,
-        { quantity, lowStockThreshold },
+        changes,
       ),
     onSuccess: () => {
       setEditTarget(null);
@@ -102,28 +106,33 @@ function SellerInventoryContent() {
 
   function handleSaveInventory() {
     if (!editTarget) return;
-    const quantity = Number(qtyInput);
-    const lowStockThreshold = Number(thresholdInput);
+    // Ô để trống không được hiểu là 0: Number("") = 0 sẽ làm sản phẩm hết hàng.
+    const quantity = parseWholeNumber(qtyInput);
+    const lowStockThreshold = parseWholeNumber(thresholdInput);
 
-    if (!Number.isInteger(quantity) || quantity < 0 || quantity > 1_000_000) {
+    if (quantity === null || quantity > 1_000_000) {
       setModalError("Số lượng tồn kho phải là số nguyên từ 0 đến 1.000.000.");
       return;
     }
-    if (
-      !Number.isInteger(lowStockThreshold) ||
-      lowStockThreshold < 0 ||
-      lowStockThreshold > 100_000
-    ) {
+    if (lowStockThreshold === null || lowStockThreshold > 100_000) {
       setModalError("Ngưỡng cảnh báo phải là số nguyên từ 0 đến 100.000.");
       return;
     }
 
+    // Chỉ gửi trường đã đổi. Gửi lại số tồn kho cũ (lúc mở hộp thoại) sẽ ghi đè
+    // các lượt trừ kho do khách đặt hàng trong lúc đó, gây bán vượt số hàng thật.
+    const changes: { quantity?: number; lowStockThreshold?: number } = {};
+    if (quantity !== editTarget.quantity) changes.quantity = quantity;
+    if (lowStockThreshold !== editTarget.lowStockThreshold) {
+      changes.lowStockThreshold = lowStockThreshold;
+    }
+    if (Object.keys(changes).length === 0) {
+      setEditTarget(null);
+      return;
+    }
+
     setModalError(null);
-    updateMutation.mutate({
-      variantId: editTarget.variantId,
-      quantity,
-      lowStockThreshold,
-    });
+    updateMutation.mutate({ variantId: editTarget.variantId, changes });
   }
 
   const columns: DataTableColumn<SellerInventoryItem>[] = [

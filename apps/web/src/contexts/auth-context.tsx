@@ -1,6 +1,6 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
 import {
   Suspense,
@@ -38,6 +38,16 @@ export interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+
+/**
+ * Xóa toàn bộ dữ liệu đã cache khi đổi người dùng (đăng nhập, đăng ký, đăng xuất,
+ * hết phiên). Cache giữ dữ liệu riêng như địa chỉ, đơn hàng, Seller Center; chỉ xóa
+ * giỏ hàng và thông báo thì người đăng nhập sau trên cùng tab vẫn thấy phần còn lại
+ * của người trước trong 30 giây (staleTime).
+ */
+function clearUserData(queryClient: QueryClient): void {
+  queryClient.clear();
+}
 
 interface RestoreResult {
   user: AuthUserProfile | null;
@@ -85,8 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const unsubscribe = onSessionExpire(() => {
       setUser(null);
       setStatus("unauthenticated");
-      queryClient.removeQueries({ queryKey: ["cart"] });
-      queryClient.removeQueries({ queryKey: ["notifications"] });
+      clearUserData(queryClient);
     });
     return unsubscribe;
   }, [isAdminRoute, queryClient]);
@@ -134,11 +143,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         password,
       });
       restoredRef.current = true;
+      clearUserData(queryClient);
       setAccessToken(res.accessToken);
       setUser(res.user);
       setStatus("authenticated");
-      void queryClient.invalidateQueries({ queryKey: ["cart"] });
-      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
       return res.user;
     },
     [queryClient],
@@ -156,11 +164,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         fullName: input.fullName.trim(),
       });
       restoredRef.current = true;
+      clearUserData(queryClient);
       setAccessToken(res.accessToken);
       setUser(res.user);
       setStatus("authenticated");
-      void queryClient.invalidateQueries({ queryKey: ["cart"] });
-      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
       return res.user;
     },
     [queryClient],
@@ -176,8 +183,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAccessToken(null);
       setUser(null);
       setStatus("unauthenticated");
-      queryClient.removeQueries({ queryKey: ["cart"] });
-      queryClient.removeQueries({ queryKey: ["notifications"] });
+      clearUserData(queryClient);
     }
   }, [queryClient]);
 

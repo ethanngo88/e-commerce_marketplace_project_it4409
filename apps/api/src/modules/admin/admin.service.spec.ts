@@ -14,6 +14,7 @@ import {
 } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../redis/redis.service';
+import { BannedUsersService } from '../auth/banned-users.service';
 import { TokenService } from '../auth/token.service';
 import {
   ADMIN_STATS_OVERVIEW_CACHE_KEY,
@@ -36,6 +37,9 @@ describe('AdminService', () => {
   let tokens: jest.Mocked<Pick<TokenService, 'revokeAllForUser'>>;
   let redis: jest.Mocked<Pick<RedisService, 'getJson' | 'setJson'>>;
   let events: jest.Mocked<Pick<EventEmitter2, 'emit'>>;
+  let bannedUsers: jest.Mocked<
+    Pick<BannedUsersService, 'markBanned' | 'clear'>
+  >;
   let service: AdminService;
 
   const sampleUserRecord = {
@@ -68,11 +72,16 @@ describe('AdminService', () => {
     events = {
       emit: jest.fn(),
     };
+    bannedUsers = {
+      markBanned: jest.fn().mockResolvedValue(undefined),
+      clear: jest.fn().mockResolvedValue(undefined),
+    };
     service = new AdminService(
       prisma,
       tokens as unknown as TokenService,
       redis as unknown as RedisService,
       events as unknown as EventEmitter2,
+      bannedUsers as unknown as BannedUsersService,
     );
   });
 
@@ -146,6 +155,8 @@ describe('AdminService', () => {
 
       expect(updated.status).toBe(UserStatus.BANNED);
       expect(tokens.revokeAllForUser).toHaveBeenCalledWith('user-2', prisma);
+      // Chặn luôn access token còn hạn (JwtAuthGuard đọc danh sách này).
+      expect(bannedUsers.markBanned).toHaveBeenCalledWith('user-2');
     });
 
     it('should unban user without revoking tokens', async () => {
@@ -158,6 +169,7 @@ describe('AdminService', () => {
 
       expect(updated.status).toBe(UserStatus.ACTIVE);
       expect(tokens.revokeAllForUser).not.toHaveBeenCalled();
+      expect(bannedUsers.clear).toHaveBeenCalledWith('user-2');
     });
   });
 
@@ -416,20 +428,28 @@ describe('AdminService', () => {
           ],
         },
       } as never);
-      prisma.sellerOrder.update.mockResolvedValue({
+      prisma.sellerOrder.updateMany.mockResolvedValue({ count: 1 });
+      prisma.sellerOrder.findUniqueOrThrow.mockResolvedValue({
         id: 'so-1',
         code: 'ORD-001-1',
         status: SellerOrderStatus.CANCELLED,
       } as never);
       prisma.inventory.updateMany.mockResolvedValue({ count: 1 });
-      prisma.order.update.mockResolvedValue({} as never);
-      prisma.payment.update.mockResolvedValue({} as never);
+      prisma.order.updateMany.mockResolvedValue({ count: 1 });
+      prisma.payment.updateMany.mockResolvedValue({ count: 1 });
 
       const res = await service.cancelSellerOrder('so-1', {
         reason: 'Hết hàng',
       });
 
       expect(res.status).toBe(SellerOrderStatus.CANCELLED);
+      // Khóa đơn trước khi đọc, và chỉ hủy khi kiện hàng vẫn ở trạng thái vừa đọc.
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(prisma.sellerOrder.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'so-1', status: SellerOrderStatus.PENDING },
+        }),
+      );
       // Kiểm tra hoàn kho theo thứ tự variantId tăng dần (var-a trước var-b)
       expect(prisma.inventory.updateMany).toHaveBeenNthCalledWith(1, {
         where: { variantId: 'var-a' },
@@ -439,12 +459,12 @@ describe('AdminService', () => {
         where: { variantId: 'var-b' },
         data: { quantity: { increment: 2 } },
       });
-      expect(prisma.order.update).toHaveBeenCalledWith({
-        where: { id: 'ord-1' },
+      expect(prisma.order.updateMany).toHaveBeenCalledWith({
+        where: { id: 'ord-1', status: OrderStatus.PROCESSING },
         data: { status: OrderStatus.CANCELLED },
       });
-      expect(prisma.payment.update).toHaveBeenCalledWith({
-        where: { id: 'pay-1' },
+      expect(prisma.payment.updateMany).toHaveBeenCalledWith({
+        where: { id: 'pay-1', status: PaymentStatus.PAID },
         data: { status: PaymentStatus.REFUND_PENDING },
       });
       expect(events.emit).toHaveBeenCalledWith(
@@ -503,29 +523,31 @@ describe('AdminService', () => {
           ],
         },
       } as never);
-      prisma.sellerOrder.update.mockResolvedValue({
+      prisma.sellerOrder.updateMany.mockResolvedValue({ count: 1 });
+      prisma.sellerOrder.findUniqueOrThrow.mockResolvedValue({
         id: 'so-1',
         code: 'ORD-002-1',
         status: SellerOrderStatus.COMPLETED,
       } as never);
       prisma.product.update.mockResolvedValue({} as never);
-      prisma.order.update.mockResolvedValue({} as never);
-      prisma.payment.update.mockResolvedValue({} as never);
+      prisma.order.updateMany.mockResolvedValue({ count: 1 });
+      prisma.payment.updateMany.mockResolvedValue({ count: 1 });
 
       const res = await service.completeSellerOrder('so-1');
 
       expect(res.status).toBe(SellerOrderStatus.COMPLETED);
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
       expect(prisma.product.update).toHaveBeenCalledWith({
         where: { id: 'prod-1' },
         data: { soldCount: { increment: 3 } },
       });
-      expect(prisma.order.update).toHaveBeenCalledWith({
-        where: { id: 'ord-2' },
+      expect(prisma.order.updateMany).toHaveBeenCalledWith({
+        where: { id: 'ord-2', status: OrderStatus.PROCESSING },
         data: { status: OrderStatus.COMPLETED },
       });
-      expect(prisma.payment.update).toHaveBeenCalledWith(
+      expect(prisma.payment.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: 'pay-2' },
+          where: { id: 'pay-2', status: PaymentStatus.PENDING },
           data: expect.objectContaining({ status: PaymentStatus.PAID }),
         }),
       );
@@ -533,6 +555,78 @@ describe('AdminService', () => {
         DomainEvent.SELLER_ORDER_STATUS_CHANGED,
         expect.objectContaining({ status: SellerOrderStatus.COMPLETED }),
       );
+    });
+
+    it('should reject an admin cancel that lost the race to another status change (409)', async () => {
+      prisma.sellerOrder.findUnique.mockResolvedValue({
+        id: 'so-1',
+        code: 'ORD-001-1',
+        orderId: 'ord-1',
+        status: SellerOrderStatus.PENDING,
+        store: { name: 'Shop An' },
+        items: [{ variantId: 'var-a', quantity: 1 }],
+        order: {
+          id: 'ord-1',
+          customerId: 'cust-1',
+          status: OrderStatus.PROCESSING,
+          paymentMethod: PaymentMethod.COD,
+          sellerOrders: [{ id: 'so-1', status: SellerOrderStatus.PENDING }],
+          payments: [],
+        },
+      } as never);
+      // Khách đã hủy kiện này ngay trước đó: điều kiện status = PENDING không còn khớp.
+      prisma.sellerOrder.updateMany.mockResolvedValue({ count: 0 });
+
+      await expect(
+        service.cancelSellerOrder('so-1', { reason: 'Hết hàng' }),
+      ).rejects.toMatchObject({ code: 'INVALID_STATUS_TRANSITION' });
+      expect(prisma.inventory.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('should settle a COD payment when cancelling the last undelivered seller order completes the order', async () => {
+      prisma.sellerOrder.findUnique.mockResolvedValue({
+        id: 'so-2',
+        code: 'ORD-003-2',
+        orderId: 'ord-3',
+        status: SellerOrderStatus.PENDING,
+        store: { name: 'Shop Binh' },
+        items: [],
+        order: {
+          id: 'ord-3',
+          customerId: 'cust-1',
+          status: OrderStatus.PROCESSING,
+          paymentMethod: PaymentMethod.COD,
+          sellerOrders: [
+            { id: 'so-1', status: SellerOrderStatus.COMPLETED },
+            { id: 'so-2', status: SellerOrderStatus.PENDING },
+          ],
+          payments: [
+            {
+              id: 'pay-3',
+              status: PaymentStatus.PENDING,
+              method: PaymentMethod.COD,
+            },
+          ],
+        },
+      } as never);
+      prisma.sellerOrder.updateMany.mockResolvedValue({ count: 1 });
+      prisma.sellerOrder.findUniqueOrThrow.mockResolvedValue({
+        id: 'so-2',
+        status: SellerOrderStatus.CANCELLED,
+      } as never);
+      prisma.order.updateMany.mockResolvedValue({ count: 1 });
+      prisma.payment.updateMany.mockResolvedValue({ count: 1 });
+
+      await service.cancelSellerOrder('so-2', { reason: 'Hết hàng' });
+
+      expect(prisma.order.updateMany).toHaveBeenCalledWith({
+        where: { id: 'ord-3', status: OrderStatus.PROCESSING },
+        data: { status: OrderStatus.COMPLETED },
+      });
+      expect(prisma.payment.updateMany).toHaveBeenCalledWith({
+        where: { id: 'pay-3', status: PaymentStatus.PENDING },
+        data: { status: PaymentStatus.PAID, paidAt: expect.any(Date) },
+      });
     });
 
     it('should list payments and confirm refund from REFUND_PENDING to REFUNDED', async () => {

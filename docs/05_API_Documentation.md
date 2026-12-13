@@ -490,7 +490,7 @@ Mọi endpoint trong mục này yêu cầu role ADMIN. Danh mục xem ở mục 
 |--------|-----|----------|---------|------------|-----------|
 | GET | `/api/admin/users` | Danh sách người dùng | Query: `q?` (email, tên), `role?`, `status?`, `page`, `limit` | 200 `User[]` + `meta` | – |
 | GET | `/api/admin/users/:id` | Chi tiết | – | 200 `User` kèm `orderCount`, `seller` | 404 `USER_NOT_FOUND` |
-| PATCH | `/api/admin/users/:id/status` | Khóa hoặc mở khóa; khi khóa thì thu hồi mọi refresh token | `status`: `ACTIVE` hoặc `BANNED` | 200 `User` | 400 `CANNOT_BAN_SELF`; 404 `USER_NOT_FOUND` |
+| PATCH | `/api/admin/users/:id/status` | Khóa hoặc mở khóa; khi khóa thì thu hồi mọi refresh token và chặn ngay access token còn hạn (mọi API cần đăng nhập trả 401) | `status`: `ACTIVE` hoặc `BANNED` | 200 `User` | 400 `CANNOT_BAN_SELF`; 404 `USER_NOT_FOUND` |
 
 ### 14.2 Người bán
 
