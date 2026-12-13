@@ -23,7 +23,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { NotificationBell } from "@/components/admin/notification-bell";
+import { NotificationBell } from "@/components/notifications/notification-bell";
 import {
   DashboardShell,
   type DashboardNavItem,

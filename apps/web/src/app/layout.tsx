@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
+import { SITE_DESCRIPTION, SITE_NAME, siteUrl } from "@/lib/site";
 import { Providers } from "./providers";
 import "./globals.css";
 
@@ -11,11 +12,21 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
+  // Cần cho URL tuyệt đối của canonical và thẻ Open Graph (doc 03 mục 7: SEO).
+  metadataBase: new URL(siteUrl()),
   title: {
-    default: "Marketplace",
-    template: "%s | Marketplace",
+    default: SITE_NAME,
+    template: `%s | ${SITE_NAME}`,
   },
-  description: "Sàn thương mại điện tử nhiều người bán – đồ án IT4409",
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  openGraph: {
+    type: "website",
+    siteName: SITE_NAME,
+    locale: "vi_VN",
+    title: SITE_NAME,
+    description: SITE_DESCRIPTION,
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

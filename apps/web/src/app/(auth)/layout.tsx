@@ -1,4 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+
+export const metadata: Metadata = {
+  // Trang đăng nhập/đăng ký không cần lập chỉ mục.
+  robots: { index: false, follow: true },
+};
 
 export default function AuthLayout({
   children,

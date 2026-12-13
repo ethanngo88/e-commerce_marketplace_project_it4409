@@ -1,34 +1,82 @@
+import type { Metadata } from "next";
 import { Calendar, Package, Store } from "lucide-react";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, cache } from "react";
 import { ProductsCatalog } from "@/components/shop/products-catalog";
 import { SafeImage } from "@/components/shop/safe-image";
 import { Card, CardContent } from "@/components/ui/card";
 import { api, ApiError } from "@/lib/api";
 import { formatDate, formatNumber } from "@/lib/format";
+import { SITE_NAME, metaDescription } from "@/lib/site";
 import type { StorePublic } from "@/types/shop";
 
-async function StoreLoader({
-  params,
-}: {
+interface StorePageProps {
   params: Promise<{ slug: string }>;
-}) {
-  const { slug } = await params;
-  let store: StorePublic | null = null;
-  let offline = false;
+}
 
+type StoreResult =
+  | { kind: "ok"; store: StorePublic }
+  | { kind: "notFound" }
+  | { kind: "error" };
+
+/** Dùng chung một lời gọi API cho `generateMetadata` và phần render trang. */
+const loadStore = cache(async (slug: string): Promise<StoreResult> => {
   try {
-    store = await api.get<StorePublic>(`/stores/${encodeURIComponent(slug)}`, {
-      cache: "no-store",
-    });
+    const store = await api.get<StorePublic>(
+      `/stores/${encodeURIComponent(slug)}`,
+      { cache: "no-store" },
+    );
+    return { kind: "ok", store };
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) {
-      notFound();
+      return { kind: "notFound" };
     }
-    offline = true;
+    return { kind: "error" };
+  }
+});
+
+export async function generateMetadata({
+  params,
+}: StorePageProps): Promise<Metadata> {
+  const { slug } = await params;
+  const result = await loadStore(slug);
+
+  if (result.kind !== "ok") {
+    // Cửa hàng không tồn tại hoặc API lỗi: không lập chỉ mục trang rỗng.
+    return { title: "Cửa hàng", robots: { index: false, follow: true } };
   }
 
-  if (offline || !store) {
+  const { store } = result;
+  const path = `/stores/${store.slug}`;
+  const description = metaDescription(
+    store.description,
+    `Cửa hàng ${store.name} trên ${SITE_NAME}: ${store.productCount} sản phẩm đang bán.`,
+  );
+
+  return {
+    title: store.name,
+    description,
+    alternates: { canonical: path },
+    openGraph: {
+      title: store.name,
+      description,
+      url: path,
+      images: store.logoUrl
+        ? [{ url: store.logoUrl, alt: store.name }]
+        : undefined,
+    },
+  };
+}
+
+async function StoreLoader({ params }: StorePageProps) {
+  const { slug } = await params;
+  const result = await loadStore(slug);
+
+  if (result.kind === "notFound") {
+    notFound();
+  }
+
+  if (result.kind === "error") {
     return (
       <Card>
         <CardContent className="py-12 text-center text-sm text-muted-foreground">
@@ -37,6 +85,8 @@ async function StoreLoader({
       </Card>
     );
   }
+
+  const store = result.store;
 
   return (
     <div className="space-y-8">
@@ -88,11 +138,7 @@ async function StoreLoader({
   );
 }
 
-export default function StorePage({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}) {
+export default function StorePage({ params }: StorePageProps) {
   return (
     <Suspense
       fallback={

@@ -7,6 +7,7 @@ export const metadata: Metadata = {
     default: "Kênh người bán",
     template: "%s | Seller Center",
   },
+  robots: { index: false, follow: false },
 };
 
 export default function SellerLayout({ children }: { children: ReactNode }) {

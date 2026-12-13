@@ -1,32 +1,82 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, cache } from "react";
 import { ProductDetailView } from "@/components/shop/product-detail-view";
 import { Card, CardContent } from "@/components/ui/card";
 import { api, ApiError } from "@/lib/api";
+import { SITE_NAME, metaDescription } from "@/lib/site";
 import type { ProductDetail } from "@/types/shop";
 
-async function ProductDetailLoader({
-  params,
-}: {
+interface ProductPageProps {
   params: Promise<{ slug: string }>;
-}) {
-  const { slug } = await params;
-  let product: ProductDetail | null = null;
-  let offline = false;
+}
 
+type ProductResult =
+  | { kind: "ok"; product: ProductDetail }
+  | { kind: "notFound" }
+  | { kind: "error" };
+
+/**
+ * `cache()` của React ghi nhớ kết quả trong phạm vi một request, nên
+ * `generateMetadata` và phần render trang chỉ gọi API một lần.
+ */
+const loadProduct = cache(async (slug: string): Promise<ProductResult> => {
   try {
-    product = await api.get<ProductDetail>(
+    const product = await api.get<ProductDetail>(
       `/products/${encodeURIComponent(slug)}`,
       { cache: "no-store" },
     );
+    return { kind: "ok", product };
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) {
-      notFound();
+      return { kind: "notFound" };
     }
-    offline = true;
+    return { kind: "error" };
+  }
+});
+
+export async function generateMetadata({
+  params,
+}: ProductPageProps): Promise<Metadata> {
+  const { slug } = await params;
+  const result = await loadProduct(slug);
+
+  if (result.kind !== "ok") {
+    // Sản phẩm không tồn tại hoặc API lỗi: không để robot lập chỉ mục trang rỗng.
+    // Phần thân trang gọi notFound() để hiện giao diện 404 tiếng Việt.
+    return { title: "Sản phẩm", robots: { index: false, follow: true } };
   }
 
-  if (offline || !product) {
+  const { product } = result;
+  const path = `/products/${product.slug}`;
+  const description = metaDescription(
+    product.description,
+    `${product.name} – bán bởi ${product.store.name} trên ${SITE_NAME}.`,
+  );
+  const image = product.images[0]?.url ?? product.thumbnailUrl;
+
+  return {
+    title: product.name,
+    description,
+    alternates: { canonical: path },
+    openGraph: {
+      title: product.name,
+      description,
+      url: path,
+      images: image ? [{ url: image, alt: product.name }] : undefined,
+    },
+  };
+}
+
+async function ProductDetailLoader({ params }: ProductPageProps) {
+  const { slug } = await params;
+  const result = await loadProduct(slug);
+
+  if (result.kind === "notFound") {
+    notFound();
+  }
+
+  if (result.kind === "error") {
     return (
       <Card>
         <CardContent className="py-12 text-center text-sm text-muted-foreground">
@@ -36,14 +86,10 @@ async function ProductDetailLoader({
     );
   }
 
-  return <ProductDetailView product={product} />;
+  return <ProductDetailView product={result.product} />;
 }
 
-export default function ProductDetailPage({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}) {
+export default function ProductDetailPage({ params }: ProductPageProps) {
   return (
     <Suspense
       fallback={
