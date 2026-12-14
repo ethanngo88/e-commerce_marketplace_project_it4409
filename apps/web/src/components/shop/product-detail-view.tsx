@@ -206,6 +206,7 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
               src={selectedImageUrl}
               alt={product.name}
               className="object-contain"
+              priority
             />
           </div>
           {images.length > 1 ? (

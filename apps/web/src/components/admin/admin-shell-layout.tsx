@@ -19,7 +19,7 @@ import {
   AdminAuthProvider,
   useAdminAuth,
 } from "@/components/admin/admin-auth-provider";
-import { NotificationBell } from "@/components/admin/notification-bell";
+import { NotificationBell } from "@/components/notifications/notification-bell";
 import {
   DashboardShell,
   type DashboardNavItem,

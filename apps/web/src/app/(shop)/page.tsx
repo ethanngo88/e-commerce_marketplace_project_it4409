@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { ArrowRight, ShieldCheck, Store, Truck } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -6,7 +7,20 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { api } from "@/lib/api";
+import { SITE_DESCRIPTION, SITE_NAME } from "@/lib/site";
 import type { CategoryTreeItem, ProductSummary } from "@/types/shop";
+
+export const metadata: Metadata = {
+  // Tiêu đề trang chủ không dùng template "%s | Marketplace" của root layout.
+  title: { absolute: `${SITE_NAME} – Mua sắm từ nhiều cửa hàng, thanh toán một lần` },
+  description: SITE_DESCRIPTION,
+  alternates: { canonical: "/" },
+  openGraph: {
+    title: `${SITE_NAME} – Mua sắm từ nhiều cửa hàng, thanh toán một lần`,
+    description: SITE_DESCRIPTION,
+    url: "/",
+  },
+};
 
 async function HomeCategories() {
   let categories: CategoryTreeItem[] = [];
@@ -91,8 +105,12 @@ async function HomeLatestProducts() {
       className="grid grid-cols-2 gap-4 md:grid-cols-4"
       data-testid="home-latest-products"
     >
-      {products.map((product) => (
-        <ProductCard key={product.id} product={product} />
+      {products.map((product, index) => (
+        <ProductCard
+          key={product.id}
+          product={product}
+          priority={index < 4}
+        />
       ))}
     </div>
   );

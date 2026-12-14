@@ -7,9 +7,11 @@ import type { ProductSummary } from "@/types/shop";
 
 interface ProductCardProps {
   product: ProductSummary;
+  /** Đặt cho vài thẻ đầu của lưới: ảnh được preload để cải thiện LCP (NFR-02). */
+  priority?: boolean;
 }
 
-export function ProductCard({ product }: ProductCardProps) {
+export function ProductCard({ product, priority }: ProductCardProps) {
   return (
     <Card
       className="group overflow-hidden py-0 transition-shadow hover:shadow-md"
@@ -23,6 +25,7 @@ export function ProductCard({ product }: ProductCardProps) {
           src={product.thumbnailUrl}
           alt={product.name}
           className="transition-transform duration-300 group-hover:scale-105"
+          priority={priority}
         />
       </Link>
       <CardContent className="flex flex-1 flex-col justify-between gap-2 p-3.5">

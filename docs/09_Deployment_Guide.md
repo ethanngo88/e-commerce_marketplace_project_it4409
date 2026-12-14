@@ -92,6 +92,7 @@ Mỗi ứng dụng có file mẫu riêng liệt kê đủ tên biến với giá
 | `SEED_USER_PASSWORD` | api (seed) | Mật khẩu chung của `seller1`, `seller2`, `customer@example.com`; chỉ dùng ở development và test, production không cần | – |
 | `NEXT_PUBLIC_API_URL` | web | URL backend mà trình duyệt gọi | `http://localhost:4000/api` |
 | `API_INTERNAL_URL` | web | Tùy chọn. URL backend cho Server Components khi web chạy trong Docker; để trống thì dùng `NEXT_PUBLIC_API_URL` | `http://api:4000/api` |
+| `NEXT_PUBLIC_SITE_URL` | web | URL công khai của frontend, dùng cho canonical, Open Graph, `robots.txt`, `sitemap.xml` | `http://localhost:3000` |
 
 Tạo chuỗi ngẫu nhiên cho JWT secret:
 
@@ -192,6 +193,7 @@ Các lệnh chạy trong thư mục `apps/api`.
 | `CORS_ORIGIN` | `http://localhost:3000` | Domain thật |
 | `TRUST_PROXY_HOPS` | `0` | `1` (backend đứng sau Caddy) |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:4000/api` | `https://<domain>/api`; phải đặt trước khi build frontend |
+| `NEXT_PUBLIC_SITE_URL` | `http://localhost:3000` | `https://<domain>`; phải đặt trước khi build frontend vì `robots.txt` được sinh lúc build |
 | Swagger | Bật | Tắt hoặc đặt sau xác thực |
 | Log | Dễ đọc | JSON |
 | HTTPS | Không | Bắt buộc, Caddy tự cấp chứng chỉ |
