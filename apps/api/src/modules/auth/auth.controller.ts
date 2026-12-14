@@ -36,8 +36,17 @@ import {
 } from './refresh-cookie';
 import { IssuedRefreshToken } from './token.service';
 
-/** Chống dò mật khẩu: tối đa 10 lần mỗi phút trên một IP (NFR-06). */
-const CREDENTIALS_THROTTLE = { default: { limit: 10, ttl: 60_000 } };
+/**
+ * Chống dò mật khẩu: mặc định tối đa 10 lần mỗi phút trên một IP (NFR-06).
+ * Đọc lúc có request (không phải lúc nạp file), sau khi ConfigModule đã nạp `.env`;
+ * giá trị đã được `validateEnv` kiểm tra là số nguyên ≥ 1.
+ */
+const CREDENTIALS_THROTTLE = {
+  default: {
+    limit: () => Number(process.env.AUTH_THROTTLE_LIMIT?.trim()) || 10,
+    ttl: 60_000,
+  },
+};
 
 @ApiTags('Auth')
 @Controller('auth')

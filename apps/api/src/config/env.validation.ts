@@ -46,6 +46,23 @@ export class EnvironmentVariables {
   @IsOptional()
   TRUST_PROXY_HOPS: number = 0;
 
+  /**
+   * Rate limit theo IP trong 60 giây (NFR-06). Chỉ nâng khi chạy E2E: mọi request
+   * của trình duyệt test đi qua cùng một IP (gateway Docker).
+   */
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  THROTTLE_LIMIT: number = 100;
+
+  /** Số lần đăng nhập/đăng ký tối đa mỗi phút trên một IP (chống dò mật khẩu). */
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  AUTH_THROTTLE_LIMIT: number = 10;
+
   @IsString()
   @IsNotEmpty()
   DATABASE_URL!: string;
