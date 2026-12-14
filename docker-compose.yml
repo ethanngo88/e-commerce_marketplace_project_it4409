@@ -41,6 +41,9 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-marketplace_dev}
       REDIS_URL: redis://redis:6379
+      # Mặc định giữ giới hạn production; Playwright E2E chạy với giá trị lớn (e2e/README.md).
+      THROTTLE_LIMIT: ${THROTTLE_LIMIT:-100}
+      AUTH_THROTTLE_LIMIT: ${AUTH_THROTTLE_LIMIT:-10}
     ports:
       - "4000:4000"
     healthcheck:

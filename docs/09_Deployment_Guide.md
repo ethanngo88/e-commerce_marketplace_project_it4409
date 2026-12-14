@@ -73,6 +73,8 @@ Mỗi ứng dụng có file mẫu riêng liệt kê đủ tên biến với giá
 | `API_PORT` | api | Cổng backend | `4000` |
 | `CORS_ORIGIN` | api | Origin frontend được phép | `http://localhost:3000` |
 | `TRUST_PROXY_HOPS` | api | Số reverse proxy đứng trước backend, dùng để lấy IP thật của client cho rate limit. Để `0` khi không có proxy, nếu không client có thể giả IP | `0` |
+| `THROTTLE_LIMIT` | api | Số request tối đa mỗi phút trên một IP. Chỉ nâng khi chạy Playwright E2E (`e2e/README.md`) | `100` |
+| `AUTH_THROTTLE_LIMIT` | api | Số lần đăng nhập/đăng ký tối đa mỗi phút trên một IP (chống dò mật khẩu). Chỉ nâng khi chạy E2E | `10` |
 | `JWT_ACCESS_SECRET` | api | Khóa ký access token; bắt buộc ở mọi môi trường | chuỗi ngẫu nhiên ≥ 32 ký tự |
 | `JWT_ACCESS_EXPIRES_IN` | api | Thời hạn access token | `15m` |
 | `REFRESH_TOKEN_EXPIRES_DAYS` | api | Thời hạn refresh token | `7` |
@@ -119,6 +121,7 @@ docker compose up -d postgres redis
 cd apps/api
 cp .env.example .env          # rồi điền giá trị
 npm install
+npx prisma generate           # sinh Prisma Client vào src/generated (thư mục này không có trong git)
 npx prisma migrate dev        # tạo bảng theo các migration có sẵn
 npx prisma db seed            # tạo dữ liệu mẫu
 npm run start:dev             # http://localhost:4000/api

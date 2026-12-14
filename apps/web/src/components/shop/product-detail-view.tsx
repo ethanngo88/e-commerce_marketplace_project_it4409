@@ -36,7 +36,11 @@ interface ProductDetailViewProps {
 export function ProductDetailView({ product }: ProductDetailViewProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, status: authStatus } = useAuth();
+  // Sau khi tải lại trang, phiên đăng nhập cần một lần refresh token mới biết
+  // người dùng là ai. Bấm mua trong lúc đó sẽ bị coi là chưa đăng nhập và bị
+  // đẩy sang /login, nên tạm khóa hai nút mua cho đến khi biết trạng thái.
+  const authLoading = authStatus === "loading";
 
   const images =
     product.images.length > 0
@@ -110,6 +114,10 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
         type: "error",
         text: "Sản phẩm hiện chưa có phân loại khả dụng",
       });
+      return;
+    }
+
+    if (authLoading) {
       return;
     }
 
@@ -371,7 +379,9 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
               type="button"
               variant="outline"
               size="lg"
-              disabled={isOutOfStock || addToCartMutation.isPending}
+              disabled={
+                isOutOfStock || addToCartMutation.isPending || authLoading
+              }
               onClick={() => void handleAddToCart(false)}
               className="flex-1 sm:flex-initial"
               data-testid="add-to-cart-button"
@@ -382,7 +392,9 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
             <Button
               type="button"
               size="lg"
-              disabled={isOutOfStock || addToCartMutation.isPending}
+              disabled={
+                isOutOfStock || addToCartMutation.isPending || authLoading
+              }
               onClick={() => void handleAddToCart(true)}
               className="flex-1 sm:flex-initial"
               data-testid="buy-now-button"
