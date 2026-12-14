@@ -9,14 +9,19 @@ interface SafeImageProps {
   src: string | null | undefined;
   alt: string;
   className?: string;
-  sizes?: string;
+  /**
+   * Ảnh nằm trong khung nhìn đầu tiên (ảnh chính của trang chi tiết, hàng sản phẩm
+   * đầu trang chủ): Next.js preload ảnh để cải thiện LCP (NFR-02).
+   */
+  priority?: boolean;
 }
 
 /**
  * Hiển thị ảnh sản phẩm/store với fallback an toàn khi thiếu ảnh hoặc URL lỗi.
- * Dùng `unoptimized` để tương thích cả seed `placehold.co` lẫn `res.cloudinary.com`.
+ * Dùng `unoptimized` để tương thích cả seed `placehold.co` lẫn `res.cloudinary.com`:
+ * bộ tối ưu ảnh của Next.js cần `sharp` trong image production, chưa cài ở T-08.
  */
-export function SafeImage({ src, alt, className }: SafeImageProps) {
+export function SafeImage({ src, alt, className, priority }: SafeImageProps) {
   const [erroredSrc, setErroredSrc] = useState<string | null>(null);
   const errored = Boolean(src) && erroredSrc === src;
 
@@ -39,6 +44,7 @@ export function SafeImage({ src, alt, className }: SafeImageProps) {
       alt={alt}
       fill
       unoptimized
+      priority={priority}
       onError={() => setErroredSrc(src)}
       className={cn("object-cover", className)}
     />
