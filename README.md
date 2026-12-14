@@ -36,9 +36,10 @@ cp apps/web/.env.example apps/web/.env.local
 # 2. Khởi chạy PostgreSQL 16 và Redis 7
 docker compose up -d postgres redis
 
-# 3. Cài đặt, áp dụng migration và nạp dữ liệu mẫu (chạy lại nhiều lần không lỗi)
+# 3. Cài đặt, sinh Prisma Client, áp dụng migration và nạp dữ liệu mẫu (chạy lại nhiều lần không lỗi)
 cd apps/api
 npm ci
+npx prisma generate
 npx prisma migrate deploy
 npx prisma db seed
 npm run start:dev

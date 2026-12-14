@@ -21,8 +21,10 @@ Cần Docker và Node.js như khi phát triển. Chạy từ thư mục gốc re
 #    đi qua cùng một IP; giá trị mặc định (100 và 10) vẫn dùng cho mọi môi trường khác.
 THROTTLE_LIMIT=10000 AUTH_THROTTLE_LIMIT=1000 docker compose up -d --build
 
-# 2. Tạo bảng và seed dữ liệu vào database của stack (marketplace_dev)
+# 2. Tạo bảng và seed dữ liệu vào database của stack (marketplace_dev).
+#    Cần `npm ci` trong apps/api trước; `prisma generate` sinh client mà seed dùng.
 cd apps/api
+npx prisma generate
 npx prisma migrate deploy
 npx prisma db seed
 cd ../..

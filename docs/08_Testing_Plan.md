@@ -180,7 +180,7 @@ NestJS gọi loại test thứ ba là `test:e2e` và đặt file với đuôi `.
 
 ```bash
 THROTTLE_LIMIT=10000 AUTH_THROTTLE_LIMIT=1000 docker compose up -d --build
-cd apps/api && npx prisma migrate deploy && npx prisma db seed && cd ../..
+cd apps/api && npx prisma generate && npx prisma migrate deploy && npx prisma db seed && cd ../..
 cd e2e && npm ci && npx playwright install chromium && npm test
 ```
 

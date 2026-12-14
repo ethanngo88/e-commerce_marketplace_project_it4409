@@ -166,6 +166,7 @@ jobs:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/marketplace_dev
         run: |
           npm ci
+          npx prisma generate
           npx prisma migrate deploy
           npx prisma db seed
 

@@ -121,6 +121,7 @@ docker compose up -d postgres redis
 cd apps/api
 cp .env.example .env          # rồi điền giá trị
 npm install
+npx prisma generate           # sinh Prisma Client vào src/generated (thư mục này không có trong git)
 npx prisma migrate dev        # tạo bảng theo các migration có sẵn
 npx prisma db seed            # tạo dữ liệu mẫu
 npm run start:dev             # http://localhost:4000/api
