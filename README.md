@@ -72,7 +72,7 @@ Chi tiết cài đặt môi trường và triển khai xem tại [Deployment Gui
 | Integration test | `cd apps/api && npm run test:e2e` | Cần database `marketplace_test` (doc 08 mục 4) |
 | E2E (Playwright) | `cd e2e && npm test` | Cần stack Docker Compose đã seed, xem [e2e/README.md](e2e/README.md) |
 
-CI chạy cả ba loại trên mỗi PR vào `develop` và `main`. Kết quả kiểm tra bảo mật: [docs/17](docs/17_T-32_Security_Review.md).
+CI chạy cả ba loại trên mỗi PR vào `develop` và `main`. Kết quả kiểm tra bảo mật: [docs/18](docs/18_T-32_Security_Review.md).
 
 ## Tài liệu
 
@@ -87,5 +87,5 @@ CI chạy cả ba loại trên mỗi PR vào `develop` và `main`. Kết quả k
 | [07 – Git Workflow](docs/07_Git_Workflow.md) | Quy trình Git/GitHub, template, Definition of Done |
 | [08 – Testing Plan](docs/08_Testing_Plan.md) | Kế hoạch kiểm thử |
 | [09 – Deployment Guide](docs/09_Deployment_Guide.md) | Cài đặt và triển khai |
-| [17 – T-32 Security Review](docs/17_T-32_Security_Review.md) | Kết quả checklist bảo mật doc 08 mục 6 |
+| [18 – T-32 Security Review](docs/18_T-32_Security_Review.md) | Kết quả checklist bảo mật doc 08 mục 6 |
 | [Wireframes (T-04)](docs/wireframes/README.md) | Wireframe 6 màn hình Customer chính |
