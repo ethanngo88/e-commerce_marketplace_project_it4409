@@ -168,15 +168,32 @@ Thực hiện cuối mỗi milestone, mỗi thành viên kiểm tra phần của
 | CI | Service PostgreSQL của GitHub Actions | Chạy tự động |
 | E2E | Docker Compose + seed | Playwright |
 
-Các lệnh dự kiến (được cấu hình ở Phase 3), chạy trong thư mục `apps/api`:
+Lệnh chạy trong thư mục `apps/api`:
 
 ```bash
 npm test              # unit test
 npm run test:cov      # unit test kèm coverage
-npm run test:int      # integration test
+npm run test:e2e      # integration test (cần database marketplace_test)
 ```
 
-Project do công cụ khởi tạo của NestJS sinh ra gọi loại test thứ ba là `test:e2e` và đặt file với đuôi `.e2e-spec.ts`. Trong tài liệu này đó là integration test; tên E2E dành cho Playwright, chạy từ thư mục `e2e/`. Người khởi tạo backend (T-06) đổi tên script thành `test:int` cho khớp.
+NestJS gọi loại test thứ ba là `test:e2e` và đặt file với đuôi `.e2e-spec.ts`. Script giữ tên gốc này, nhưng trong tài liệu đây là **integration test** (mục 4). Tên E2E chỉ dành cho Playwright (mục 5), chạy từ thư mục `e2e/` theo `e2e/README.md`:
+
+```bash
+THROTTLE_LIMIT=10000 AUTH_THROTTLE_LIMIT=1000 docker compose up -d --build
+cd apps/api && npx prisma migrate deploy && npx prisma db seed && cd ../..
+cd e2e && npm ci && npx playwright install chromium && npm test
+```
+
+Vị trí các bộ test theo mục 4 và mục 6:
+
+| File | Nội dung |
+|------|----------|
+| `apps/api/test/commerce.e2e-spec.ts` | IT-06 → IT-17 (giỏ hàng, đặt hàng, thanh toán, vòng đời đơn, review) |
+| `apps/api/test/commerce-challenger.e2e-spec.ts` | Các tình huống đồng thời, IDOR, mass assignment của luồng mua bán |
+| `apps/api/test/core-flows.e2e-spec.ts` | IT-01 → IT-05, IT-18 → IT-20 (T-29) |
+| `apps/api/test/security.e2e-spec.ts` | Checklist bảo mật mục 6 (T-32), xem `docs/17_T-32_Security_Review.md` |
+
+CI chạy cả ba loại trên mỗi PR vào `develop` và `main`: job Backend (unit + integration) và job E2E (Playwright).
 
 ## 9. Quản lý lỗi
 

@@ -34,7 +34,7 @@ gitGraph
 | `fix/*` | Sửa lỗi | Tác giả tự push | Tạo từ `develop` |
 | `docs/*` | Chỉ sửa tài liệu | Tác giả tự push | Tạo từ `develop` |
 
-Cấu hình **branch protection** trên GitHub cho `main` và `develop`: yêu cầu Pull Request, yêu cầu 1 approval, yêu cầu status check `ci` pass, cấm force push.
+**Quyết định ngày 13/12/2026:** nhóm không bật branch protection trên GitHub; các thành viên được push trực tiếp. Các quy tắc ở bảng trên là quy ước của nhóm, không bị GitHub chặn. Vì vậy trước khi push vào `develop` hoặc `main`, mỗi người tự chạy lint và test ở máy local, và theo dõi kết quả CI sau khi push. CI vẫn chạy trên mọi push và PR vào hai nhánh này.
 
 ## 2. Quy tắc đặt tên branch
 

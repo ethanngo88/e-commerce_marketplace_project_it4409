@@ -20,7 +20,7 @@ Nền tảng thương mại điện tử nhiều người bán, lấy cảm hứ
 | [docs/](docs/) | Tài liệu phân tích, thiết kế, quy trình và [wireframe 6 màn Customer](docs/wireframes/README.md) |
 | [apps/api/](apps/api/) | Backend NestJS + Prisma schema, migration và seed data |
 | [apps/web/](apps/web/) | Frontend Next.js + shadcn/ui + API client dùng chung |
-| `e2e/` | E2E test Playwright (T-31) |
+| [e2e/](e2e/README.md) | E2E test Playwright (T-31): 5 kịch bản chạy trên stack Docker Compose |
 | [.github/](.github/) | Workflow CI (PostgreSQL, migration, seed, lint, test, build), template PR/Issue, CODEOWNERS |
 | [docker-compose.yml](docker-compose.yml) | Hạ tầng đầy đủ 4 service: `postgres`, `redis`, `api`, `web` |
 
@@ -64,6 +64,16 @@ docker compose exec api npx prisma migrate deploy
 
 Chi tiết cài đặt môi trường và triển khai xem tại [Deployment Guide](docs/09_Deployment_Guide.md).
 
+## Kiểm thử
+
+| Loại | Lệnh | Ghi chú |
+|------|------|---------|
+| Unit test | `cd apps/api && npm test` | Không cần database |
+| Integration test | `cd apps/api && npm run test:e2e` | Cần database `marketplace_test` (doc 08 mục 4) |
+| E2E (Playwright) | `cd e2e && npm test` | Cần stack Docker Compose đã seed, xem [e2e/README.md](e2e/README.md) |
+
+CI chạy cả ba loại trên mỗi PR vào `develop` và `main`. Kết quả kiểm tra bảo mật: [docs/17](docs/17_T-32_Security_Review.md).
+
 ## Tài liệu
 
 | Tài liệu | Nội dung |
@@ -77,4 +87,5 @@ Chi tiết cài đặt môi trường và triển khai xem tại [Deployment Gui
 | [07 – Git Workflow](docs/07_Git_Workflow.md) | Quy trình Git/GitHub, template, Definition of Done |
 | [08 – Testing Plan](docs/08_Testing_Plan.md) | Kế hoạch kiểm thử |
 | [09 – Deployment Guide](docs/09_Deployment_Guide.md) | Cài đặt và triển khai |
+| [17 – T-32 Security Review](docs/17_T-32_Security_Review.md) | Kết quả checklist bảo mật doc 08 mục 6 |
 | [Wireframes (T-04)](docs/wireframes/README.md) | Wireframe 6 màn hình Customer chính |

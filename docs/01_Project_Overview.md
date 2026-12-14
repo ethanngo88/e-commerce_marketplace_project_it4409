@@ -193,7 +193,7 @@ Ký hiệu: Priority **P0** = chặn việc khác, **P1** = thuộc MVP, **P2** 
 | T-02 | Prisma schema | Chuyển ERD ở doc 04 thành `schema.prisma`; migration đầu tiên kèm SQL cho check constraint, partial index và index tìm kiếm | M1 | P0 | T-01, T-06 | 2d | `schema.prisma`, migration | `prisma migrate dev` chạy sạch trên database trống; đủ 20 bảng |
 | T-03 | Chốt API contract | Rà soát doc 05 với M2, M3, M4 | M1 | P0 | T-01 | 1d | Doc 05 đã duyệt | FE và BE đồng ý từng endpoint |
 | T-04 | Wireframe | Wireframe các màn Customer chính. Seller Center và Admin dùng chung bố cục bảng và biểu mẫu nên không vẽ riêng | M2 | P1 | T-01 | 2d | File Figma hoặc ảnh | Đủ các màn: trang chủ, listing, chi tiết, giỏ hàng, checkout, đơn hàng |
-| T-05 | Khởi tạo repo và Git workflow | Tạo repo GitHub, hai nhánh chính, branch protection, CODEOWNERS, bảng Project (doc 07 mục 12) | M1 | P0 | – | 1d | Repo GitHub | Không push thẳng được vào `main`, `develop`; cả nhóm truy cập được |
+| T-05 | Khởi tạo repo và Git workflow | Tạo repo GitHub, hai nhánh chính, CODEOWNERS, bảng Project (doc 07 mục 12). Ngày 13/12 nhóm quyết định không bật branch protection (doc 07 mục 1) | M1 | P0 | – | 1d | Repo GitHub | Cả nhóm truy cập được; CI chạy trên mọi push và PR vào `main`, `develop` |
 | T-06 | Khởi tạo backend | NestJS, Prisma, config, validation pipe, exception filter, Swagger; Docker Compose tối thiểu cho PostgreSQL và Redis | M3 | P0 | T-05 | 2d | `apps/api` | `GET /api/health` trả 200; format response/error đúng doc 05 |
 | T-07 | Khởi tạo frontend | Next.js, Tailwind, shadcn/ui, layout, API client | M2 | P0 | T-05 | 2d | `apps/web` | Trang chủ khung chạy được; gọi được `/api/health` |
 | T-08 | Docker và CI | Dockerfile cho api và web, bổ sung vào Docker Compose; GitHub Actions chạy lint, test, build | M1 | P0 | T-06, T-07 | 2d | `docker-compose.yml`, workflow CI | `docker compose up` chạy toàn bộ; CI chạy trên mỗi PR |
@@ -212,7 +212,7 @@ Ký hiệu: Priority **P0** = chặn việc khác, **P1** = thuộc MVP, **P2** 
 | T-16 | Inventory API | Tồn kho theo variant, hàm trừ/hoàn kho an toàn | M4 | P0 | T-02, T-09 | 3d | `inventory` module | Test đồng thời: không âm kho |
 | T-17 | Cart API | CRUD cart item, kiểm tra tồn kho | M4 | P0 | T-10, T-16 | 3d | `cart` module | Giỏ trả về nhóm theo store kèm cảnh báo hết hàng |
 | T-18 | Order API | Checkout, tách seller order, state machine, hủy đơn | M4 | P0 | T-11, T-17 | 6d | `orders` module + integration test | Đơn 2 seller tạo 1 order + 2 seller order; chuyển trạng thái sai trả 409 |
-| T-19 | Payment API | COD + VNPay sandbox, IPN callback | M4 | P1 | T-18 | 4d | `payments` module | Callback sai chữ ký bị từ chối; gọi lặp không cập nhật 2 lần |
+| T-19 | Payment API | COD + VNPay sandbox, IPN callback. Ngày 13/12 nhóm quyết định chạy thử VNPay với sandbox thật ở giai đoạn mở rộng thanh toán sau Phase 5; COD là luồng demo chính | M4 | P1 | T-18 | 4d | `payments` module | Callback sai chữ ký bị từ chối; gọi lặp không cập nhật 2 lần |
 | T-20 | Review API | Tạo/sửa review, cập nhật rating sản phẩm | M4 | P1 | T-18 | 2d | `reviews` module | Chỉ review được item đã DELIVERED; mỗi item 1 review |
 | T-21 | Notification API | Định nghĩa tên và payload của domain event dùng chung; tạo thông báo qua event, danh sách, đánh dấu đã đọc | M1 | P1 | T-10 | 2d | `notifications` module | Có thông báo khi đơn đổi trạng thái, seller được duyệt |
 | T-22 | Admin API | Quản lý user/seller/product/order, thống kê | M1 | P1 | T-12, T-14, T-18 | 4d | `admin` module | Mọi endpoint chặn role khác ADMIN (403) |
