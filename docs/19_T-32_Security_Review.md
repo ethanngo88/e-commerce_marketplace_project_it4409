@@ -1,4 +1,4 @@
-# 18 – T-32: Báo cáo kiểm tra bảo mật
+# 19 – T-32: Báo cáo kiểm tra bảo mật
 
 - **Ngày:** 14/12/2026
 - **Phạm vi:** nhánh `test/T-29-T-33-phase-5` (tách từ `develop` sau khi merge PR #5), gồm `apps/api`, `apps/web`, lịch sử git và dependency.

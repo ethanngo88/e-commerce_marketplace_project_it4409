@@ -191,7 +191,7 @@ Vị trí các bộ test theo mục 4 và mục 6:
 | `apps/api/test/commerce.e2e-spec.ts` | IT-06 → IT-17 (giỏ hàng, đặt hàng, thanh toán, vòng đời đơn, review) |
 | `apps/api/test/commerce-challenger.e2e-spec.ts` | Các tình huống đồng thời, IDOR, mass assignment của luồng mua bán |
 | `apps/api/test/core-flows.e2e-spec.ts` | IT-01 → IT-05, IT-18 → IT-20 (T-29) |
-| `apps/api/test/security.e2e-spec.ts` | Checklist bảo mật mục 6 (T-32), xem `docs/18_T-32_Security_Review.md` |
+| `apps/api/test/security.e2e-spec.ts` | Checklist bảo mật mục 6 (T-32), xem `docs/19_T-32_Security_Review.md` |
 
 CI chạy cả ba loại trên mỗi PR vào `develop` và `main`: job Backend (unit + integration) và job E2E (Playwright).
 

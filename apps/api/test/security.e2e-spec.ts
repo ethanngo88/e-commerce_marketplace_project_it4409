@@ -21,7 +21,7 @@ import {
 /**
  * T-32: các mục trong checklist bảo mật (doc 08 mục 6) chưa có test trên DB thật.
  * Mục 1, 2, 4, 9, 11 đã có ở app/core-flows/commerce e2e; mục 13, 14 kiểm tra
- * bằng công cụ (xem docs/18_T-32_Security_Review.md).
+ * bằng công cụ (xem docs/19_T-32_Security_Review.md).
  */
 
 const PASSWORD = 'matkhau123';
