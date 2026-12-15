@@ -3,6 +3,7 @@ import { ArrowRight, ShieldCheck, Store, Truck } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ProductCard } from "@/components/shop/product-card";
+import { PromoBanner } from "@/components/shop/promo-banner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -203,6 +204,8 @@ export default function HomePage() {
           <HomeCategories />
         </Suspense>
       </section>
+
+      <PromoBanner />
 
       <section className="flex flex-col gap-4">
         <div className="flex items-center justify-between">
