@@ -15,6 +15,7 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { Role } from '../../common/auth/auth-user';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -38,6 +39,14 @@ const orderIdPipe = new ParseUUIDPipe({
       HttpStatus.BAD_REQUEST,
     ),
 });
+
+/**
+ * IPN đến từ server của VNPay nên mọi giao dịch của hệ thống dùng chung một IP.
+ * Giới hạn 100 req/phút của toàn ứng dụng sẽ trả 429 (không đúng định dạng
+ * `{ RspCode, Message }`) và làm VNPay phải gửi lại, trong khi endpoint này đã
+ * được bảo vệ bằng chữ ký HMAC: sai chữ ký là trả `97` trước khi đụng database.
+ */
+const IPN_THROTTLE = { default: { limit: 1_000, ttl: 60_000 } };
 
 @ApiTags('Payments')
 @Controller('payments')
@@ -83,6 +92,7 @@ export class PaymentsController {
 
   @Get('vnpay/ipn')
   @Public()
+  @Throttle(IPN_THROTTLE)
   @RawResponse()
   @ApiOperation({ summary: 'VNPay server-to-server IPN callback' })
   @ApiResponse({ status: 200, type: VnpayIpnResponseDto })

@@ -1007,6 +1007,15 @@ export class OrdersService {
             `Không thể hủy kiện hàng đang ở trạng thái ${existing.status}`,
           );
         }
+        if (existing.order.status === OrderStatus.PENDING_PAYMENT) {
+          // Đơn online chưa trả tiền: hủy ở đây sẽ hoàn kho trong khi khách vẫn
+          // đang thanh toán ở cổng. Để khách tự hủy hoặc chờ job hết hạn.
+          throw new AppException(
+            ErrorCode.ORDER_NOT_PAID,
+            'Đơn hàng thanh toán trực tuyến chưa được thanh toán, chờ khách hủy hoặc hết hạn thanh toán',
+            HttpStatus.CONFLICT,
+          );
+        }
         const reason = dto.reason?.trim();
         if (!reason) {
           throw new AppException(

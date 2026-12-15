@@ -84,6 +84,11 @@ export interface PaymentFailedEvent {
   orderCode: string;
   customerId: string;
   reason?: string | null;
+  /**
+   * Tiền đã bị trừ nhưng đơn đã kết thúc nên khoản này chờ hoàn (doc 04 mục 5.3).
+   * Khi đó khách không thể "thanh toán lại", thông báo phải nói về việc hoàn tiền.
+   */
+  refundPending?: boolean;
 }
 
 export interface PaymentExpiredEvent {

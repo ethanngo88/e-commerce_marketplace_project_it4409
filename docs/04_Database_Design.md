@@ -386,6 +386,11 @@ stateDiagram-v2
     PENDING --> CANCELLED: Đơn COD bị hủy
     PAID --> REFUND_PENDING: Hủy phần đơn đã trả tiền
     REFUND_PENDING --> REFUNDED: Admin xác nhận đã hoàn
+    FAILED --> PAID: IPN thành công đến muộn,<br/>đơn còn chờ thanh toán
+    EXPIRED --> PAID: IPN thành công đến muộn,<br/>đơn còn chờ thanh toán
+    FAILED --> REFUND_PENDING: IPN thành công đến muộn,<br/>đơn đã kết thúc
+    EXPIRED --> REFUND_PENDING: IPN thành công đến muộn,<br/>đơn đã kết thúc
+    CANCELLED --> REFUND_PENDING: IPN thành công đến muộn,<br/>đơn đã kết thúc
     FAILED --> [*]
     EXPIRED --> [*]
     CANCELLED --> [*]
@@ -394,6 +399,12 @@ stateDiagram-v2
 
 - FAILED không hủy đơn ngay: khách được tạo lần thanh toán mới (bản ghi `payments` mới) khi đơn còn hạn.
 - Hoàn tiền trong MVP là thủ công: hệ thống chỉ đánh dấu và Admin xác nhận.
+- Các nhánh "IPN thành công đến muộn" xử lý trường hợp khách bị trừ tiền sau khi
+  lần thanh toán đó đã đóng (hết hạn, cổng báo lỗi, đơn COD bị hủy). Tiền thật
+  đã rời tài khoản khách nên hệ thống luôn ghi nhận giao dịch: nếu đơn vẫn đang
+  chờ thanh toán và chưa có giao dịch nào thành công thì chuyển PAID (đồng thời
+  đóng lần thanh toán PENDING còn sót để khách không bị trừ tiền hai lần), ngược
+  lại chuyển REFUND_PENDING để Admin hoàn tiền. Không bao giờ bỏ qua IPN đó.
 
 ### 5.4 Các enum khác
 

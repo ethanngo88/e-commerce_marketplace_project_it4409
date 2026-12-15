@@ -405,7 +405,7 @@ Lỗi `INSUFFICIENT_STOCK` trả `details` liệt kê từng variant thiếu hà
 |--------|-----|----------|------|---------|------------|-----------|
 | GET | `/api/seller/orders` | Đơn của store; không gồm đơn đang chờ thanh toán online | Seller | Query: `status?`, `q?` (mã đơn), `page`, `limit` | 200 `SellerOrder[]` + `meta` | – |
 | GET | `/api/seller/orders/:id` | Chi tiết, kèm thông tin giao hàng | Seller | – | 200 `SellerOrder` | 404 `ORDER_NOT_FOUND` |
-| PATCH | `/api/seller/orders/:id/status` | Chuyển trạng thái | Seller | `status`: `CONFIRMED`, `SHIPPING`, `DELIVERED` hoặc `CANCELLED`; `reason` bắt buộc khi hủy | 200 `SellerOrder` | 404 `ORDER_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION`, `ORDER_NOT_PAID` |
+| PATCH | `/api/seller/orders/:id/status` | Chuyển trạng thái. Đơn online chưa thanh toán không chuyển được trạng thái nào, kể cả `CANCELLED` (chờ khách hủy hoặc hết hạn thanh toán) | Seller | `status`: `CONFIRMED`, `SHIPPING`, `DELIVERED` hoặc `CANCELLED`; `reason` bắt buộc khi hủy | 200 `SellerOrder` | 404 `ORDER_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION`, `ORDER_NOT_PAID` |
 
 `:id` ở đây là id của **seller order**. Seller không bao giờ thấy phần đơn của store khác hay tổng tiền của cả đơn.
 
@@ -442,6 +442,11 @@ sequenceDiagram
     FE->>BE: GET /api/orders/:id
     FE-->>C: Hiển thị kết quả
 ```
+
+IPN đến muộn (sau khi lần thanh toán đó đã EXPIRED/FAILED hoặc đơn đã bị hủy)
+vẫn trả `RspCode 00` và vẫn được ghi nhận: đơn còn chờ thanh toán thì payment
+chuyển PAID, đơn đã kết thúc thì chuyển REFUND_PENDING để Admin hoàn tiền. Mọi
+IPN trùng của một giao dịch đã thành công đều trả `RspCode 00` (idempotent).
 
 Endpoint `return` **không** thay đổi trạng thái đơn; chỉ IPN mới được thay đổi. Lý do: URL return đi qua trình duyệt nên khách có thể không quay lại, hoặc cố tình sửa tham số. Frontend sau khi về trang kết quả nên gọi lại `GET /api/orders/:id` vài lần (cách nhau 2 giây) nếu trạng thái vẫn là PENDING_PAYMENT, vì IPN có thể đến chậm hơn.
 
@@ -519,9 +524,9 @@ Gỡ cấm đưa sản phẩm về HIDDEN để Seller tự bật lại.
 |--------|-----|----------|---------|------------|-----------|
 | GET | `/api/admin/orders` | Mọi đơn hàng | Query: `status?`, `q?` (mã đơn, email), `from?`, `to?`, `page`, `limit` | 200 danh sách + `meta` | – |
 | GET | `/api/admin/orders/:id` | Chi tiết đơn, gồm mọi seller order và payment | – | 200 `Order` | 404 `ORDER_NOT_FOUND` |
-| POST | `/api/admin/seller-orders/:id/cancel` | Hủy một seller order (PENDING hoặc CONFIRMED) | `reason` | 200 `SellerOrder` | 404 `ORDER_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION` |
+| POST | `/api/admin/seller-orders/:id/cancel` | Hủy một seller order (PENDING hoặc CONFIRMED) | `reason` | 200 `SellerOrder` | 404 `ORDER_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION`, `ORDER_NOT_PAID` |
 | POST | `/api/admin/seller-orders/:id/complete` | Hoàn tất thay khách (DELIVERED → COMPLETED) | – | 200 `SellerOrder` | 409 `INVALID_STATUS_TRANSITION` |
-| GET | `/api/admin/payments` | Danh sách thanh toán | Query: `status?`, `page`, `limit` | 200 danh sách + `meta` | – |
+| GET | `/api/admin/payments` | Danh sách thanh toán | Query: `status?`, `page`, `limit` | 200 danh sách + `meta`; mỗi phần tử có `refundableAmount` = tổng tiền các kiện hàng đã hủy (≤ `amount`) | – |
 | PATCH | `/api/admin/payments/:id/refund` | Xác nhận đã hoàn tiền thủ công (REFUND_PENDING → REFUNDED) | `note?` | 200 `Payment` | 404 `PAYMENT_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION` |
 
 ### 14.5 Thống kê
