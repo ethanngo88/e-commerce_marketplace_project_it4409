@@ -44,12 +44,17 @@ export class CategoriesService {
   /**
    * Cây danh mục đang bật (tối đa 2 cấp) cho trang công khai.
    * Đọc từ Redis cache (TTL 10 phút) nếu có, tự fallback sang PostgreSQL.
+   *
+   * Cây rỗng không được cache: rỗng nghĩa là dữ liệu chưa sẵn sàng (vd. request
+   * đến giữa `migrate deploy` và `db seed`), cache lại sẽ khiến trang chủ và form
+   * sản phẩm thiếu danh mục suốt 10 phút. Giá trị `[]` cũ còn trong Redis cũng
+   * được coi là cache miss.
    */
   async getPublicTree(): Promise<CategoryTreeItemDto[]> {
     const cached = await this.redis.getJson<CategoryTreeItemDto[]>(
       CATEGORIES_TREE_CACHE_KEY,
     );
-    if (cached) {
+    if (cached && cached.length > 0) {
       return cached;
     }
 
@@ -66,11 +71,13 @@ export class CategoriesService {
       },
     });
 
-    await this.redis.setJson(
-      CATEGORIES_TREE_CACHE_KEY,
-      roots,
-      CATEGORIES_TREE_CACHE_TTL_SECONDS,
-    );
+    if (roots.length > 0) {
+      await this.redis.setJson(
+        CATEGORIES_TREE_CACHE_KEY,
+        roots,
+        CATEGORIES_TREE_CACHE_TTL_SECONDS,
+      );
+    }
 
     return roots;
   }

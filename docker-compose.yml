@@ -80,13 +80,16 @@ services:
       API_INTERNAL_URL: http://api:4000/api
     ports:
       - "3000:3000"
+    # Kiểm tra bằng /robots.txt (tĩnh) thay vì trang chủ: trang chủ gọi API
+    # /categories mỗi 15 giây, và lần gọi rơi vào giữa migrate và seed từng làm
+    # cây danh mục rỗng bị cache.
     healthcheck:
       test:
         [
           "CMD",
           "node",
           "-e",
-          "fetch('http://localhost:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+          "fetch('http://localhost:3000/robots.txt').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
         ]
       interval: 15s
       timeout: 5s
