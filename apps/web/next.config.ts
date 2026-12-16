@@ -25,9 +25,11 @@ const nextConfig: NextConfig = {
     return [{ source: "/:path*", headers: SECURITY_HEADERS }];
   },
   images: {
-    // Ảnh sản phẩm: Cloudinary (T-14) và ảnh giữ chỗ của seed data (T-09).
+    // Ảnh sản phẩm: Cloudinary (T-14), ảnh Unsplash của seed data, và ảnh giữ chỗ
+    // placehold.co mà database seed từ bản cũ có thể vẫn còn.
     remotePatterns: [
       { protocol: "https", hostname: "res.cloudinary.com" },
+      { protocol: "https", hostname: "images.unsplash.com" },
       { protocol: "https", hostname: "placehold.co" },
     ],
   },
