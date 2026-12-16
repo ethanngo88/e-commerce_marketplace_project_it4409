@@ -68,6 +68,30 @@ describe('CategoriesService', () => {
         CATEGORIES_TREE_CACHE_TTL_SECONDS,
       );
     });
+
+    it('should not cache an empty tree so a later seed shows up immediately', async () => {
+      prisma.category.findMany.mockResolvedValue([] as never);
+
+      const result = await service.getPublicTree();
+
+      expect(result).toEqual([]);
+      expect(redis.setJson).not.toHaveBeenCalled();
+    });
+
+    it('should treat a cached empty tree as a miss and read PostgreSQL', async () => {
+      redis.getJson.mockResolvedValue([]);
+      prisma.category.findMany.mockResolvedValue([rootCategory] as never);
+
+      const result = await service.getPublicTree();
+
+      expect(result).toEqual([rootCategory]);
+      expect(prisma.category.findMany).toHaveBeenCalled();
+      expect(redis.setJson).toHaveBeenCalledWith(
+        CATEGORIES_TREE_CACHE_KEY,
+        [rootCategory],
+        CATEGORIES_TREE_CACHE_TTL_SECONDS,
+      );
+    });
   });
 
   describe('getPublicBySlug', () => {
