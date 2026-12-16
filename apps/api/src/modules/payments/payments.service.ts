@@ -42,6 +42,9 @@ const RECONCILE_BATCH_SIZE = 50;
  * khách khi VNPay bắn nhiều IPN song song.
  */
 const STUCK_ORDER_GRACE_MS = 60_000;
+/** `vnp_TransactionStatus` của querydr mà hệ thống tự ghi nhận được. */
+const VNPAY_TXN_SUCCESS = '00';
+const VNPAY_TXN_FAILED = '02';
 
 const PAYMENT_SELECT = {
   id: true,
@@ -61,6 +64,21 @@ interface IpnOutcome {
   eventName?: DomainEventName;
   eventPayload?: PaymentSucceededEvent | PaymentFailedEvent;
 }
+
+/** Kết quả giao dịch VNPay đã kiểm chữ ký, từ IPN hoặc từ querydr. */
+interface VnpaySettlement {
+  success: boolean;
+  /** Số tiền VNPay báo về, đã nhân 100 theo đặc tả. */
+  amount: number | undefined;
+  transactionNo?: string;
+  responseCode?: string;
+  /** Lý do ghi vào event `payment.failed` khi giao dịch thất bại. */
+  failureReason: string | null;
+  payload: Prisma.InputJsonValue;
+}
+
+/** Kết quả đối soát một payment bằng querydr. */
+export type VnpaySyncResult = 'paid' | 'failed' | 'unchanged';
 
 export interface CreateInitialPaymentInput {
   orderId: string;
@@ -135,6 +153,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         amount: input.amount,
         status: PaymentStatus.PENDING,
         expiresAt,
+        // Trùng `vnp_CreateDate` của URL thanh toán: querydr cần gửi lại giá trị này.
+        createdAt: now,
       },
       select: PAYMENT_SELECT,
     });
@@ -276,6 +296,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             amount: order.total,
             status: PaymentStatus.PENDING,
             expiresAt: latestExpiresAt,
+            createdAt: now,
           },
           select: PAYMENT_SELECT,
         });
@@ -326,92 +347,92 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         verified.responseCode === '00' &&
         (verified.transactionStatus === undefined ||
           verified.transactionStatus === '00');
-      const sanitizedPayload = query as Prisma.InputJsonValue;
 
-      const txOutcome = await this.prisma.$transaction(
-        async (tx): Promise<IpnOutcome> => {
-          await tx.$queryRaw`SELECT id FROM orders WHERE id = ${paymentRef.orderId}::uuid FOR UPDATE`;
+      const outcome = await this.settleVnpayPayment(paymentRef, {
+        success: isSuccess,
+        amount: verified.amount,
+        transactionNo: verified.transactionNo,
+        responseCode: verified.responseCode,
+        failureReason: verified.responseCode
+          ? `Mã lỗi VNPay ${verified.responseCode}`
+          : null,
+        payload: query as Prisma.InputJsonValue,
+      });
+      return outcome.rsp;
+    } catch (error) {
+      this.logger.error(
+        `VNPay IPN processing failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return { RspCode: '99', Message: 'Unknown error' };
+    }
+  }
 
-          const payment = await tx.payment.findUnique({
-            where: { id: paymentRef.id },
-            select: {
-              id: true,
-              orderId: true,
-              amount: true,
-              status: true,
-              paidAt: true,
-              order: {
-                select: {
-                  code: true,
-                  customerId: true,
-                  status: true,
-                  payments: { select: { id: true, status: true } },
-                },
+  /**
+   * Ghi nhận kết quả giao dịch VNPay vào payment, dùng chung cho IPN và querydr.
+   * Khóa dòng đơn hàng và chỉ đổi payment còn đúng trạng thái đã đọc, nên IPN,
+   * querydr và job hết hạn chạy song song vẫn chỉ có một bên ghi nhận và phát event.
+   */
+  private async settleVnpayPayment(
+    paymentRef: { id: string; orderId: string },
+    settlement: VnpaySettlement,
+  ): Promise<IpnOutcome> {
+    const txOutcome = await this.prisma.$transaction(
+      async (tx): Promise<IpnOutcome> => {
+        await tx.$queryRaw`SELECT id FROM orders WHERE id = ${paymentRef.orderId}::uuid FOR UPDATE`;
+
+        const payment = await tx.payment.findUnique({
+          where: { id: paymentRef.id },
+          select: {
+            id: true,
+            orderId: true,
+            amount: true,
+            status: true,
+            paidAt: true,
+            order: {
+              select: {
+                code: true,
+                customerId: true,
+                status: true,
+                payments: { select: { id: true, status: true } },
               },
             },
+          },
+        });
+
+        if (!payment) {
+          return { rsp: { RspCode: '01', Message: 'Order not found' } };
+        }
+
+        if (settlement.amount !== payment.amount * 100) {
+          return { rsp: { RspCode: '04', Message: 'Invalid amount' } };
+        }
+
+        if (payment.status !== PaymentStatus.PENDING) {
+          return this.resolveLateIpn(tx, payment, settlement.success, {
+            transactionNo: settlement.transactionNo,
+            responseCode: settlement.responseCode,
+            payload: settlement.payload,
           });
+        }
 
-          if (!payment) {
-            return { rsp: { RspCode: '01', Message: 'Order not found' } };
-          }
+        if (settlement.success) {
+          const txnNo =
+            settlement.transactionNo && settlement.transactionNo !== '0'
+              ? settlement.transactionNo
+              : null;
+          const paidAt = new Date();
 
-          if (verified.amount !== payment.amount * 100) {
-            return { rsp: { RspCode: '04', Message: 'Invalid amount' } };
-          }
-
-          if (payment.status !== PaymentStatus.PENDING) {
-            return this.resolveLateIpn(tx, payment, isSuccess, {
-              transactionNo: verified.transactionNo,
-              responseCode: verified.responseCode,
-              payload: sanitizedPayload,
-            });
-          }
-
-          if (isSuccess) {
-            const txnNo =
-              verified.transactionNo && verified.transactionNo !== '0'
-                ? verified.transactionNo
-                : null;
-            const paidAt = new Date();
-
-            const result = await tx.payment.updateMany({
-              where: { id: payment.id, status: PaymentStatus.PENDING },
-              data: {
-                status: PaymentStatus.PAID,
-                providerTxnId: txnNo,
-                providerPayload: sanitizedPayload,
-                paidAt,
-              },
-            });
-
-            if (result.count === 0) {
-              return {
-                rsp: { RspCode: '02', Message: 'Order already confirmed' },
-              };
-            }
-
-            return {
-              rsp: { RspCode: '00', Message: 'Confirm Success' },
-              eventName: DomainEvent.PAYMENT_SUCCEEDED,
-              eventPayload: {
-                paymentId: payment.id,
-                orderId: payment.orderId,
-                orderCode: payment.order.code,
-                customerId: payment.order.customerId,
-                amount: payment.amount,
-              },
-            };
-          }
-
-          const failedResult = await tx.payment.updateMany({
+          const result = await tx.payment.updateMany({
             where: { id: payment.id, status: PaymentStatus.PENDING },
             data: {
-              status: PaymentStatus.FAILED,
-              providerPayload: sanitizedPayload,
+              status: PaymentStatus.PAID,
+              providerTxnId: txnNo,
+              providerPayload: settlement.payload,
+              paidAt,
             },
           });
 
-          if (failedResult.count === 0) {
+          if (result.count === 0) {
             return {
               rsp: { RspCode: '02', Message: 'Order already confirmed' },
             };
@@ -419,35 +440,54 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
           return {
             rsp: { RspCode: '00', Message: 'Confirm Success' },
-            eventName: DomainEvent.PAYMENT_FAILED,
+            eventName: DomainEvent.PAYMENT_SUCCEEDED,
             eventPayload: {
               paymentId: payment.id,
               orderId: payment.orderId,
               orderCode: payment.order.code,
               customerId: payment.order.customerId,
-              reason: verified.responseCode
-                ? `Mã lỗi VNPay ${verified.responseCode}`
-                : null,
+              amount: payment.amount,
             },
           };
-        },
-      );
+        }
 
-      if (txOutcome.eventName && txOutcome.eventPayload) {
-        // Giao dịch đã ghi vào database. Listener lỗi (ví dụ cập nhật trạng thái
-        // đơn) chỉ được log lại: nếu ném ra ngoài, IPN trả 99, VNPay gửi lại và
-        // lần sau payment không còn PENDING nên đơn kẹt ở PENDING_PAYMENT.
-        // Job reconcilePaidOrders() ở dưới sẽ phát lại event cho các đơn như vậy.
-        await this.emitSafely(txOutcome.eventName, txOutcome.eventPayload);
-      }
+        const failedResult = await tx.payment.updateMany({
+          where: { id: payment.id, status: PaymentStatus.PENDING },
+          data: {
+            status: PaymentStatus.FAILED,
+            providerPayload: settlement.payload,
+          },
+        });
 
-      return txOutcome.rsp;
-    } catch (error) {
-      this.logger.error(
-        `VNPay IPN processing failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
-      return { RspCode: '99', Message: 'Unknown error' };
+        if (failedResult.count === 0) {
+          return {
+            rsp: { RspCode: '02', Message: 'Order already confirmed' },
+          };
+        }
+
+        return {
+          rsp: { RspCode: '00', Message: 'Confirm Success' },
+          eventName: DomainEvent.PAYMENT_FAILED,
+          eventPayload: {
+            paymentId: payment.id,
+            orderId: payment.orderId,
+            orderCode: payment.order.code,
+            customerId: payment.order.customerId,
+            reason: settlement.failureReason,
+          },
+        };
+      },
+    );
+
+    if (txOutcome.eventName && txOutcome.eventPayload) {
+      // Giao dịch đã ghi vào database. Listener lỗi (ví dụ cập nhật trạng thái
+      // đơn) chỉ được log lại: nếu ném ra ngoài, IPN trả 99, VNPay gửi lại và
+      // lần sau payment không còn PENDING nên đơn kẹt ở PENDING_PAYMENT.
+      // Job reconcilePaidOrders() ở dưới sẽ phát lại event cho các đơn như vậy.
+      await this.emitSafely(txOutcome.eventName, txOutcome.eventPayload);
     }
+
+    return txOutcome;
   }
 
   /**
@@ -651,6 +691,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       select: {
         id: true,
         orderId: true,
+        status: true,
         order: { select: { code: true } },
       },
     });
@@ -663,6 +704,13 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       );
     }
 
+    // Return URL chỉ để hiển thị, không được dùng để cập nhật đơn (đặc tả VNPay).
+    // IPN không tới được (chạy ở máy local, mạng chập chờn) thì hỏi thẳng VNPay
+    // bằng querydr, để trang kết quả thấy đơn đã thanh toán ngay.
+    if (payment.status === PaymentStatus.PENDING) {
+      await this.syncVnpayPayment(payment.id);
+    }
+
     const success =
       verified.responseCode === '00' &&
       (verified.transactionStatus === undefined ||
@@ -673,6 +721,111 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       orderCode: payment.order.code,
       success,
     };
+  }
+
+  /**
+   * Đối soát một payment VNPay còn PENDING bằng API querydr của VNPay, rồi ghi
+   * nhận kết quả y như khi nhận IPN. Dùng khi IPN chưa tới: lúc khách quay về
+   * từ VNPay và trước khi job hết hạn hủy đơn.
+   *
+   * Chỉ ghi nhận giao dịch thành công (00) hoặc lỗi (02). Các trạng thái khác
+   * (01 chưa xong, 04 giao dịch đảo, 07 nghi gian lận, ...) cần VNPay xử lý tiếp
+   * nên giữ nguyên. Không ném lỗi: lỗi nào cũng trả `unchanged`.
+   */
+  async syncVnpayPayment(paymentId: string): Promise<VnpaySyncResult> {
+    if (!this.vnpayProvider.isQueryEnabled()) {
+      return 'unchanged';
+    }
+
+    try {
+      const payment = await this.prisma.payment.findUnique({
+        where: { id: paymentId },
+        select: {
+          id: true,
+          orderId: true,
+          method: true,
+          status: true,
+          createdAt: true,
+        },
+      });
+      if (
+        !payment ||
+        payment.method !== PaymentMethod.VNPAY ||
+        payment.status !== PaymentStatus.PENDING
+      ) {
+        return 'unchanged';
+      }
+
+      const result = await this.vnpayProvider.queryTransaction({
+        paymentId: payment.id,
+        transactionDate: payment.createdAt,
+      });
+      if (result.kind === 'error') {
+        this.logger.warn(
+          `querydr cho payment ${payment.id} lỗi: ${result.reason}`,
+        );
+      }
+      if (result.kind !== 'found') {
+        return 'unchanged';
+      }
+
+      const status = result.transactionStatus;
+      if (status !== VNPAY_TXN_SUCCESS && status !== VNPAY_TXN_FAILED) {
+        return 'unchanged';
+      }
+
+      const outcome = await this.settleVnpayPayment(payment, {
+        success: status === VNPAY_TXN_SUCCESS,
+        amount: result.amount,
+        transactionNo: result.transactionNo,
+        failureReason: `Trạng thái giao dịch VNPay ${status}`,
+        payload: result.payload,
+      });
+      if (outcome.rsp.RspCode === '04') {
+        this.logger.warn(
+          `querydr cho payment ${payment.id} báo số tiền ${result.amount ?? '?'} không khớp; bỏ qua`,
+        );
+      }
+
+      if (outcome.eventName === DomainEvent.PAYMENT_SUCCEEDED) {
+        this.logger.log(`Payment ${payment.id} được ghi nhận PAID qua querydr`);
+        return 'paid';
+      }
+      return outcome.eventName === DomainEvent.PAYMENT_FAILED
+        ? 'failed'
+        : 'unchanged';
+    } catch (error) {
+      this.logger.warn(
+        `Đối soát querydr cho payment ${paymentId} lỗi: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return 'unchanged';
+    }
+  }
+
+  /**
+   * Trước khi hủy một đơn quá hạn, hỏi VNPay xem khách đã trả tiền chưa: IPN có
+   * thể chưa tới. Đã trả thì payment được ghi nhận PAID và đơn không bị hủy.
+   */
+  private async paidAtVnpayBeforeExpiry(orderId: string): Promise<boolean> {
+    if (!this.vnpayProvider.isQueryEnabled()) {
+      return false;
+    }
+
+    const pending = await this.prisma.payment.findMany({
+      where: {
+        orderId,
+        method: PaymentMethod.VNPAY,
+        status: PaymentStatus.PENDING,
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true },
+    });
+    for (const payment of pending) {
+      if ((await this.syncVnpayPayment(payment.id)) === 'paid') {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**
@@ -736,6 +889,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Đánh dấu hết hạn các đơn VNPay quá hạn thanh toán và phát sự kiện hủy đơn/hoàn kho.
+   * Đơn nào VNPay (querydr) xác nhận đã thanh toán thì được ghi nhận PAID thay vì hủy.
    * Trả về số đơn đã được xử lý hết hạn trong lần chạy này.
    */
   async expirePendingPayments(now = new Date()): Promise<number> {
@@ -761,6 +915,10 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       }
       this.inFlightExpirations.add(candidate.id);
       try {
+        if (await this.paidAtVnpayBeforeExpiry(candidate.id)) {
+          continue;
+        }
+
         const expiredOrder = await this.prisma.$transaction(async (tx) => {
           await tx.$queryRaw`SELECT id FROM orders WHERE id = ${candidate.id}::uuid FOR UPDATE`;
 

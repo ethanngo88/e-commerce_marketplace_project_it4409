@@ -86,6 +86,7 @@ Mỗi ứng dụng có file mẫu riêng liệt kê đủ tên biến với giá
 | `VNPAY_HASH_SECRET` | api | Khóa ký của VNPay | – |
 | `VNPAY_PAYMENT_URL` | api | URL cổng thanh toán | `https://sandbox.vnpayment.vn/paymentv2/vpcpay.html` |
 | `VNPAY_RETURN_URL` | api | Trang kết quả ở frontend | `http://localhost:3000/checkout/result` |
+| `VNPAY_API_URL` | api | API querydr để đối soát giao dịch khi IPN chưa tới. Chỉ dùng khi đã có `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET` | `https://sandbox.vnpayment.vn/merchant_webapi/api/transaction` |
 | `PAYMENT_EXPIRES_MINUTES` | api | Hạn thanh toán online | `15` |
 | `SHIPPING_FEE_PER_SELLER_ORDER` | api | Phí vận chuyển cố định (VND) | `30000` |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | api (seed) | Tài khoản Admin ban đầu. Mật khẩu 8–72 ký tự, có chữ và số | `admin@example.com` |
@@ -305,6 +306,6 @@ gunzip -c backup_2026-12-20.sql.gz | \
 | Trình duyệt báo lỗi CORS | `CORS_ORIGIN` không khớp URL frontend | Sửa `apps/api/.env`, khởi động lại backend |
 | Đăng nhập xong, tải lại trang bị đăng xuất | Cookie refresh không được gửi | Kiểm tra `credentials: 'include'` ở frontend, `credentials: true` ở CORS, và thuộc tính `secure`/`sameSite` của cookie |
 | VNPay báo sai chữ ký | Sai `VNPAY_HASH_SECRET` hoặc sắp xếp tham số không đúng | Đối chiếu secret; sắp xếp tham số theo bảng chữ cái trước khi ký |
-| IPN không được gọi | URL IPN không truy cập được từ Internet | Dùng tunnel ở local; kiểm tra cấu hình trên trang VNPay sandbox |
+| IPN không được gọi | URL IPN không truy cập được từ Internet | Khi đã cấu hình khóa VNPay, backend tự hỏi VNPay bằng querydr lúc khách quay về và trước khi hủy đơn quá hạn, nên đơn vẫn được ghi nhận. Muốn test chính IPN thì dùng tunnel ở local và kiểm tra cấu hình trên trang VNPay sandbox |
 | Hot reload không hoạt động trên Windows | Mã nguồn nằm trên ổ Windows nhưng chạy trong container Linux | Chạy `api` và `web` trực tiếp bằng Node.js (mục 4), chỉ dùng Docker cho database |
 | `npm run` trên Windows báo `'...\node_modules\.bin\' is not recognized as an internal or external command` | Đường dẫn thư mục dự án chứa ký tự `&` | Đổi tên thư mục hoặc chuyển dự án sang đường dẫn không có ký tự đặc biệt (mục 1) |

@@ -17,8 +17,31 @@ import {
   formatVnpayDateGmt7,
   normalizeVnpayIp,
   signVnpayParams,
+  signVnpayPipeData,
   VnpayProvider,
 } from './vnpay.provider';
+
+/** Thứ tự trường của chuỗi ký phản hồi querydr, chép lại từ đặc tả VNPay 2.1.0. */
+const QUERYDR_RESPONSE_FIELDS = [
+  'vnp_ResponseId',
+  'vnp_Command',
+  'vnp_ResponseCode',
+  'vnp_Message',
+  'vnp_TmnCode',
+  'vnp_TxnRef',
+  'vnp_Amount',
+  'vnp_BankCode',
+  'vnp_PayDate',
+  'vnp_TransactionNo',
+  'vnp_TransactionType',
+  'vnp_TransactionStatus',
+  'vnp_OrderInfo',
+  'vnp_PromotionCode',
+  'vnp_PromotionAmount',
+];
+const QUERY_TMN_CODE = 'TESTTMN1';
+const QUERY_HASH_SECRET = 'unit-test-only-vnpay-secret-0123456789';
+const QUERY_API_URL = 'https://vnpay.test/merchant_webapi/api/transaction';
 
 describe('PaymentsService & VnpayProvider', () => {
   let prisma: DeepMockProxy<PrismaService>;
@@ -185,6 +208,14 @@ describe('PaymentsService & VnpayProvider', () => {
 
       expect(res.payment.expiresAt).toBeInstanceOf(Date);
       expect(res.paymentUrl).toContain('https://sandbox.vnpayment.vn');
+      // querydr gửi lại vnp_CreateDate của URL, lấy từ createdAt của payment.
+      const createdAt = (
+        prisma.payment.create.mock.calls[0][0] as { data: { createdAt: Date } }
+      ).data.createdAt;
+      expect(createdAt).toBeInstanceOf(Date);
+      expect(res.paymentUrl).toContain(
+        `vnp_CreateDate=${formatVnpayDateGmt7(createdAt)}`,
+      );
     });
   });
 
@@ -893,6 +924,366 @@ describe('PaymentsService & VnpayProvider', () => {
 
       await expect(service.reconcilePaidOrders()).resolves.toBe(0);
       expect(events.emitAsync).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('querydr (đối soát khi IPN chưa tới)', () => {
+    let queryProvider: VnpayProvider;
+    let queryService: PaymentsService;
+    let fetchMock: jest.SpiedFunction<typeof fetch>;
+    const createdAt = new Date('2026-12-16T03:00:00.000Z');
+
+    const signedQueryResponse = (overrides: Record<string, string> = {}) => {
+      const base: Record<string, string> = {
+        vnp_ResponseId: 'resp-1',
+        vnp_Command: 'querydr',
+        vnp_ResponseCode: '00',
+        vnp_Message: 'QueryDR Success',
+        vnp_TmnCode: QUERY_TMN_CODE,
+        vnp_TxnRef: paymentId,
+        vnp_Amount: '33000000',
+        vnp_BankCode: 'NCB',
+        vnp_PayDate: '20261216100500',
+        vnp_TransactionNo: '14000001',
+        vnp_TransactionType: '01',
+        vnp_TransactionStatus: '00',
+        vnp_OrderInfo: 'Truy van giao dich',
+        vnp_PromotionCode: '',
+        vnp_PromotionAmount: '',
+        ...overrides,
+      };
+      return {
+        ...base,
+        vnp_SecureHash: signVnpayPipeData(
+          QUERYDR_RESPONSE_FIELDS.map((key) => base[key]),
+          QUERY_HASH_SECRET,
+        ),
+      };
+    };
+
+    const respondWith = (body: unknown, status = 200) =>
+      fetchMock.mockResolvedValue(
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+
+    /** Payment VNPay còn PENDING, dạng select của syncVnpayPayment. */
+    const pendingRef = {
+      id: paymentId,
+      orderId,
+      method: PaymentMethod.VNPAY,
+      status: PaymentStatus.PENDING,
+      createdAt,
+    };
+    /** Payment trong transaction ghi nhận, dạng select của settleVnpayPayment. */
+    const pendingInTx = {
+      id: paymentId,
+      orderId,
+      amount: 330000,
+      status: PaymentStatus.PENDING,
+      paidAt: null,
+      order: {
+        code: 'ORD-1',
+        customerId: 'user-1',
+        status: OrderStatus.PENDING_PAYMENT,
+        payments: [{ id: paymentId, status: PaymentStatus.PENDING }],
+      },
+    };
+
+    beforeEach(() => {
+      queryProvider = new VnpayProvider(
+        new ConfigService({
+          NODE_ENV: 'test',
+          VNPAY_TMN_CODE: QUERY_TMN_CODE,
+          VNPAY_HASH_SECRET: QUERY_HASH_SECRET,
+          VNPAY_API_URL: QUERY_API_URL,
+        }),
+      );
+      queryService = new PaymentsService(
+        prisma,
+        config,
+        events,
+        codProvider,
+        queryProvider,
+      );
+      fetchMock = jest.spyOn(global, 'fetch');
+    });
+
+    afterEach(() => {
+      fetchMock.mockRestore();
+    });
+
+    it('should stay disabled without real VNPay credentials', async () => {
+      expect(vnpayProvider.isQueryEnabled()).toBe(false);
+      await expect(
+        vnpayProvider.queryTransaction({
+          paymentId,
+          transactionDate: createdAt,
+        }),
+      ).resolves.toEqual({ kind: 'disabled' });
+      await expect(service.syncVnpayPayment(paymentId)).resolves.toBe(
+        'unchanged',
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(prisma.payment.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('should send a signed querydr request with the payment create date', async () => {
+      respondWith(signedQueryResponse());
+
+      const result = await queryProvider.queryTransaction({
+        paymentId,
+        transactionDate: createdAt,
+      });
+
+      expect(result).toMatchObject({
+        kind: 'found',
+        transactionStatus: '00',
+        amount: 33000000,
+        transactionNo: '14000001',
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toBe(QUERY_API_URL);
+      expect(init?.method).toBe('POST');
+      const body = JSON.parse(String(init?.body)) as Record<string, string>;
+      expect(body).toMatchObject({
+        vnp_Version: '2.1.0',
+        vnp_Command: 'querydr',
+        vnp_TmnCode: QUERY_TMN_CODE,
+        vnp_TxnRef: paymentId,
+        vnp_TransactionDate: formatVnpayDateGmt7(createdAt),
+        vnp_IpAddr: '127.0.0.1',
+      });
+      expect(body.vnp_RequestId).toMatch(/^[0-9a-f]{32}$/);
+      expect(body.vnp_SecureHash).toBe(
+        signVnpayPipeData(
+          [
+            body.vnp_RequestId,
+            body.vnp_Version,
+            body.vnp_Command,
+            body.vnp_TmnCode,
+            body.vnp_TxnRef,
+            body.vnp_TransactionDate,
+            body.vnp_CreateDate,
+            body.vnp_IpAddr,
+            body.vnp_OrderInfo,
+          ],
+          QUERY_HASH_SECRET,
+        ),
+      );
+    });
+
+    it('should reject a querydr response with a bad signature', async () => {
+      respondWith({
+        ...signedQueryResponse(),
+        vnp_TransactionStatus: '00',
+        vnp_Amount: '1',
+      });
+
+      const result = await queryProvider.queryTransaction({
+        paymentId,
+        transactionDate: createdAt,
+      });
+
+      expect(result.kind).toBe('error');
+    });
+
+    it('should report not_found, VNPay error codes, HTTP and network failures', async () => {
+      const query = () =>
+        queryProvider.queryTransaction({
+          paymentId,
+          transactionDate: createdAt,
+        });
+
+      respondWith(signedQueryResponse({ vnp_ResponseCode: '91' }));
+      await expect(query()).resolves.toEqual({ kind: 'not_found' });
+
+      respondWith(signedQueryResponse({ vnp_ResponseCode: '97' }));
+      await expect(query()).resolves.toMatchObject({ kind: 'error' });
+
+      respondWith(signedQueryResponse({ vnp_TxnRef: orderId }));
+      await expect(query()).resolves.toMatchObject({ kind: 'error' });
+
+      respondWith({ message: 'Internal error' }, 500);
+      await expect(query()).resolves.toEqual({
+        kind: 'error',
+        reason: 'HTTP 500',
+      });
+
+      fetchMock.mockRejectedValue(new Error('timeout'));
+      await expect(query()).resolves.toEqual({
+        kind: 'error',
+        reason: 'timeout',
+      });
+    });
+
+    it('should record PAID from querydr when the customer returns before the IPN', async () => {
+      respondWith(signedQueryResponse());
+      prisma.payment.findUnique
+        .mockResolvedValueOnce({
+          id: paymentId,
+          orderId,
+          status: PaymentStatus.PENDING,
+          order: { code: 'ORD-1' },
+        } as never)
+        .mockResolvedValueOnce(pendingRef as never)
+        .mockResolvedValueOnce(pendingInTx as never);
+      prisma.payment.updateMany.mockResolvedValue({ count: 1 });
+
+      const vnpayReturn: Record<string, string> = {
+        vnp_TmnCode: QUERY_TMN_CODE,
+        vnp_Amount: '33000000',
+        vnp_TxnRef: paymentId,
+        vnp_ResponseCode: '00',
+        vnp_TransactionStatus: '00',
+        vnp_TransactionNo: '14000001',
+      };
+      const res = await queryService.verifyVnpayReturn({
+        ...vnpayReturn,
+        vnp_SecureHash: signVnpayParams(vnpayReturn, QUERY_HASH_SECRET),
+      });
+
+      expect(res).toEqual({ orderId, orderCode: 'ORD-1', success: true });
+      expect(prisma.payment.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: paymentId, status: PaymentStatus.PENDING },
+          data: expect.objectContaining({
+            status: PaymentStatus.PAID,
+            providerTxnId: '14000001',
+          }),
+        }),
+      );
+      expect(events.emitAsync).toHaveBeenCalledWith(
+        DomainEvent.PAYMENT_SUCCEEDED,
+        expect.objectContaining({ paymentId, orderId, amount: 330000 }),
+      );
+    });
+
+    it('should not query VNPay again when the return arrives after the IPN', async () => {
+      prisma.payment.findUnique.mockResolvedValueOnce({
+        id: paymentId,
+        orderId,
+        status: PaymentStatus.PAID,
+        order: { code: 'ORD-1' },
+      } as never);
+
+      const vnpayReturn: Record<string, string> = {
+        vnp_Amount: '33000000',
+        vnp_TxnRef: paymentId,
+        vnp_ResponseCode: '00',
+      };
+      await queryService.verifyVnpayReturn({
+        ...vnpayReturn,
+        vnp_SecureHash: signVnpayParams(vnpayReturn, QUERY_HASH_SECRET),
+      });
+
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('should record FAILED for status 02 and keep pending statuses untouched', async () => {
+      respondWith(signedQueryResponse({ vnp_TransactionStatus: '02' }));
+      prisma.payment.findUnique
+        .mockResolvedValueOnce(pendingRef as never)
+        .mockResolvedValueOnce(pendingInTx as never);
+      prisma.payment.updateMany.mockResolvedValue({ count: 1 });
+
+      await expect(queryService.syncVnpayPayment(paymentId)).resolves.toBe(
+        'failed',
+      );
+      expect(prisma.payment.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ status: PaymentStatus.FAILED }),
+        }),
+      );
+      expect(events.emitAsync).toHaveBeenCalledWith(
+        DomainEvent.PAYMENT_FAILED,
+        expect.objectContaining({ reason: 'Trạng thái giao dịch VNPay 02' }),
+      );
+
+      prisma.payment.updateMany.mockClear();
+      for (const status of ['01', '04', '07']) {
+        respondWith(signedQueryResponse({ vnp_TransactionStatus: status }));
+        prisma.payment.findUnique.mockResolvedValueOnce(pendingRef as never);
+        await expect(queryService.syncVnpayPayment(paymentId)).resolves.toBe(
+          'unchanged',
+        );
+      }
+      expect(prisma.payment.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('should ignore a querydr success whose amount does not match', async () => {
+      respondWith(signedQueryResponse({ vnp_Amount: '100' }));
+      prisma.payment.findUnique
+        .mockResolvedValueOnce(pendingRef as never)
+        .mockResolvedValueOnce(pendingInTx as never);
+
+      await expect(queryService.syncVnpayPayment(paymentId)).resolves.toBe(
+        'unchanged',
+      );
+      expect(prisma.payment.updateMany).not.toHaveBeenCalled();
+      expect(events.emitAsync).not.toHaveBeenCalled();
+    });
+
+    it('should record PAID instead of cancelling an overdue order VNPay says is paid', async () => {
+      respondWith(signedQueryResponse());
+      prisma.order.findMany.mockResolvedValue([{ id: orderId }] as never);
+      prisma.payment.findMany.mockResolvedValue([{ id: paymentId }] as never);
+      prisma.payment.findUnique
+        .mockResolvedValueOnce(pendingRef as never)
+        .mockResolvedValueOnce(pendingInTx as never);
+      prisma.payment.updateMany.mockResolvedValue({ count: 1 });
+
+      const count = await queryService.expirePendingPayments(new Date());
+
+      expect(count).toBe(0);
+      expect(prisma.payment.updateMany).toHaveBeenCalledTimes(1);
+      expect(prisma.payment.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ status: PaymentStatus.PAID }),
+        }),
+      );
+      expect(prisma.order.findUnique).not.toHaveBeenCalled();
+      expect(events.emitAsync).toHaveBeenCalledWith(
+        DomainEvent.PAYMENT_SUCCEEDED,
+        expect.anything(),
+      );
+      expect(events.emitAsync).not.toHaveBeenCalledWith(
+        DomainEvent.PAYMENT_EXPIRED,
+        expect.anything(),
+      );
+    });
+
+    it('should still expire the order when VNPay has no such transaction', async () => {
+      const past = new Date(Date.now() - 60_000);
+      respondWith(signedQueryResponse({ vnp_ResponseCode: '91' }));
+      prisma.order.findMany.mockResolvedValue([{ id: orderId }] as never);
+      prisma.payment.findMany.mockResolvedValue([{ id: paymentId }] as never);
+      prisma.payment.findUnique.mockResolvedValueOnce(pendingRef as never);
+      prisma.order.findUnique.mockResolvedValue({
+        id: orderId,
+        code: 'ORD-1',
+        customerId: 'user-1',
+        status: OrderStatus.PENDING_PAYMENT,
+        payments: [
+          { id: paymentId, status: PaymentStatus.PENDING, expiresAt: past },
+        ],
+      } as never);
+      prisma.payment.updateMany.mockResolvedValue({ count: 1 });
+
+      const count = await queryService.expirePendingPayments(new Date());
+
+      expect(count).toBe(1);
+      expect(prisma.payment.updateMany).toHaveBeenCalledWith({
+        where: { orderId, status: PaymentStatus.PENDING },
+        data: { status: PaymentStatus.EXPIRED },
+      });
+      expect(events.emitAsync).toHaveBeenCalledWith(
+        DomainEvent.PAYMENT_EXPIRED,
+        expect.objectContaining({ orderId }),
+      );
     });
   });
 });

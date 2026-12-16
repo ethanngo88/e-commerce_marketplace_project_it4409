@@ -416,7 +416,7 @@ Lỗi `INSUFFICIENT_STOCK` trả `details` liệt kê từng variant thiếu hà
 | GET | `/api/payments/order/:orderId` | Trạng thái thanh toán hiện tại của đơn | Customer | – | 200 `Payment` | 404 `ORDER_NOT_FOUND` |
 | POST | `/api/payments/order/:orderId/retry` | Tạo lần thanh toán mới cho đơn còn hạn | Customer | – | 201 `{ payment, paymentUrl }` | 404 `ORDER_NOT_FOUND`; 409 `ORDER_ALREADY_PAID`, `PAYMENT_EXPIRED`, `PAYMENT_METHOD_NOT_ONLINE` |
 | GET | `/api/payments/vnpay/ipn` | VNPay gọi để báo kết quả (server-to-server) | Public, xác thực bằng chữ ký | Query do VNPay gửi | 200 `{ RspCode, Message }` theo định dạng của VNPay | Mã lỗi trả trong `RspCode` |
-| GET | `/api/payments/vnpay/return` | Kiểm tra chữ ký tham số trên URL return để frontend hiển thị kết quả | Public | Query do VNPay gửi | 200 `{ orderId, orderCode, success }` | 400 `INVALID_SIGNATURE` |
+| GET | `/api/payments/vnpay/return` | Kiểm tra chữ ký tham số trên URL return để frontend hiển thị kết quả; payment còn PENDING thì đối soát bằng querydr | Public | Query do VNPay gửi | 200 `{ orderId, orderCode, success }` | 400 `INVALID_SIGNATURE` |
 
 Luồng thanh toán online:
 
@@ -438,6 +438,11 @@ sequenceDiagram
     BE-->>VN: RspCode 00
     VN->>FE: Chuyển hướng về /checkout/result?…
     FE->>BE: GET /api/payments/vnpay/return?…
+    opt Payment vẫn PENDING (IPN chưa tới)
+        BE->>VN: POST querydr (có chữ ký)
+        VN-->>BE: vnp_TransactionStatus (có chữ ký)
+        BE->>BE: Ghi nhận như IPN
+    end
     BE-->>FE: { orderId, success }
     FE->>BE: GET /api/orders/:id
     FE-->>C: Hiển thị kết quả
@@ -448,7 +453,15 @@ vẫn trả `RspCode 00` và vẫn được ghi nhận: đơn còn chờ thanh t
 chuyển PAID, đơn đã kết thúc thì chuyển REFUND_PENDING để Admin hoàn tiền. Mọi
 IPN trùng của một giao dịch đã thành công đều trả `RspCode 00` (idempotent).
 
-Endpoint `return` **không** thay đổi trạng thái đơn; chỉ IPN mới được thay đổi. Lý do: URL return đi qua trình duyệt nên khách có thể không quay lại, hoặc cố tình sửa tham số. Frontend sau khi về trang kết quả nên gọi lại `GET /api/orders/:id` vài lần (cách nhau 2 giây) nếu trạng thái vẫn là PENDING_PAYMENT, vì IPN có thể đến chậm hơn.
+Endpoint `return` **không** dùng tham số trên URL return để thay đổi trạng thái đơn. Lý do: URL return đi qua trình duyệt nên khách có thể không quay lại, hoặc cố tình sửa tham số.
+
+Nếu payment vẫn còn PENDING (IPN chưa tới), endpoint gọi API **querydr** của VNPay (server-to-server, có chữ ký hai chiều) để hỏi trạng thái thật của giao dịch, rồi ghi nhận kết quả như một IPN:
+- `vnp_TransactionStatus` `00` → PAID; `02` → FAILED.
+- Các trạng thái khác giữ nguyên.
+
+Job hết hạn cũng hỏi querydr trước khi hủy đơn quá hạn: VNPay xác nhận đã trả tiền thì đơn được ghi nhận PAID thay vì bị hủy. querydr chỉ chạy khi đã cấu hình `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET`.
+
+Frontend sau khi về trang kết quả vẫn nên gọi lại `GET /api/orders/:id` vài lần (cách nhau 2 giây) nếu trạng thái vẫn là PENDING_PAYMENT, vì IPN có thể đến chậm hơn.
 
 Các endpoint này không nhận bất kỳ dữ liệu thẻ nào; khách nhập thông tin thẻ trực tiếp trên trang của VNPay.
 

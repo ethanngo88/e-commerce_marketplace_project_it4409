@@ -324,6 +324,11 @@ Mỗi module dưới đây nêu mục tiêu, entity, business logic và lỗi ch
   - VNPay: tạo URL có chữ ký, khách được chuyển hướng sang VNPay. Kết quả chính thức đến qua IPN; trang return chỉ để hiển thị.
   - IPN: kiểm tra chữ ký → kiểm tra số tiền → khóa đơn (`SELECT ... FOR UPDATE`) → cập nhật payment. Nếu payment đã PAID thì trả `RspCode 00` mà không làm gì thêm (idempotent), kể cả khi nhiều IPN đến song song.
   - IPN thành công đến sau khi lần thanh toán đó đã đóng (EXPIRED/FAILED/CANCELLED): tiền của khách đã bị trừ thật nên luôn được ghi nhận — đơn còn chờ thanh toán thì chuyển PAID (và đóng lần thanh toán PENDING còn sót), đơn đã kết thúc thì chuyển REFUND_PENDING cho Admin hoàn tiền (doc 04 mục 5.3).
+  - IPN có thể không tới (máy local, mạng lỗi, server tạm tắt). Khi đã cấu hình khóa VNPay, backend hỏi trạng thái thật của giao dịch bằng API querydr của VNPay (chữ ký HMAC-SHA512 cả hai chiều):
+    - lúc khách quay về trang return, nếu payment còn PENDING;
+    - trước khi job hết hạn hủy đơn quá hạn.
+
+    Kết quả đi qua đúng hàm ghi nhận của IPN (khóa đơn, chỉ đổi payment còn đúng trạng thái), nên IPN, querydr và job hết hạn chạy song song vẫn chỉ ghi nhận một lần. querydr lỗi hoặc không tìm thấy giao dịch thì giữ nguyên trạng thái như trước.
   - Listener của event thanh toán chạy sau khi transaction commit và lỗi của nó chỉ được log, không làm IPN trả `99`: tiền đã ghi nhận xong. Job `reconcilePaidOrders()` mỗi phút phát lại `payment.succeeded` cho đơn đã có payment PAID quá 1 phút mà vẫn còn `PENDING_PAYMENT`.
   - Cron mỗi phút tìm payment PENDING quá `expires_at`, đánh dấu EXPIRED và phát event để hủy đơn; nếu payment đã EXPIRED mà đơn vẫn `PENDING_PAYMENT` (lần trước listener lỗi) thì phát lại event.
   - Không nhận và không lưu dữ liệu thẻ.
