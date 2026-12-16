@@ -51,7 +51,8 @@ Các trường hợp có sẵn để thử:
 - Hết hàng ở mọi variant: `giay-tay-da-bo`, `tai-nghe-gaming-rgb`. Tồn kho thấp (3): `pin-sac-du-phong-10000mah`.
 - Variant `SML-BE-L` đã tắt và rẻ hơn các variant khác, nên `minPrice` của `ao-so-mi-lua-nu` vẫn là 279.000đ.
 - Tìm "ao thun" phải ra 3 sản phẩm "Áo thun..." (IT-18).
-- Ảnh là ảnh giữ chỗ của placehold.co, `publicId` có tiền tố `seed/` và không tồn tại trên Cloudinary.
+- Mỗi sản phẩm có 2 ảnh thật từ Unsplash (Unsplash License, miễn phí, không cần xin phép), khai báo trong `apps/api/prisma/seed-photos.ts` kèm username tác giả. Ảnh nhúng thẳng từ `images.unsplash.com`, `publicId` có tiền tố `seed/` và không tồn tại trên Cloudinary.
+- Database seed từ bản cũ còn ảnh giữ chỗ placehold.co: chạy lại `npx prisma db seed` để đổi sang ảnh thật. Chỉ sản phẩm có toàn ảnh giữ chỗ của seed mới bị đổi; ảnh người bán tự tải lên giữ nguyên.
 - `ratingAvg`, `ratingCount`, `soldCount` đều bằng 0, vì chưa có đơn hàng và review.
 
 Seed chỉ tạo bản ghi còn thiếu, không ghi đè dữ liệu đã có. Muốn đưa database về đúng dữ liệu mẫu: `npx prisma migrate reset`, rồi `npx prisma db seed`.

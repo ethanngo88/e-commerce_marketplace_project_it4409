@@ -18,7 +18,8 @@ interface SafeImageProps {
 
 /**
  * Hiển thị ảnh sản phẩm/store với fallback an toàn khi thiếu ảnh hoặc URL lỗi.
- * Dùng `unoptimized` để tương thích cả seed `placehold.co` lẫn `res.cloudinary.com`:
+ * Dùng `unoptimized` để tương thích cả ảnh seed (`images.unsplash.com`, đã cắt
+ * 800x800 sẵn qua tham số URL) lẫn `res.cloudinary.com`:
  * bộ tối ưu ảnh của Next.js cần `sharp` trong image production, chưa cài ở T-08.
  */
 export function SafeImage({ src, alt, className, priority }: SafeImageProps) {

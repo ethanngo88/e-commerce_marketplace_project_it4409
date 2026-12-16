@@ -9,8 +9,10 @@
  * email, slug...), bản ghi đã có giữ nguyên. Muốn dữ liệu về trạng thái ban đầu thì
  * chạy `npx prisma migrate reset` rồi seed lại.
  *
- * Ảnh sản phẩm là ảnh giữ chỗ (placehold.co), không nằm trên Cloudinary;
- * `public_id` của chúng có tiền tố `seed/`.
+ * Ảnh sản phẩm là ảnh thật từ Unsplash (`seed-photos.ts`), nhúng thẳng từ CDN
+ * của Unsplash chứ không nằm trên Cloudinary; `public_id` có tiền tố `seed/`.
+ * Sản phẩm do bản seed cũ tạo, nếu vẫn chỉ có ảnh giữ chỗ placehold.co, sẽ được
+ * thay sang ảnh thật khi chạy lại seed. Ảnh do người bán tự tải lên giữ nguyên.
  */
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -30,8 +32,10 @@ import {
   SeedProduct,
   SeedUser,
 } from './seed-data';
+import { SEED_PRODUCT_PHOTOS, unsplashPhotoUrl } from './seed-photos';
 
-const IMAGES_PER_PRODUCT = 2;
+/** Ảnh giữ chỗ của các bản seed trước khi có `seed-photos.ts`. */
+const LEGACY_PLACEHOLDER_URL_PREFIX = 'https://placehold.co/';
 
 type Stats = Map<string, { created: number; existing: number }>;
 
@@ -266,14 +270,56 @@ async function seedCategories(
   return categoryIds;
 }
 
-/** Ảnh giữ chỗ có chữ là tên sản phẩm không dấu. */
-function placeholderImageUrls(product: SeedProduct): string[] {
-  const label = product.slug.replace(/-/g, ' ');
-  return Array.from(
-    { length: IMAGES_PER_PRODUCT },
-    (_, index) =>
-      `https://placehold.co/800x800/png?text=${encodeURIComponent(`${label} ${index + 1}`)}`,
-  );
+/** Ảnh Unsplash của sản phẩm seed; thiếu ảnh là lỗi dữ liệu seed nên dừng luôn. */
+function seedImages(
+  product: SeedProduct,
+): { url: string; publicId: string; sortOrder: number }[] {
+  const photos = SEED_PRODUCT_PHOTOS[product.slug];
+  if (!photos || photos.length === 0) {
+    throw new Error(
+      `Thiếu ảnh cho sản phẩm seed "${product.slug}" trong seed-photos.ts`,
+    );
+  }
+  return photos.map((photo, index) => ({
+    url: unsplashPhotoUrl(photo),
+    publicId: `seed/${product.slug}-${index + 1}`,
+    sortOrder: index,
+  }));
+}
+
+/**
+ * Sản phẩm do bản seed cũ tạo mà vẫn chỉ có ảnh giữ chỗ thì thay bằng ảnh thật.
+ * Chỉ đụng tới sản phẩm mà mọi ảnh đều là ảnh giữ chỗ của seed, nên ảnh người
+ * bán đã tải lên không bao giờ bị xóa.
+ */
+async function upgradePlaceholderImages(
+  prisma: PrismaClient,
+  stats: Stats,
+  productId: string,
+  product: SeedProduct,
+): Promise<void> {
+  const images = await prisma.productImage.findMany({
+    where: { productId },
+    select: { url: true, publicId: true },
+  });
+  const onlyPlaceholders =
+    images.length > 0 &&
+    images.every(
+      (image) =>
+        image.publicId.startsWith('seed/') &&
+        image.url.startsWith(LEGACY_PLACEHOLDER_URL_PREFIX),
+    );
+  if (!onlyPlaceholders) {
+    return;
+  }
+
+  await prisma.$transaction([
+    prisma.productImage.deleteMany({ where: { productId } }),
+    prisma.productImage.createMany({
+      data: seedImages(product).map((image) => ({ ...image, productId })),
+    }),
+  ]);
+  track(stats, 'Sản phẩm đổi ảnh giữ chỗ sang ảnh thật', true);
 }
 
 async function ensureProduct(
@@ -289,6 +335,7 @@ async function ensureProduct(
   });
   track(stats, 'Sản phẩm', !existing);
   if (existing) {
+    await upgradePlaceholderImages(prisma, stats, existing.id, product);
     return;
   }
 
@@ -311,11 +358,7 @@ async function ensureProduct(
       status: ProductStatus[product.status ?? 'ACTIVE'],
       minPrice,
       images: {
-        create: placeholderImageUrls(product).map((url, index) => ({
-          url,
-          publicId: `seed/${product.slug}-${index + 1}`,
-          sortOrder: index,
-        })),
+        create: seedImages(product),
       },
       variants: {
         create: product.variants.map((variant) => ({
