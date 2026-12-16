@@ -99,6 +99,19 @@ flowchart LR
 
 Với quy mô này, service gọi Prisma trực tiếp, không thêm tầng repository. Thêm repository chỉ làm tăng số file mà nhóm chưa cần.
 
+Thành phần dùng chung trong `apps/api/src`, mọi module dùng theo cùng một cách:
+
+| Thành phần | Dùng khi |
+|------------|----------|
+| `AppException` và `ErrorCode` (`common/errors/error-codes.ts`) | Ném lỗi nghiệp vụ, với mã có trong doc 05 mục 15 và message tiếng Việt. Exception có sẵn của NestJS (`NotFoundException`…) chỉ nhận message chung theo mã HTTP |
+| `Paginated.of(data, page, limit, total)` (`common/pagination/paginated.ts`) | Service trả danh sách có phân trang; `ResponseInterceptor` chuyển thành `{ success, data, meta }` |
+| `@RawResponse()` (`common/decorators/raw-response.decorator.ts`) | Endpoint phải trả định dạng do bên ngoài quy định, như IPN của VNPay. Lỗi vẫn đi qua exception filter, nên handler loại này tự bắt lỗi và trả mã lỗi theo định dạng của bên ngoài |
+| `configureApp(app)` (`setup-app.ts`) | Cấu hình HTTP dùng chung: prefix `/api`, helmet, cookie, CORS, ValidationPipe, trust proxy. `main.ts` và mọi test tạo app đều gọi hàm này |
+| `JwtAuthGuard`, `RolesGuard` (`common/guards/`) | Đăng ký toàn cục trong `AppModule`, chạy sau rate limit. Mọi route mặc định cần access token; thiếu hoặc sai token trả 401, sai role trả 403 |
+| `@Public()` (`common/decorators/public.decorator.ts`) | Route không cần đăng nhập, ví dụ danh sách sản phẩm, health check |
+| `@Roles(Role.ADMIN)` (`common/decorators/roles.decorator.ts`) | Route chỉ cho các role đã nêu. Kiểm tra seller APPROVED (`SELLER_NOT_APPROVED`) không nằm ở đây mà do module Seller (T-12) làm |
+| `@CurrentUser()` (`common/decorators/current-user.decorator.ts`) | Lấy `AuthUser { id, email, roles }` của người đang gọi trong controller; `@CurrentUser('id')` lấy riêng id |
+
 ## 4. Quy tắc phụ thuộc giữa các module
 
 1. **Mỗi module chỉ đọc/ghi các bảng của mình.** Cần dữ liệu của module khác thì gọi service mà module đó export. Ví dụ: `OrdersService` gọi `InventoryService.decrease()`, không tự `prisma.inventory.update()`.
@@ -309,8 +322,15 @@ Mỗi module dưới đây nêu mục tiêu, entity, business logic và lỗi ch
   - Interface `PaymentProvider { createPaymentUrl(); verifyCallback(); }` với hai cài đặt: `CodProvider`, `VnpayProvider`. Thêm cổng mới không đụng đến `OrdersService`.
   - COD: payment PENDING, order sang PROCESSING ngay; payment thành PAID khi tất cả seller order của đơn đã giao.
   - VNPay: tạo URL có chữ ký, khách được chuyển hướng sang VNPay. Kết quả chính thức đến qua IPN; trang return chỉ để hiển thị.
-  - IPN: kiểm tra chữ ký → kiểm tra số tiền → nếu payment đã PAID thì trả thành công mà không làm gì thêm (idempotent).
-  - Cron mỗi phút tìm payment PENDING quá `expires_at`, đánh dấu EXPIRED và phát event để hủy đơn.
+  - IPN: kiểm tra chữ ký → kiểm tra số tiền → khóa đơn (`SELECT ... FOR UPDATE`) → cập nhật payment. Nếu payment đã PAID thì trả `RspCode 00` mà không làm gì thêm (idempotent), kể cả khi nhiều IPN đến song song.
+  - IPN thành công đến sau khi lần thanh toán đó đã đóng (EXPIRED/FAILED/CANCELLED): tiền của khách đã bị trừ thật nên luôn được ghi nhận — đơn còn chờ thanh toán thì chuyển PAID (và đóng lần thanh toán PENDING còn sót), đơn đã kết thúc thì chuyển REFUND_PENDING cho Admin hoàn tiền (doc 04 mục 5.3).
+  - IPN có thể không tới (máy local, mạng lỗi, server tạm tắt). Khi đã cấu hình khóa VNPay, backend hỏi trạng thái thật của giao dịch bằng API querydr của VNPay (chữ ký HMAC-SHA512 cả hai chiều):
+    - lúc khách quay về trang return, nếu payment còn PENDING;
+    - trước khi job hết hạn hủy đơn quá hạn.
+
+    Kết quả đi qua đúng hàm ghi nhận của IPN (khóa đơn, chỉ đổi payment còn đúng trạng thái), nên IPN, querydr và job hết hạn chạy song song vẫn chỉ ghi nhận một lần. querydr lỗi hoặc không tìm thấy giao dịch thì giữ nguyên trạng thái như trước.
+  - Listener của event thanh toán chạy sau khi transaction commit và lỗi của nó chỉ được log, không làm IPN trả `99`: tiền đã ghi nhận xong. Job `reconcilePaidOrders()` mỗi phút phát lại `payment.succeeded` cho đơn đã có payment PAID quá 1 phút mà vẫn còn `PENDING_PAYMENT`.
+  - Cron mỗi phút tìm payment PENDING quá `expires_at`, đánh dấu EXPIRED và phát event để hủy đơn; nếu payment đã EXPIRED mà đơn vẫn `PENDING_PAYMENT` (lần trước listener lỗi) thì phát lại event.
   - Không nhận và không lưu dữ liệu thẻ.
 - **Lỗi chính:** `PAYMENT_NOT_FOUND` (404), `PAYMENT_EXPIRED` (409), `ORDER_ALREADY_PAID` (409), `INVALID_SIGNATURE` (400).
 

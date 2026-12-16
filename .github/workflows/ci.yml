@@ -1,0 +1,197 @@
+name: ci
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+jobs:
+  api:
+    name: Backend (apps/api)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: marketplace_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d marketplace_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: "npm"
+          cache-dependency-path: apps/api/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate & generate Prisma client
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/marketplace_test
+        run: |
+          npx prisma validate
+          npx prisma generate
+
+      - name: Apply migrations and verify idempotent seed
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/marketplace_test
+          SEED_ADMIN_EMAIL: admin@example.com
+          SEED_ADMIN_PASSWORD: CiAdminPassword123!
+          SEED_USER_PASSWORD: CiUserPassword123!
+          BCRYPT_ROUNDS: "4"
+        run: |
+          npx prisma migrate deploy
+          npx prisma db seed
+          npx prisma db seed
+
+      - name: Lint
+        run: npm run lint:check
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      # Integration test (doc 08 mục 4): Supertest + PostgreSQL thật. NestJS gọi loại
+      # test này là "e2e"; E2E bằng trình duyệt là job Playwright bên dưới.
+      - name: Integration tests
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/marketplace_test
+        run: npm run test:e2e
+
+      - name: Build
+        run: npm run build
+
+  web:
+    name: Frontend (apps/web)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: "npm"
+          cache-dependency-path: apps/web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+  e2e:
+    name: E2E (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: "npm"
+          cache-dependency-path: |
+            apps/api/package-lock.json
+            e2e/package-lock.json
+
+      # Secret chỉ dùng cho lần chạy này, sinh ngẫu nhiên và che trong log;
+      # không cần secret của repo.
+      - name: Generate throwaway secrets
+        run: |
+          jwt="$(openssl rand -hex 32)"
+          admin="Admin$(openssl rand -hex 10)9"
+          user="User$(openssl rand -hex 10)9"
+          echo "::add-mask::$jwt"
+          echo "::add-mask::$admin"
+          echo "::add-mask::$user"
+          {
+            echo "CI_JWT_ACCESS_SECRET=$jwt"
+            echo "SEED_ADMIN_EMAIL=admin@example.com"
+            echo "SEED_ADMIN_PASSWORD=$admin"
+            echo "SEED_USER_PASSWORD=$user"
+          } >> "$GITHUB_ENV"
+
+      - name: Create apps/api/.env
+        run: |
+          cp apps/api/.env.example apps/api/.env
+          sed -i \
+            -e "s|^JWT_ACCESS_SECRET=.*|JWT_ACCESS_SECRET=${CI_JWT_ACCESS_SECRET}|" \
+            -e "s|^SEED_ADMIN_PASSWORD=.*|SEED_ADMIN_PASSWORD=${SEED_ADMIN_PASSWORD}|" \
+            -e "s|^SEED_USER_PASSWORD=.*|SEED_USER_PASSWORD=${SEED_USER_PASSWORD}|" \
+            apps/api/.env
+
+      # Mọi request của trình duyệt test đi qua cùng một IP nên rate limit được nâng.
+      - name: Start Docker Compose stack
+        env:
+          THROTTLE_LIMIT: "10000"
+          AUTH_THROTTLE_LIMIT: "1000"
+        run: docker compose up -d --build --wait
+
+      - name: Migrate and seed
+        working-directory: apps/api
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/marketplace_dev
+        run: |
+          npm ci
+          npx prisma generate
+          npx prisma migrate deploy
+          npx prisma db seed
+
+      - name: Install Playwright
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Type check
+        working-directory: e2e
+        run: npm run typecheck
+
+      - name: Run E2E
+        working-directory: e2e
+        run: npm test
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: e2e/playwright-report
+          retention-days: 7
+
+      - name: Container logs
+        if: failure()
+        run: docker compose logs --no-color --tail=200 api web

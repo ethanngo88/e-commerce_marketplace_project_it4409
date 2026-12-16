@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 880" font-family="Inter, Segoe UI, Arial, sans-serif">
+  <rect width="1200" height="880" fill="#f8fafc"/>
+
+  <!-- Header -->
+  <rect x="0" y="0" width="1200" height="64" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="40" y="39" font-size="20" font-weight="700" fill="#0f172a">Marketplace</text>
+  <text x="950" y="38" font-size="12" fill="#334155">Giỏ hàng (2) · Tài khoản</text>
+
+  <!-- Breadcrumb -->
+  <text x="40" y="92" font-size="12" fill="#64748b">Trang chủ / Thời trang nam / Áo nam / Áo thun cotton basic</text>
+
+  <!-- Top Product Detail Panel -->
+  <rect x="40" y="108" width="1120" height="404" rx="14" fill="#ffffff" stroke="#cbd5e1"/>
+
+  <!-- Left: Image Gallery -->
+  <rect x="64" y="132" width="420" height="284" rx="10" fill="#e2e8f0" stroke="#cbd5e1"/>
+  <text x="200" y="278" font-size="14" fill="#64748b">[Ảnh chính sản phẩm]</text>
+  <g transform="translate(64,428)">
+    <rect x="0" y="0" width="76" height="62" rx="8" fill="#cbd5e1" stroke="#0f172a" stroke-width="2"/>
+    <rect x="86" y="0" width="76" height="62" rx="8" fill="#e2e8f0" stroke="#cbd5e1"/>
+    <rect x="172" y="0" width="76" height="62" rx="8" fill="#e2e8f0" stroke="#cbd5e1"/>
+    <rect x="258" y="0" width="76" height="62" rx="8" fill="#e2e8f0" stroke="#cbd5e1"/>
+  </g>
+
+  <!-- Right: Product Info & Variant Picker -->
+  <text x="516" y="156" font-size="22" font-weight="700" fill="#0f172a">Áo thun cotton basic 100% Cotton</text>
+  <text x="516" y="182" font-size="13" fill="#f59e0b">★★★★★ <tspan fill="#334155">4.8 (120 đánh giá) · Đã bán 340 · SKU: ATB-DO-L</tspan></text>
+
+  <rect x="516" y="198" width="616" height="54" rx="10" fill="#fef2f2"/>
+  <text x="536" y="233" font-size="24" font-weight="700" fill="#dc2626">150.000₫</text>
+
+  <!-- Variant Selection -->
+  <text x="516" y="280" font-size="13" font-weight="600" fill="#0f172a">Phân loại hàng (Variants):</text>
+  <g transform="translate(516,292)">
+    <rect x="0" y="0" width="96" height="34" rx="8" fill="#0f172a"/>
+    <text x="22" y="22" font-size="12" font-weight="600" fill="#ffffff">Đỏ / L</text>
+    <rect x="106" y="0" width="96" height="34" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="124" y="22" font-size="12" fill="#334155">Đỏ / XL</text>
+    <rect x="212" y="0" width="106" height="34" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="228" y="22" font-size="12" fill="#334155">Trắng / M</text>
+    <rect x="328" y="0" width="120" height="34" rx="8" fill="#f1f5f9" stroke="#e2e8f0" stroke-dasharray="4 3"/>
+    <text x="342" y="22" font-size="12" fill="#94a3b8">Đen / S (Hết)</text>
+  </g>
+
+  <!-- Quantity & Stock -->
+  <text x="516" y="362" font-size="13" font-weight="600" fill="#0f172a">Số lượng:</text>
+  <rect x="596" y="340" width="34" height="32" rx="6" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text x="610" y="361" font-size="14" fill="#0f172a">−</text>
+  <rect x="634" y="340" width="52" height="32" rx="6" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="656" y="361" font-size="13" font-weight="600" fill="#0f172a">2</text>
+  <rect x="690" y="340" width="34" height="32" rx="6" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text x="703" y="361" font-size="14" fill="#0f172a">+</text>
+  <text x="742" y="361" font-size="12" fill="#16a34a">Còn 24 sản phẩm trong kho</text>
+
+  <!-- CTA Buttons -->
+  <rect x="516" y="394" width="210" height="44" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.5"/>
+  <text x="556" y="421" font-size="14" font-weight="600" fill="#0f172a">🛒 Thêm vào giỏ hàng</text>
+  <rect x="740" y="394" width="180" height="44" rx="8" fill="#0f172a"/>
+  <text x="795" y="421" font-size="14" font-weight="600" fill="#ffffff">Mua ngay</text>
+
+  <!-- Store Card -->
+  <rect x="516" y="454" width="616" height="44" rx="8" fill="#f8fafc" stroke="#e2e8f0"/>
+  <circle cx="542" cy="476" r="14" fill="#cbd5e1"/>
+  <text x="568" y="473" font-size="13" font-weight="600" fill="#0f172a">Thời Trang An</text>
+  <text x="568" y="489" font-size="11" fill="#64748b">18 sản phẩm đang bán · Đã xác minh</text>
+  <rect x="1008" y="462" width="112" height="28" rx="6" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="1024" y="480" font-size="12" fill="#0f172a">Xem cửa hàng</text>
+
+  <!-- Description & Reviews -->
+  <rect x="40" y="532" width="540" height="296" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="64" y="564" font-size="16" font-weight="700" fill="#0f172a">Mô tả sản phẩm</text>
+  <line x1="64" y1="578" x2="556" y2="578" stroke="#e2e8f0"/>
+  <text x="64" y="606" font-size="13" fill="#334155">• Chất liệu 100% cotton co giãn 4 chiều, thấm hút mồ hôi.</text>
+  <text x="64" y="632" font-size="13" fill="#334155">• Form unisex phù hợp cả nam và nữ (M / L / XL).</text>
+  <text x="64" y="658" font-size="13" fill="#334155">• Đường may tỉ mỉ, không xù lông sau khi giặt máy.</text>
+
+  <rect x="600" y="532" width="560" height="296" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="624" y="564" font-size="16" font-weight="700" fill="#0f172a">Đánh giá sản phẩm (120)</text>
+  <text x="1020" y="564" font-size="14" font-weight="700" fill="#f59e0b">★ 4.8 / 5.0</text>
+  <line x1="624" y1="578" x2="1136" y2="578" stroke="#e2e8f0"/>
+  <!-- Review item 1 -->
+  <text x="624" y="606" font-size="13" font-weight="600" fill="#0f172a">Trần T** C</text>
+  <text x="720" y="606" font-size="12" fill="#f59e0b">★★★★★</text>
+  <text x="1030" y="606" font-size="11" fill="#64748b">15/11/2026</text>
+  <text x="624" y="626" font-size="11" fill="#64748b">Phân loại: Đỏ / L</text>
+  <text x="624" y="648" font-size="13" fill="#334155">Vải đẹp, mặc mát, giao hàng đúng hẹn.</text>
+  <line x1="624" y1="666" x2="1136" y2="666" stroke="#f1f5f9"/>
+  <!-- Review item 2 -->
+  <text x="624" y="692" font-size="13" font-weight="600" fill="#0f172a">Nguyễn V** A</text>
+  <text x="730" y="692" font-size="12" fill="#f59e0b">★★★★☆</text>
+  <text x="1030" y="692" font-size="11" fill="#64748b">14/11/2026</text>
+  <text x="624" y="712" font-size="11" fill="#64748b">Phân loại: Trắng / M</text>
+  <text x="624" y="734" font-size="13" fill="#334155">Đóng gói cẩn thận, vừa vặn đúng bảng size.</text>
+
+  <text x="40" y="858" font-size="12" fill="#64748b">Wireframe 03/06 — Chi tiết sản phẩm (/products/[slug]) · GET /api/products/:slug, GET /api/products/:id/reviews, POST /api/cart/items</text>
+</svg>

@@ -72,7 +72,10 @@ Mỗi ứng dụng có file mẫu riêng liệt kê đủ tên biến với giá
 | `REDIS_URL` | api | Chuỗi kết nối Redis | `redis://localhost:6379` |
 | `API_PORT` | api | Cổng backend | `4000` |
 | `CORS_ORIGIN` | api | Origin frontend được phép | `http://localhost:3000` |
-| `JWT_ACCESS_SECRET` | api | Khóa ký access token | chuỗi ngẫu nhiên ≥ 32 ký tự |
+| `TRUST_PROXY_HOPS` | api | Số reverse proxy đứng trước backend, dùng để lấy IP thật của client cho rate limit. Để `0` khi không có proxy, nếu không client có thể giả IP | `0` |
+| `THROTTLE_LIMIT` | api | Số request tối đa mỗi phút trên một IP. Chỉ nâng khi chạy Playwright E2E (`e2e/README.md`) | `100` |
+| `AUTH_THROTTLE_LIMIT` | api | Số lần đăng nhập/đăng ký tối đa mỗi phút trên một IP (chống dò mật khẩu). Chỉ nâng khi chạy E2E | `10` |
+| `JWT_ACCESS_SECRET` | api | Khóa ký access token; bắt buộc ở mọi môi trường | chuỗi ngẫu nhiên ≥ 32 ký tự |
 | `JWT_ACCESS_EXPIRES_IN` | api | Thời hạn access token | `15m` |
 | `REFRESH_TOKEN_EXPIRES_DAYS` | api | Thời hạn refresh token | `7` |
 | `BCRYPT_ROUNDS` | api | Cost của bcrypt | `10` |
@@ -83,10 +86,14 @@ Mỗi ứng dụng có file mẫu riêng liệt kê đủ tên biến với giá
 | `VNPAY_HASH_SECRET` | api | Khóa ký của VNPay | – |
 | `VNPAY_PAYMENT_URL` | api | URL cổng thanh toán | `https://sandbox.vnpayment.vn/paymentv2/vpcpay.html` |
 | `VNPAY_RETURN_URL` | api | Trang kết quả ở frontend | `http://localhost:3000/checkout/result` |
+| `VNPAY_API_URL` | api | API querydr để đối soát giao dịch khi IPN chưa tới. Chỉ dùng khi đã có `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET` | `https://sandbox.vnpayment.vn/merchant_webapi/api/transaction` |
 | `PAYMENT_EXPIRES_MINUTES` | api | Hạn thanh toán online | `15` |
 | `SHIPPING_FEE_PER_SELLER_ORDER` | api | Phí vận chuyển cố định (VND) | `30000` |
-| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | api (seed) | Tài khoản Admin ban đầu | – |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | api (seed) | Tài khoản Admin ban đầu. Mật khẩu 8–72 ký tự, có chữ và số | `admin@example.com` |
+| `SEED_USER_PASSWORD` | api (seed) | Mật khẩu chung của `seller1`, `seller2`, `customer@example.com`; chỉ dùng ở development và test, production không cần | – |
 | `NEXT_PUBLIC_API_URL` | web | URL backend mà trình duyệt gọi | `http://localhost:4000/api` |
+| `API_INTERNAL_URL` | web | Tùy chọn. URL backend cho Server Components khi web chạy trong Docker; để trống thì dùng `NEXT_PUBLIC_API_URL` | `http://api:4000/api` |
+| `NEXT_PUBLIC_SITE_URL` | web | URL công khai của frontend, dùng cho canonical, Open Graph, `robots.txt`, `sitemap.xml` | `http://localhost:3000` |
 
 Tạo chuỗi ngẫu nhiên cho JWT secret:
 
@@ -115,6 +122,7 @@ docker compose up -d postgres redis
 cd apps/api
 cp .env.example .env          # rồi điền giá trị
 npm install
+npx prisma generate           # sinh Prisma Client vào src/generated (thư mục này không có trong git)
 npx prisma migrate dev        # tạo bảng theo các migration có sẵn
 npx prisma db seed            # tạo dữ liệu mẫu
 npm run start:dev             # http://localhost:4000/api
@@ -140,6 +148,8 @@ Chạy toàn bộ bằng Docker (dùng để kiểm tra tích hợp và E2E):
 docker compose up --build
 ```
 
+Container `api` cần file `apps/api/.env` với `JWT_ACCESS_SECRET` hợp lệ (tạo từ `.env.example` như bước 3 ở trên); thiếu biến này thì container dừng ngay khi khởi động.
+
 **Thử thanh toán VNPay ở local.** IPN là lời gọi từ máy chủ VNPay tới backend nên `localhost` không nhận được. Có hai cách: dùng công cụ tunnel (ví dụ ngrok hoặc Cloudflare Tunnel) để có URL công khai tạm thời và khai báo URL đó làm IPN URL trong trang quản trị VNPay sandbox; hoặc kiểm thử luồng IPN bằng integration test và chỉ thử VNPay thật trên môi trường đã triển khai.
 
 ## 5. Làm việc với database
@@ -152,7 +162,8 @@ Các lệnh chạy trong thư mục `apps/api`.
 | Áp dụng migration mới sau khi pull code | `npx prisma migrate dev` |
 | Sinh lại Prisma Client | `npx prisma generate` |
 | Xem dữ liệu bằng giao diện | `npx prisma studio` |
-| Xóa và tạo lại database development | `npx prisma migrate reset` |
+| Nạp dữ liệu mẫu (chạy lại nhiều lần không lỗi, không ghi đè dữ liệu đã có) | `npx prisma db seed` |
+| Xóa và tạo lại database development | `npx prisma migrate reset`, rồi `npx prisma db seed` |
 | Áp dụng migration ở production | `npx prisma migrate deploy` |
 
 - Dùng **Prisma 7** và giữ `prisma`, `@prisma/client` ở cùng một phiên bản. Không chạy `npm install prisma@latest`: thẻ `latest` trên npm hiện trỏ tới bản thử nghiệm Prisma 8, có bộ lệnh khác.
@@ -182,7 +193,9 @@ Các lệnh chạy trong thư mục `apps/api`.
 | Mật khẩu PostgreSQL | `postgres` | Mật khẩu mạnh; không mở cổng 5432 ra Internet |
 | Cookie refresh token | `secure=false` | `secure=true` |
 | `CORS_ORIGIN` | `http://localhost:3000` | Domain thật |
+| `TRUST_PROXY_HOPS` | `0` | `1` (backend đứng sau Caddy) |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:4000/api` | `https://<domain>/api`; phải đặt trước khi build frontend |
+| `NEXT_PUBLIC_SITE_URL` | `http://localhost:3000` | `https://<domain>`; phải đặt trước khi build frontend vì `robots.txt` được sinh lúc build |
 | Swagger | Bật | Tắt hoặc đặt sau xác thực |
 | Log | Dễ đọc | JSON |
 | HTTPS | Không | Bắt buộc, Caddy tự cấp chứng chỉ |
@@ -212,6 +225,8 @@ docker compose -f docker-compose.prod.yml exec api npx prisma db seed
 # 6. Kiểm tra
 curl https://<domain>/api/health
 ```
+
+Bước 5 **chưa chạy được**: lệnh seed dùng `tsx` (devDependency) và mã nguồn TypeScript, mà image production đã bỏ cả hai. Khi `NODE_ENV=production`, script seed chỉ tạo roles, Admin và danh mục. Cách chạy seed trên production được chốt trong T-34.
 
 Sau đó khai báo IPN URL `https://<domain>/api/payments/vnpay/ipn` trong trang quản trị VNPay sandbox.
 
@@ -280,6 +295,7 @@ gunzip -c backup_2026-12-20.sql.gz | \
 | Hiện tượng | Nguyên nhân thường gặp | Cách xử lý |
 |------------|------------------------|------------|
 | `P1001: Can't reach database server` | Container PostgreSQL chưa chạy hoặc `DATABASE_URL` sai | `docker compose ps`; trong Docker dùng host `postgres`, ngoài Docker dùng `localhost` |
+| API hoặc container `api` dừng ngay, log báo `Invalid environment configuration: JWT_ACCESS_SECRET` | Chưa có `apps/api/.env`, hoặc secret ngắn hơn 32 ký tự | `cp apps/api/.env.example apps/api/.env` rồi điền secret (mục 3) |
 | Lỗi kiểu dữ liệu Prisma sau khi pull | Chưa sinh lại client hoặc chưa chạy migration | `npx prisma migrate dev`, rồi `npx prisma generate` |
 | Lệnh `prisma` báo không có `migrate` hay `generate` | Đã cài nhầm Prisma 8 qua `npm install prisma@latest` | Trả `prisma` và `@prisma/client` trong `package.json` về bản 7, chạy lại `npm install` |
 | Jest báo `ERR_REQUIRE_ASYNC_MODULE` | Node.js thấp hơn 24.9 | Nâng Node.js lên 24.x mới nhất hoặc 26.x |
@@ -290,6 +306,6 @@ gunzip -c backup_2026-12-20.sql.gz | \
 | Trình duyệt báo lỗi CORS | `CORS_ORIGIN` không khớp URL frontend | Sửa `apps/api/.env`, khởi động lại backend |
 | Đăng nhập xong, tải lại trang bị đăng xuất | Cookie refresh không được gửi | Kiểm tra `credentials: 'include'` ở frontend, `credentials: true` ở CORS, và thuộc tính `secure`/`sameSite` của cookie |
 | VNPay báo sai chữ ký | Sai `VNPAY_HASH_SECRET` hoặc sắp xếp tham số không đúng | Đối chiếu secret; sắp xếp tham số theo bảng chữ cái trước khi ký |
-| IPN không được gọi | URL IPN không truy cập được từ Internet | Dùng tunnel ở local; kiểm tra cấu hình trên trang VNPay sandbox |
+| IPN không được gọi | URL IPN không truy cập được từ Internet | Khi đã cấu hình khóa VNPay, backend tự hỏi VNPay bằng querydr lúc khách quay về và trước khi hủy đơn quá hạn, nên đơn vẫn được ghi nhận. Muốn test chính IPN thì dùng tunnel ở local và kiểm tra cấu hình trên trang VNPay sandbox |
 | Hot reload không hoạt động trên Windows | Mã nguồn nằm trên ổ Windows nhưng chạy trong container Linux | Chạy `api` và `web` trực tiếp bằng Node.js (mục 4), chỉ dùng Docker cho database |
 | `npm run` trên Windows báo `'...\node_modules\.bin\' is not recognized as an internal or external command` | Đường dẫn thư mục dự án chứa ký tự `&` | Đổi tên thư mục hoặc chuyển dự án sang đường dẫn không có ký tự đặc biệt (mục 1) |

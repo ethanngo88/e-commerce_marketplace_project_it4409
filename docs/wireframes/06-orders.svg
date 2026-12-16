@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 880" font-family="Inter, Segoe UI, Arial, sans-serif">
+  <rect width="1200" height="880" fill="#f8fafc"/>
+
+  <!-- Header -->
+  <rect x="0" y="0" width="1200" height="64" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="40" y="39" font-size="20" font-weight="700" fill="#0f172a">Marketplace</text>
+  <text x="174" y="39" font-size="14" fill="#64748b">| Đơn hàng của tôi</text>
+
+  <!-- Sidebar Account Nav -->
+  <rect x="40" y="88" width="230" height="240" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="64" y="122" font-size="14" font-weight="700" fill="#0f172a">Nguyễn Văn A</text>
+  <text x="64" y="140" font-size="11" fill="#64748b">customer@example.com</text>
+  <line x1="60" y1="154" x2="250" y2="154" stroke="#e2e8f0"/>
+  <text x="64" y="182" font-size="13" fill="#475569">Hồ sơ &amp; Đổi mật khẩu</text>
+  <text x="64" y="212" font-size="13" fill="#475569">Sổ địa chỉ (tối đa 10)</text>
+  <rect x="52" y="226" width="206" height="34" rx="8" fill="#0f172a"/>
+  <text x="64" y="248" font-size="13" font-weight="600" fill="#ffffff">Đơn hàng của tôi</text>
+  <text x="64" y="284" font-size="13" fill="#475569">Đánh giá đã viết</text>
+  <text x="64" y="312" font-size="13" fill="#475569">Thông báo</text>
+
+  <!-- Main Orders Area -->
+  <!-- Status Tabs -->
+  <rect x="292" y="88" width="868" height="48" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+  <rect x="302" y="96" width="90" height="32" rx="6" fill="#0f172a"/>
+  <text x="326" y="116" font-size="12" font-weight="600" fill="#ffffff">Tất cả</text>
+  <text x="414" y="116" font-size="12" fill="#475569">Chờ thanh toán</text>
+  <text x="534" y="116" font-size="12" fill="#475569">Đang xử lý</text>
+  <text x="630" y="116" font-size="12" fill="#475569">Hoàn tất</text>
+  <text x="716" y="116" font-size="12" fill="#475569">Đã hủy</text>
+
+  <!-- Order Card Detail (Multi-vendor) -->
+  <rect x="292" y="152" width="868" height="530" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+
+  <!-- Order Header -->
+  <rect x="292" y="152" width="868" height="56" rx="12" fill="#f1f5f9"/>
+  <text x="316" y="178" font-size="14" font-weight="700" fill="#0f172a">Đơn hàng #ORD-20261110-K3P9ZQ</text>
+  <text x="316" y="196" font-size="11" fill="#64748b">Đặt lúc 10/11/2026 08:30 · VNPay (Đã thanh toán)</text>
+  <rect x="946" y="166" width="94" height="26" rx="13" fill="#dbeafe"/>
+  <text x="960" y="183" font-size="11" font-weight="600" fill="#1d4ed8">Đang xử lý</text>
+  <text x="1054" y="184" font-size="14" font-weight="700" fill="#dc2626">1.650.000₫</text>
+
+  <!-- Seller Order 1: DELIVERED (can confirm received & review) -->
+  <rect x="316" y="226" width="820" height="206" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="336" y="252" font-size="13" font-weight="700" fill="#0f172a">Kiện #ORD-20261110-K3P9ZQ-1 · Thời Trang An</text>
+  <rect x="1028" y="234" width="90" height="24" rx="12" fill="#dcfce7"/>
+  <text x="1048" y="250" font-size="11" font-weight="600" fill="#15803d">Đã giao</text>
+
+  <!-- Stepper -->
+  <text x="336" y="282" font-size="11" fill="#15803d">● Chờ xác nhận ── ● Đã xác nhận ── ● Đang giao ── ● Đã giao ── ○ Hoàn tất</text>
+
+  <line x1="336" y1="296" x2="1116" y2="296" stroke="#f1f5f9"/>
+  <rect x="336" y="310" width="52" height="52" rx="6" fill="#e2e8f0"/>
+  <text x="404" y="330" font-size="13" font-weight="600" fill="#0f172a">Áo thun cotton basic</text>
+  <text x="404" y="350" font-size="12" fill="#64748b">Phân loại: Đỏ / L × 2 · Đơn giá: 150.000₫</text>
+  <text x="1036" y="340" font-size="13" font-weight="700" fill="#0f172a">300.000₫</text>
+
+  <line x1="336" y1="376" x2="1116" y2="376" stroke="#f1f5f9"/>
+  <text x="336" y="408" font-size="12" fill="#475569">Tổng kiện (gồm ship 30.000₫): <tspan font-weight="700" fill="#0f172a">330.000₫</tspan></text>
+  <rect x="810" y="388" width="136" height="32" rx="6" fill="#ffffff" stroke="#0f172a"/>
+  <text x="832" y="408" font-size="12" font-weight="600" fill="#0f172a">★ Viết đánh giá</text>
+  <rect x="956" y="388" width="160" height="32" rx="6" fill="#0f172a"/>
+  <text x="974" y="408" font-size="12" font-weight="600" fill="#ffffff">Đã nhận được hàng</text>
+
+  <!-- Seller Order 2: PENDING (can cancel) -->
+  <rect x="316" y="448" width="820" height="214" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="336" y="474" font-size="13" font-weight="700" fill="#0f172a">Kiện #ORD-20261110-K3P9ZQ-2 · Gia Dụng Bình</text>
+  <rect x="1008" y="456" width="110" height="24" rx="12" fill="#fef3c7"/>
+  <text x="1024" y="472" font-size="11" font-weight="600" fill="#b45309">Chờ xác nhận</text>
+
+  <text x="336" y="504" font-size="11" fill="#64748b"><tspan fill="#b45309">● Chờ xác nhận</tspan> ── ○ Đã xác nhận ── ○ Đang giao ── ○ Đã giao ── ○ Hoàn tất</text>
+
+  <line x1="336" y1="518" x2="1116" y2="518" stroke="#f1f5f9"/>
+  <rect x="336" y="532" width="52" height="52" rx="6" fill="#e2e8f0"/>
+  <text x="404" y="552" font-size="13" font-weight="600" fill="#0f172a">Nồi chiên không dầu 5L</text>
+  <text x="404" y="572" font-size="12" fill="#64748b">Phân loại: Đen / 5L × 1 · Đơn giá: 1.290.000₫</text>
+  <text x="1028" y="562" font-size="13" font-weight="700" fill="#0f172a">1.290.000₫</text>
+
+  <line x1="336" y1="598" x2="1116" y2="598" stroke="#f1f5f9"/>
+  <text x="336" y="634" font-size="12" fill="#475569">Tổng kiện (gồm ship 30.000₫): <tspan font-weight="700" fill="#0f172a">1.320.000₫</tspan></text>
+  <rect x="996" y="614" width="120" height="32" rx="6" fill="#fef2f2" stroke="#fca5a5"/>
+  <text x="1022" y="634" font-size="12" font-weight="600" fill="#dc2626">Hủy kiện hàng</text>
+
+  <!-- Secondary Order (Pending Payment Retry) -->
+  <rect x="292" y="700" width="868" height="92" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="316" y="732" font-size="14" font-weight="700" fill="#0f172a">Đơn hàng #ORD-20261111-X9M2AB</text>
+  <rect x="574" y="716" width="112" height="24" rx="12" fill="#fef3c7"/>
+  <text x="588" y="732" font-size="11" font-weight="600" fill="#b45309">Chờ thanh toán</text>
+  <text x="316" y="762" font-size="12" fill="#64748b">VNPay · Còn hạn 12 phút · Tổng: 590.000₫</text>
+  <rect x="980" y="728" width="156" height="36" rx="8" fill="#0f172a"/>
+  <text x="1008" y="751" font-size="12" font-weight="600" fill="#ffffff">Thanh toán lại →</text>
+
+  <text x="40" y="848" font-size="12" fill="#64748b">Wireframe 06/06 — Theo dõi đơn hàng &amp; Đánh giá (/orders, /orders/[id]) · GET /api/orders, POST /complete, POST /cancel, POST /api/reviews</text>
+</svg>

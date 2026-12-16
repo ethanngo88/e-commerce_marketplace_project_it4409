@@ -55,7 +55,7 @@ Danh sách có phân trang:
 }
 ```
 
-Tham số phân trang chung: `page` (mặc định 1), `limit` (mặc định 20, tối đa 100).
+Tham số phân trang chung: `page` (mặc định 1, tối đa 10.000), `limit` (mặc định 20, tối đa 100).
 
 ### 1.5 Response lỗi
 
@@ -86,9 +86,11 @@ Tham số phân trang chung: `page` (mặc định 1), `limit` (mặc định 20
 | 403 | Đã đăng nhập nhưng không có quyền |
 | 404 | Không tìm thấy tài nguyên, hoặc tài nguyên không thuộc về người gọi |
 | 409 | Xung đột với trạng thái hiện tại (trùng, hết hàng, chuyển trạng thái sai) |
+| 413 | Body gửi lên vượt giới hạn kích thước |
 | 422 | Không dùng; lỗi validate trả 400 |
 | 429 | Vượt rate limit |
 | 500 | Lỗi không lường trước |
+| 503 | Hệ thống tạm thời không phục vụ được, ví dụ mất kết nối database |
 
 Lỗi chung áp dụng cho mọi endpoint, không lặp lại trong các bảng bên dưới:
 
@@ -98,8 +100,15 @@ Lỗi chung áp dụng cho mọi endpoint, không lặp lại trong các bảng 
 | 401 | `UNAUTHORIZED` | Endpoint cần đăng nhập nhưng thiếu token hoặc token không hợp lệ |
 | 403 | `FORBIDDEN` | Sai role |
 | 403 | `SELLER_NOT_APPROVED` | Gọi `/api/seller/*` khi seller chưa APPROVED |
+| 404 | `NOT_FOUND` | Đường dẫn không tồn tại. Tài nguyên cụ thể dùng mã riêng của module, ví dụ `PRODUCT_NOT_FOUND` |
+| 409 | `CONFLICT` | Xung đột chung, khi module chưa có mã riêng |
+| 413 | `PAYLOAD_TOO_LARGE` | Body vượt giới hạn kích thước (JSON tối đa 100 kB) |
+| 4xx khác | `BAD_REQUEST` | Các lỗi phía client còn lại, ví dụ sai `Content-Type` |
 | 429 | `TOO_MANY_REQUESTS` | Vượt rate limit |
 | 500 | `INTERNAL_ERROR` | Lỗi server |
+| 503 | `SERVICE_UNAVAILABLE` | Mất kết nối database (`GET /api/health`) |
+
+Với các lỗi chung trên, `message` là câu tiếng Việt cố định do exception filter đặt; message gốc của exception có sẵn trong NestJS (thường bằng tiếng Anh) không được trả ra. Lỗi nghiệp vụ ném bằng `AppException` với mã ở mục 15 để giữ message riêng. Lỗi 5xx luôn trả message chung, chi tiết chỉ ghi vào log.
 
 Khi tài nguyên tồn tại nhưng thuộc về người khác, API trả **404** thay vì 403 để không tiết lộ sự tồn tại của nó.
 
@@ -107,7 +116,9 @@ Khi tài nguyên tồn tại nhưng thuộc về người khác, API trả **404
 
 | Method | URL | Mục đích | Auth | Response |
 |--------|-----|----------|------|----------|
-| GET | `/api/health` | Kiểm tra server và kết nối DB | Public | 200 `{ status: "ok", db: "up" }` |
+| GET | `/api/health` | Kiểm tra server và kết nối DB | Public | 200 `{ status: "ok", db: "up" }`; 503 `SERVICE_UNAVAILABLE` kèm `details: { db: "down" }` khi không kết nối được database |
+
+Endpoint này không bị rate limit. Healthcheck của Docker và dịch vụ uptime chỉ đọc mã HTTP, nên khi database lỗi phải trả 503 chứ không trả 200.
 
 ## 3. Authentication
 
@@ -151,13 +162,21 @@ Set-Cookie: refreshToken=…; HttpOnly; Path=/api/auth; SameSite=Lax; Max-Age=60
 
 Validation: `email` đúng định dạng, tự chuyển chữ thường; `password` 8–72 ký tự, có ít nhất một chữ và một số; `fullName` 2–100 ký tự. Thông báo lỗi đăng nhập không phân biệt "sai email" và "sai mật khẩu".
 
+Các quy tắc khác:
+
+- **Mặc định cần đăng nhập.** Mọi endpoint của API đều cần access token, trừ endpoint ghi Auth là Public. Thiếu, sai hoặc hết hạn token trả 401 `UNAUTHORIZED`; frontend khi đó gọi `/api/auth/refresh` rồi thử lại.
+- **Rate limit:** `register` và `login` tối đa 10 request mỗi phút trên một IP, vượt thì trả 429 `TOO_MANY_REQUESTS`.
+- **Cookie `refreshToken`:** `HttpOnly`, `SameSite=Lax`, `Path=/api/auth`, `Secure` ở production, hết hạn sau `REFRESH_TOKEN_EXPIRES_DAYS` ngày. Frontend gọi API với `credentials: "include"` để trình duyệt gửi kèm cookie.
+- **Refresh token chỉ dùng được một lần.** Gửi lại một token đã bị thu hồi (đã dùng để refresh hoặc đã logout) bị coi là token bị lộ: mọi phiên của tài khoản đó bị thu hồi. Tài khoản BANNED cũng không refresh được. Mọi lần refresh thất bại trả 401 `INVALID_REFRESH_TOKEN` và xóa cookie.
+- **Role trong access token** là role tại lúc cấp token. Khi role thay đổi, ví dụ seller vừa được duyệt, frontend gọi refresh để nhận token có role mới. `GET /api/auth/me` luôn trả role hiện tại trong database.
+
 ## 4. User Management
 
 | Method | URL | Mục đích | Auth | Request body | Thành công | Lỗi riêng |
 |--------|-----|----------|------|--------------|------------|-----------|
 | GET | `/api/users/me` | Xem hồ sơ | User | – | 200 `user` | – |
 | PATCH | `/api/users/me` | Sửa hồ sơ | User | `fullName?`, `phone?` | 200 `user` | – |
-| PATCH | `/api/users/me/password` | Đổi mật khẩu | User | `currentPassword`, `newPassword` | 204; thu hồi mọi refresh token khác | 400 `WRONG_PASSWORD` |
+| PATCH | `/api/users/me/password` | Đổi mật khẩu | User | `currentPassword`, `newPassword` | 204; thu hồi mọi phiên khác, phiên hiện tại nhận cookie `refreshToken` mới | 400 `WRONG_PASSWORD` |
 | GET | `/api/users/me/addresses` | Danh sách địa chỉ | User | – | 200 `Address[]` | – |
 | POST | `/api/users/me/addresses` | Thêm địa chỉ | User | `recipientName`, `phone`, `province`, `district`, `ward`, `street`, `isDefault?` | 201 `Address` | 400 `ADDRESS_LIMIT_REACHED` |
 | PATCH | `/api/users/me/addresses/:id` | Sửa địa chỉ | User | Các field như trên, đều tùy chọn | 200 `Address` | 404 `ADDRESS_NOT_FOUND` |
@@ -222,7 +241,7 @@ Query của `GET /api/products`:
 | `q` | string, ≤ 100 ký tự | Từ khóa tìm trên tên, không phân biệt hoa thường và dấu |
 | `categorySlug` | string | Lọc theo danh mục, bao gồm danh mục con |
 | `storeSlug` | string | Lọc theo store |
-| `minPrice`, `maxPrice` | int ≥ 0 | Khoảng giá, so với `minPrice` của sản phẩm |
+| `minPrice`, `maxPrice` | int, 0–2.000.000.000 | Khoảng giá, so với `minPrice` của sản phẩm |
 | `minRating` | 1–5 | Rating trung bình tối thiểu |
 | `inStock` | boolean | Chỉ lấy sản phẩm còn hàng |
 | `sort` | enum | `newest` (mặc định), `price_asc`, `price_desc`, `best_selling`, `rating` |
@@ -268,7 +287,7 @@ Query của `GET /api/products`:
 | DELETE | `/api/seller/products/:id/variants/:variantId` | Xóa variant chưa từng được bán | Seller | – | 204 | 409 `VARIANT_HAS_ORDERS`; 400 `LAST_ACTIVE_VARIANT` |
 | POST | `/api/seller/products/:id/images` | Upload ảnh | Seller | `multipart/form-data`, field `files` (tối đa 8 ảnh/sản phẩm) | 201 `Image[]` | 400 `INVALID_FILE`, `IMAGE_LIMIT_REACHED` |
 | PATCH | `/api/seller/products/:id/images/order` | Sắp xếp ảnh; ảnh đầu là ảnh đại diện | Seller | `imageIds[]` | 200 `Image[]` | 400 `VALIDATION_ERROR` |
-| DELETE | `/api/seller/products/:id/images/:imageId` | Xóa ảnh | Seller | – | 204 | 404 `IMAGE_NOT_FOUND` |
+| DELETE | `/api/seller/products/:id/images/:imageId` | Xóa ảnh | Seller | – | 204 | 404 `IMAGE_NOT_FOUND`; 400 `PRODUCT_NOT_PUBLISHABLE` khi xóa ảnh cuối của sản phẩm ACTIVE |
 
 Validation: `name` 5–200 ký tự; `description` ≤ 10.000 ký tự; `price` nguyên, 1.000–500.000.000; `stock` nguyên, 0–1.000.000; `sku` 1–50 ký tự gồm chữ, số, gạch ngang; mỗi sản phẩm tối đa 30 variant; ảnh JPEG/PNG/WebP, ≤ 5MB.
 
@@ -386,7 +405,7 @@ Lỗi `INSUFFICIENT_STOCK` trả `details` liệt kê từng variant thiếu hà
 |--------|-----|----------|------|---------|------------|-----------|
 | GET | `/api/seller/orders` | Đơn của store; không gồm đơn đang chờ thanh toán online | Seller | Query: `status?`, `q?` (mã đơn), `page`, `limit` | 200 `SellerOrder[]` + `meta` | – |
 | GET | `/api/seller/orders/:id` | Chi tiết, kèm thông tin giao hàng | Seller | – | 200 `SellerOrder` | 404 `ORDER_NOT_FOUND` |
-| PATCH | `/api/seller/orders/:id/status` | Chuyển trạng thái | Seller | `status`: `CONFIRMED`, `SHIPPING`, `DELIVERED` hoặc `CANCELLED`; `reason` bắt buộc khi hủy | 200 `SellerOrder` | 404 `ORDER_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION`, `ORDER_NOT_PAID` |
+| PATCH | `/api/seller/orders/:id/status` | Chuyển trạng thái. Đơn online chưa thanh toán không chuyển được trạng thái nào, kể cả `CANCELLED` (chờ khách hủy hoặc hết hạn thanh toán) | Seller | `status`: `CONFIRMED`, `SHIPPING`, `DELIVERED` hoặc `CANCELLED`; `reason` bắt buộc khi hủy | 200 `SellerOrder` | 404 `ORDER_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION`, `ORDER_NOT_PAID` |
 
 `:id` ở đây là id của **seller order**. Seller không bao giờ thấy phần đơn của store khác hay tổng tiền của cả đơn.
 
@@ -397,7 +416,7 @@ Lỗi `INSUFFICIENT_STOCK` trả `details` liệt kê từng variant thiếu hà
 | GET | `/api/payments/order/:orderId` | Trạng thái thanh toán hiện tại của đơn | Customer | – | 200 `Payment` | 404 `ORDER_NOT_FOUND` |
 | POST | `/api/payments/order/:orderId/retry` | Tạo lần thanh toán mới cho đơn còn hạn | Customer | – | 201 `{ payment, paymentUrl }` | 404 `ORDER_NOT_FOUND`; 409 `ORDER_ALREADY_PAID`, `PAYMENT_EXPIRED`, `PAYMENT_METHOD_NOT_ONLINE` |
 | GET | `/api/payments/vnpay/ipn` | VNPay gọi để báo kết quả (server-to-server) | Public, xác thực bằng chữ ký | Query do VNPay gửi | 200 `{ RspCode, Message }` theo định dạng của VNPay | Mã lỗi trả trong `RspCode` |
-| GET | `/api/payments/vnpay/return` | Kiểm tra chữ ký tham số trên URL return để frontend hiển thị kết quả | Public | Query do VNPay gửi | 200 `{ orderId, orderCode, success }` | 400 `INVALID_SIGNATURE` |
+| GET | `/api/payments/vnpay/return` | Kiểm tra chữ ký tham số trên URL return để frontend hiển thị kết quả; payment còn PENDING thì đối soát bằng querydr | Public | Query do VNPay gửi | 200 `{ orderId, orderCode, success }` | 400 `INVALID_SIGNATURE` |
 
 Luồng thanh toán online:
 
@@ -419,12 +438,30 @@ sequenceDiagram
     BE-->>VN: RspCode 00
     VN->>FE: Chuyển hướng về /checkout/result?…
     FE->>BE: GET /api/payments/vnpay/return?…
+    opt Payment vẫn PENDING (IPN chưa tới)
+        BE->>VN: POST querydr (có chữ ký)
+        VN-->>BE: vnp_TransactionStatus (có chữ ký)
+        BE->>BE: Ghi nhận như IPN
+    end
     BE-->>FE: { orderId, success }
     FE->>BE: GET /api/orders/:id
     FE-->>C: Hiển thị kết quả
 ```
 
-Endpoint `return` **không** thay đổi trạng thái đơn; chỉ IPN mới được thay đổi. Lý do: URL return đi qua trình duyệt nên khách có thể không quay lại, hoặc cố tình sửa tham số. Frontend sau khi về trang kết quả nên gọi lại `GET /api/orders/:id` vài lần (cách nhau 2 giây) nếu trạng thái vẫn là PENDING_PAYMENT, vì IPN có thể đến chậm hơn.
+IPN đến muộn (sau khi lần thanh toán đó đã EXPIRED/FAILED hoặc đơn đã bị hủy)
+vẫn trả `RspCode 00` và vẫn được ghi nhận: đơn còn chờ thanh toán thì payment
+chuyển PAID, đơn đã kết thúc thì chuyển REFUND_PENDING để Admin hoàn tiền. Mọi
+IPN trùng của một giao dịch đã thành công đều trả `RspCode 00` (idempotent).
+
+Endpoint `return` **không** dùng tham số trên URL return để thay đổi trạng thái đơn. Lý do: URL return đi qua trình duyệt nên khách có thể không quay lại, hoặc cố tình sửa tham số.
+
+Nếu payment vẫn còn PENDING (IPN chưa tới), endpoint gọi API **querydr** của VNPay (server-to-server, có chữ ký hai chiều) để hỏi trạng thái thật của giao dịch, rồi ghi nhận kết quả như một IPN:
+- `vnp_TransactionStatus` `00` → PAID; `02` → FAILED.
+- Các trạng thái khác giữ nguyên.
+
+Job hết hạn cũng hỏi querydr trước khi hủy đơn quá hạn: VNPay xác nhận đã trả tiền thì đơn được ghi nhận PAID thay vì bị hủy. querydr chỉ chạy khi đã cấu hình `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET`.
+
+Frontend sau khi về trang kết quả vẫn nên gọi lại `GET /api/orders/:id` vài lần (cách nhau 2 giây) nếu trạng thái vẫn là PENDING_PAYMENT, vì IPN có thể đến chậm hơn.
 
 Các endpoint này không nhận bất kỳ dữ liệu thẻ nào; khách nhập thông tin thẻ trực tiếp trên trang của VNPay.
 
@@ -471,7 +508,7 @@ Mọi endpoint trong mục này yêu cầu role ADMIN. Danh mục xem ở mục 
 |--------|-----|----------|---------|------------|-----------|
 | GET | `/api/admin/users` | Danh sách người dùng | Query: `q?` (email, tên), `role?`, `status?`, `page`, `limit` | 200 `User[]` + `meta` | – |
 | GET | `/api/admin/users/:id` | Chi tiết | – | 200 `User` kèm `orderCount`, `seller` | 404 `USER_NOT_FOUND` |
-| PATCH | `/api/admin/users/:id/status` | Khóa hoặc mở khóa; khi khóa thì thu hồi mọi refresh token | `status`: `ACTIVE` hoặc `BANNED` | 200 `User` | 400 `CANNOT_BAN_SELF`; 404 `USER_NOT_FOUND` |
+| PATCH | `/api/admin/users/:id/status` | Khóa hoặc mở khóa; khi khóa thì thu hồi mọi refresh token và chặn ngay access token còn hạn (mọi API cần đăng nhập trả 401) | `status`: `ACTIVE` hoặc `BANNED` | 200 `User` | 400 `CANNOT_BAN_SELF`; 404 `USER_NOT_FOUND` |
 
 ### 14.2 Người bán
 
@@ -500,9 +537,9 @@ Gỡ cấm đưa sản phẩm về HIDDEN để Seller tự bật lại.
 |--------|-----|----------|---------|------------|-----------|
 | GET | `/api/admin/orders` | Mọi đơn hàng | Query: `status?`, `q?` (mã đơn, email), `from?`, `to?`, `page`, `limit` | 200 danh sách + `meta` | – |
 | GET | `/api/admin/orders/:id` | Chi tiết đơn, gồm mọi seller order và payment | – | 200 `Order` | 404 `ORDER_NOT_FOUND` |
-| POST | `/api/admin/seller-orders/:id/cancel` | Hủy một seller order (PENDING hoặc CONFIRMED) | `reason` | 200 `SellerOrder` | 404 `ORDER_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION` |
+| POST | `/api/admin/seller-orders/:id/cancel` | Hủy một seller order (PENDING hoặc CONFIRMED) | `reason` | 200 `SellerOrder` | 404 `ORDER_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION`, `ORDER_NOT_PAID` |
 | POST | `/api/admin/seller-orders/:id/complete` | Hoàn tất thay khách (DELIVERED → COMPLETED) | – | 200 `SellerOrder` | 409 `INVALID_STATUS_TRANSITION` |
-| GET | `/api/admin/payments` | Danh sách thanh toán | Query: `status?`, `page`, `limit` | 200 danh sách + `meta` | – |
+| GET | `/api/admin/payments` | Danh sách thanh toán | Query: `status?`, `page`, `limit` | 200 danh sách + `meta`; mỗi phần tử có `refundableAmount` = tổng tiền các kiện hàng đã hủy (≤ `amount`) | – |
 | PATCH | `/api/admin/payments/:id/refund` | Xác nhận đã hoàn tiền thủ công (REFUND_PENDING → REFUNDED) | `note?` | 200 `Payment` | 404 `PAYMENT_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION` |
 
 ### 14.5 Thống kê
@@ -517,7 +554,7 @@ Gỡ cấm đưa sản phẩm về HIDDEN để Seller tự bật lại.
 
 | Module | Mã lỗi |
 |--------|--------|
-| Chung | `VALIDATION_ERROR`, `UNAUTHORIZED`, `FORBIDDEN`, `TOO_MANY_REQUESTS`, `INTERNAL_ERROR` |
+| Chung | `VALIDATION_ERROR`, `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`, `PAYLOAD_TOO_LARGE`, `TOO_MANY_REQUESTS`, `INTERNAL_ERROR`, `SERVICE_UNAVAILABLE` |
 | Auth | `EMAIL_ALREADY_EXISTS`, `INVALID_CREDENTIALS`, `ACCOUNT_BANNED`, `INVALID_REFRESH_TOKEN` |
 | User | `USER_NOT_FOUND`, `WRONG_PASSWORD`, `ADDRESS_NOT_FOUND`, `ADDRESS_LIMIT_REACHED`, `CANNOT_BAN_SELF` |
 | Seller | `SELLER_NOT_FOUND`, `SELLER_ALREADY_REGISTERED`, `SELLER_NOT_APPROVED`, `INVALID_SELLER_STATUS`, `STORE_NOT_FOUND` |

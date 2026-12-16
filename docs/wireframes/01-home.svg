@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 860" font-family="Inter, Segoe UI, Arial, sans-serif">
+  <rect width="1200" height="860" fill="#f8fafc"/>
+
+  <!-- Topbar / Header -->
+  <rect x="0" y="0" width="1200" height="68" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="40" y="41" font-size="20" font-weight="700" fill="#0f172a">Marketplace</text>
+  <rect x="210" y="16" width="520" height="36" rx="8" fill="#f1f5f9" stroke="#cbd5e1"/>
+  <text x="228" y="39" font-size="13" fill="#64748b">Tìm kiếm sản phẩm (hỗ trợ tiếng Việt không dấu)...</text>
+  <rect x="738" y="16" width="44" height="36" rx="8" fill="#0f172a"/>
+  <text x="752" y="39" font-size="13" fill="#ffffff">🔍</text>
+  <rect x="830" y="18" width="125" height="32" rx="6" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="844" y="39" font-size="12" fill="#334155">Kênh người bán</text>
+  <rect x="968" y="18" width="84" height="32" rx="6" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="980" y="39" font-size="12" fill="#334155">Giỏ hàng (2)</text>
+  <rect x="1064" y="18" width="96" height="32" rx="6" fill="#0f172a"/>
+  <text x="1081" y="39" font-size="12" font-weight="600" fill="#ffffff">Đăng nhập</text>
+
+  <!-- Hero Banner -->
+  <rect x="40" y="92" width="1120" height="190" rx="14" fill="#e2e8f0" stroke="#cbd5e1"/>
+  <rect x="76" y="118" width="190" height="24" rx="12" fill="#ffffff"/>
+  <text x="90" y="134" font-size="11" font-weight="600" fill="#334155">Nhiều người bán, một giỏ hàng</text>
+  <text x="76" y="176" font-size="26" font-weight="700" fill="#0f172a">Mua sắm từ nhiều cửa hàng, thanh toán một lần</text>
+  <text x="76" y="204" font-size="14" fill="#475569">Tìm sản phẩm từ các Seller đã duyệt và theo dõi riêng từng kiện hàng theo cửa hàng.</text>
+  <rect x="76" y="224" width="160" height="38" rx="8" fill="#0f172a"/>
+  <text x="106" y="248" font-size="13" font-weight="600" fill="#ffffff">Xem sản phẩm →</text>
+  <rect x="870" y="116" width="254" height="142" rx="10" fill="#cbd5e1" stroke="#94a3b8" stroke-dasharray="6 4"/>
+  <text x="945" y="192" font-size="13" fill="#475569">[Banner minh họa]</text>
+
+  <!-- Categories Bar -->
+  <text x="40" y="320" font-size="17" font-weight="700" fill="#0f172a">Danh mục nổi bật (2 cấp)</text>
+  <g transform="translate(40,336)">
+    <rect x="0" y="0" width="212" height="58" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="16" y="26" font-size="13" font-weight="600" fill="#0f172a">Thời trang nam</text>
+    <text x="16" y="44" font-size="11" fill="#64748b">Áo nam · Quần nam · Giày</text>
+
+    <rect x="227" y="0" width="212" height="58" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="243" y="26" font-size="13" font-weight="600" fill="#0f172a">Thời trang nữ</text>
+    <text x="243" y="44" font-size="11" fill="#64748b">Áo nữ · Váy · Túi xách</text>
+
+    <rect x="454" y="0" width="212" height="58" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="470" y="26" font-size="13" font-weight="600" fill="#0f172a">Điện thoại &amp; Phụ kiện</text>
+    <text x="470" y="44" font-size="11" fill="#64748b">Ốp lưng · Sạc · Tai nghe</text>
+
+    <rect x="681" y="0" width="212" height="58" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="697" y="26" font-size="13" font-weight="600" fill="#0f172a">Nhà cửa &amp; Đời sống</text>
+    <text x="697" y="44" font-size="11" fill="#64748b">Gia dụng · Trang trí</text>
+
+    <rect x="908" y="0" width="212" height="58" rx="10" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="924" y="26" font-size="13" font-weight="600" fill="#0f172a">Sách</text>
+    <text x="924" y="44" font-size="11" fill="#64748b">Kỹ năng · Công nghệ</text>
+  </g>
+
+  <!-- Latest Products Grid -->
+  <text x="40" y="434" font-size="17" font-weight="700" fill="#0f172a">Sản phẩm mới nhất</text>
+  <text x="1084" y="434" font-size="13" font-weight="600" fill="#2563eb">Xem tất cả →</text>
+
+  <g transform="translate(40,450)">
+    <!-- Card 1 -->
+    <rect x="0" y="0" width="265" height="290" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+    <rect x="14" y="14" width="237" height="156" rx="8" fill="#e2e8f0"/>
+    <text x="98" y="96" font-size="12" fill="#64748b">[Ảnh sản phẩm]</text>
+    <text x="14" y="194" font-size="14" font-weight="600" fill="#0f172a">Áo thun cotton basic</text>
+    <text x="14" y="218" font-size="15" font-weight="700" fill="#dc2626">150.000₫</text>
+    <text x="14" y="240" font-size="12" fill="#f59e0b">★ 4.8 (120) · Đã bán 340</text>
+    <text x="14" y="268" font-size="11" fill="#64748b">Cửa hàng: Thời Trang An</text>
+
+    <!-- Card 2 -->
+    <rect x="285" y="0" width="265" height="290" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+    <rect x="299" y="14" width="237" height="156" rx="8" fill="#e2e8f0"/>
+    <text x="383" y="96" font-size="12" fill="#64748b">[Ảnh sản phẩm]</text>
+    <text x="299" y="194" font-size="14" font-weight="600" fill="#0f172a">Nồi chiên không dầu 5L</text>
+    <text x="299" y="218" font-size="15" font-weight="700" fill="#dc2626">1.290.000₫</text>
+    <text x="299" y="240" font-size="12" fill="#f59e0b">★ 4.9 (48) · Đã bán 95</text>
+    <text x="299" y="268" font-size="11" fill="#64748b">Cửa hàng: Gia Dụng Bình</text>
+
+    <!-- Card 3 -->
+    <rect x="570" y="0" width="265" height="290" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+    <rect x="584" y="14" width="237" height="156" rx="8" fill="#e2e8f0"/>
+    <text x="668" y="96" font-size="12" fill="#64748b">[Ảnh sản phẩm]</text>
+    <text x="584" y="194" font-size="14" font-weight="600" fill="#0f172a">Tai nghe Bluetooth ANC</text>
+    <text x="584" y="218" font-size="15" font-weight="700" fill="#dc2626">590.000₫</text>
+    <text x="584" y="240" font-size="12" fill="#f59e0b">★ 4.6 (74) · Đã bán 210</text>
+    <text x="584" y="268" font-size="11" fill="#64748b">Cửa hàng: Tech Hub</text>
+
+    <!-- Card 4 -->
+    <rect x="855" y="0" width="265" height="290" rx="12" fill="#ffffff" stroke="#cbd5e1"/>
+    <rect x="869" y="14" width="237" height="156" rx="8" fill="#e2e8f0"/>
+    <text x="953" y="96" font-size="12" fill="#64748b">[Ảnh sản phẩm]</text>
+    <text x="869" y="194" font-size="14" font-weight="600" fill="#0f172a">Áo thun oversize cổ tròn</text>
+    <text x="869" y="218" font-size="15" font-weight="700" fill="#dc2626">199.000₫</text>
+    <text x="869" y="240" font-size="12" fill="#f59e0b">★ 4.7 (62) · Đã bán 180</text>
+    <text x="869" y="268" font-size="11" fill="#64748b">Cửa hàng: Thời Trang An</text>
+  </g>
+
+  <!-- Footer -->
+  <rect x="0" y="776" width="1200" height="84" fill="#ffffff" stroke="#e2e8f0"/>
+  <text x="40" y="814" font-size="13" font-weight="600" fill="#0f172a">Marketplace IT4409</text>
+  <text x="40" y="836" font-size="12" fill="#64748b">Wireframe 01/06 — Trang chủ (/) · SSR Server Component (GET /api/categories, GET /api/products)</text>
+  <text x="960" y="824" font-size="12" fill="#64748b">Về chúng tôi · Hỗ trợ · Kênh bán</text>
+</svg>
