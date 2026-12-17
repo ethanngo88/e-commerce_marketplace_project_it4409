@@ -114,7 +114,11 @@ test.describe('E2E-03: become a seller', () => {
     );
 
     await page.getByTestId('publish-product-btn').click();
-    await expect(page.getByText('ACTIVE').or(page.getByText('Đang bán')).first()).toBeVisible();
+    // Nút "Ẩn sản phẩm" chỉ hiện khi sản phẩm đã ACTIVE. Không dò chữ "Hoạt động":
+    // badge của từng biến thể đang bật cũng hiện chữ đó, kể cả khi sản phẩm còn nháp.
+    await expect(page.getByText('Đã đăng bán sản phẩm công khai.')).toBeVisible();
+    await expect(page.getByTestId('hide-product-btn')).toBeVisible();
+    await expect(page.getByTestId('publish-product-btn')).toHaveCount(0);
 
     const guest = await (await page.context().browser()!.newContext()).newPage();
     await guest.goto(`/products?q=${encodeURIComponent(productName)}`);
