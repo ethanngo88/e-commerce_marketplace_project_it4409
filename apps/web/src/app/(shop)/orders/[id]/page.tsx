@@ -17,6 +17,7 @@ import { Suspense, useState, type FormEvent } from "react";
 import { ActionDialog } from "@/components/dashboard/action-dialog";
 import { StatusBadge } from "@/components/dashboard/status-badge";
 import { AccountShell } from "@/components/shop/account-shell";
+import { OrderDiscountLines } from "@/components/shop/order-discount-lines";
 import { SafeImage } from "@/components/shop/safe-image";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -376,6 +377,11 @@ function OrderDetailContent() {
               <span>Phí vận chuyển</span>
               <span>{formatVnd(order.shippingFee)}</span>
             </div>
+            <OrderDiscountLines
+              vouchers={order.vouchers}
+              shopDiscount={order.shopDiscount}
+              platformDiscount={order.platformDiscount}
+            />
             {order.payment?.status === "PENDING" && order.payment.expiresAt ? (
               <p className="text-xs text-amber-700">
                 Hạn thanh toán: {formatDateTime(order.payment.expiresAt)}
@@ -483,6 +489,9 @@ function OrderDetailContent() {
                   <div className="text-xs text-muted-foreground">
                     Tạm tính: {formatVnd(so.subtotal)} · Phí ship:{" "}
                     {formatVnd(so.shippingFee)} ·{" "}
+                    {so.shopDiscount + so.platformDiscount > 0
+                      ? `Giảm: −${formatVnd(so.shopDiscount + so.platformDiscount)} · `
+                      : null}
                     <strong className="text-sm text-foreground">
                       Tổng kiện: {formatVnd(so.total)}
                     </strong>

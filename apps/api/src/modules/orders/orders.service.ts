@@ -21,7 +21,19 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { PaymentsService } from '../payments/payments.service';
+import { VNPAY_MIN_AMOUNT } from '../payments/vnpay.provider';
 import { UsersService } from '../users/users.service';
+import { AppliedVoucherDto } from '../vouchers/dto/voucher.dto';
+import { releaseVoucherRedemptions } from '../vouchers/voucher-redemption.helpers';
+import {
+  AppliedVoucher,
+  CheckoutVouchers,
+  formatVnd,
+  NO_VOUCHERS,
+  priceOrder,
+  PricingResult,
+} from '../vouchers/voucher-pricing';
+import { VouchersService } from '../vouchers/vouchers.service';
 import { settleCodPaymentIfFulfilled } from './order-transaction.helpers';
 import {
   CancelOrderDto,
@@ -93,9 +105,23 @@ const ORDER_DETAIL_SELECT = {
   shippingAddress: true,
   subtotal: true,
   shippingFee: true,
+  shopDiscount: true,
+  platformDiscount: true,
   total: true,
   note: true,
   createdAt: true,
+  voucherRedemptions: {
+    orderBy: [{ createdAt: 'asc' as const }, { id: 'asc' as const }],
+    select: {
+      code: true,
+      name: true,
+      scope: true,
+      discountType: true,
+      amount: true,
+      sellerOrderId: true,
+      releasedAt: true,
+    },
+  },
   payments: {
     orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }],
     take: 1,
@@ -113,6 +139,8 @@ const ORDER_DETAIL_SELECT = {
       status: true,
       subtotal: true,
       shippingFee: true,
+      shopDiscount: true,
+      platformDiscount: true,
       total: true,
       cancelReason: true,
       confirmedAt: true,
@@ -151,7 +179,11 @@ const SELLER_ORDER_SELECT = {
   status: true,
   subtotal: true,
   shippingFee: true,
+  shopDiscount: true,
+  platformDiscount: true,
   total: true,
+  // Chỉ mã của shop gắn với phần đơn; mã của sàn gắn với cả đơn.
+  voucherRedemptions: { take: 1, select: { code: true } },
   cancelReason: true,
   confirmedAt: true,
   shippedAt: true,
@@ -202,6 +234,7 @@ export class OrdersService {
     private readonly users: UsersService,
     private readonly config: ConfigService,
     private readonly events: EventEmitter2,
+    private readonly vouchers: VouchersService,
   ) {
     this.shippingFeePerStore = config.get<number>(
       'SHIPPING_FEE_PER_SELLER_ORDER',
@@ -249,12 +282,21 @@ export class OrdersService {
       );
     }
 
-    const { groups, subtotal, shippingFee, total } = groupCartItemsByStore(
+    const { groups } = groupCartItemsByStore(
       cartItems,
       this.shippingFeePerStore,
     );
+    const vouchers = await this.resolveVouchers(
+      this.prisma,
+      userId,
+      dto.voucherCodes,
+      groups,
+    );
 
-    return { groups, subtotal, shippingFee, total };
+    return toOrderPreviewDto(
+      groups,
+      priceOrder(toPricingInput(groups), vouchers),
+    );
   }
 
   async create(
@@ -293,15 +335,44 @@ export class OrdersService {
 
       validateCartItemsForOrder(userId, uniqueIds, cartItems);
 
-      const { groups, sellerUserByStoreId, subtotal, shippingFee, total } =
-        groupCartItemsByStore(cartItems, this.shippingFeePerStore);
+      const { groups, sellerUserByStoreId, total } = groupCartItemsByStore(
+        cartItems,
+        this.shippingFeePerStore,
+      );
 
+      // Kiểm tra trên tổng trước giảm giá: mọi cột tiền của đơn đều nằm trong kiểu INTEGER.
       if (total >= MAX_ORDER_TOTAL) {
         throw new AppException(
           ErrorCode.ORDER_TOTAL_EXCEEDED,
           'Tổng giá trị đơn hàng phải nhỏ hơn 2 tỷ đồng',
           HttpStatus.BAD_REQUEST,
         );
+      }
+
+      const now = new Date();
+      const vouchers = await this.resolveVouchers(
+        tx,
+        userId,
+        dto.voucherCodes,
+        groups,
+        now,
+      );
+      const pricing = priceOrder(toPricingInput(groups), vouchers);
+
+      if (
+        dto.paymentMethod === PaymentMethod.VNPAY &&
+        pricing.total < VNPAY_MIN_AMOUNT
+      ) {
+        throw new AppException(
+          ErrorCode.PAYMENT_AMOUNT_TOO_LOW,
+          `VNPay chỉ nhận giao dịch từ ${formatVnd(VNPAY_MIN_AMOUNT)}; đơn sau giảm giá còn ${formatVnd(pricing.total)}, vui lòng chọn thanh toán khi nhận hàng`,
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+
+      // Giữ lượt dùng voucher trong cùng transaction: đơn lỗi thì lượt được trả lại ngay.
+      if (pricing.applied.length > 0) {
+        await this.vouchers.reserve(tx, pricing.applied, now);
       }
 
       await this.inventory.decreaseMany(
@@ -327,18 +398,22 @@ export class OrdersService {
           shippingName: address.recipientName,
           shippingPhone: address.phone,
           shippingAddress,
-          subtotal,
-          shippingFee,
-          total,
+          subtotal: pricing.subtotal,
+          shippingFee: pricing.shippingFee,
+          shopDiscount: pricing.shopDiscount,
+          platformDiscount: pricing.platformDiscount,
+          total: pricing.total,
           note: dto.note ?? null,
         },
         select: { id: true, code: true },
       });
 
       const createdSellerOrders: OrderCreatedEvent['sellerOrders'] = [];
+      const sellerOrderIdByStore = new Map<string, string>();
 
       for (let idx = 0; idx < groups.length; idx++) {
         const group = groups[idx];
+        const priced = pricing.groups[idx];
         const sellerOrderCode = `${orderCode}-${idx + 1}`;
         const createdSo = await tx.sellerOrder.create({
           data: {
@@ -346,9 +421,11 @@ export class OrdersService {
             orderId: createdOrder.id,
             storeId: group.store.id,
             status: SellerOrderStatus.PENDING,
-            subtotal: group.subtotal,
-            shippingFee: group.shippingFee,
-            total: group.total,
+            subtotal: priced.subtotal,
+            shippingFee: priced.shippingFee,
+            shopDiscount: priced.shopDiscount,
+            platformDiscount: priced.platformDiscount,
+            total: priced.total,
             items: {
               create: group.items.map((item) => ({
                 productId: item.productId,
@@ -373,12 +450,31 @@ export class OrdersService {
           sellerUserId: sellerUserByStoreId.get(createdSo.storeId)!,
           total: createdSo.total,
         });
+        sellerOrderIdByStore.set(createdSo.storeId, createdSo.id);
+      }
+
+      if (pricing.applied.length > 0) {
+        await tx.voucherRedemption.createMany({
+          data: pricing.applied.map((applied) => ({
+            voucherId: applied.voucher.id,
+            orderId: createdOrder.id,
+            sellerOrderId: applied.storeId
+              ? sellerOrderIdByStore.get(applied.storeId)!
+              : null,
+            userId,
+            scope: applied.voucher.scope,
+            code: applied.voucher.code,
+            name: applied.voucher.name,
+            discountType: applied.voucher.discountType,
+            amount: applied.amount,
+          })),
+        });
       }
 
       const { paymentUrl } = await this.payments.createInitialPayment(tx, {
         orderId: createdOrder.id,
         orderCode: createdOrder.code,
-        amount: total,
+        amount: pricing.total,
         method: dto.paymentMethod,
         clientIp,
       });
@@ -448,6 +544,8 @@ export class OrdersService {
           paymentMethod: true,
           subtotal: true,
           shippingFee: true,
+          shopDiscount: true,
+          platformDiscount: true,
           total: true,
           createdAt: true,
           _count: { select: { sellerOrders: true } },
@@ -468,6 +566,8 @@ export class OrdersService {
       paymentMethod: row.paymentMethod,
       subtotal: row.subtotal,
       shippingFee: row.shippingFee,
+      shopDiscount: row.shopDiscount,
+      platformDiscount: row.platformDiscount,
       total: row.total,
       sellerOrderCount: row._count.sellerOrders,
       latestPaymentStatus: row.payments[0]?.status ?? null,
@@ -578,6 +678,7 @@ export class OrdersService {
       if (itemsToRestore.length > 0) {
         await this.inventory.increaseMany(tx, itemsToRestore);
       }
+      await releaseVoucherRedemptions(tx, order.id, now);
 
       const paidPayment = order.payments.find(
         (p) => p.status === PaymentStatus.PAID,
@@ -704,6 +805,7 @@ export class OrdersService {
           data: { status: nextOrderStatus },
         });
       }
+      await releaseVoucherRedemptions(tx, order.id, now);
 
       const paidPayment = order.payments.find(
         (p) => p.status === PaymentStatus.PAID,
@@ -1075,6 +1177,7 @@ export class OrdersService {
             data: { status: nextOrderStatus },
           });
         }
+        await releaseVoucherRedemptions(tx, existing.order.id, now);
 
         const paidPayment = existing.order.payments.find(
           (p) => p.status === PaymentStatus.PAID,
@@ -1133,6 +1236,26 @@ export class OrdersService {
     );
 
     return txResult.sellerOrder;
+  }
+
+  /** Không gửi mã thì không đọc bảng voucher. */
+  private resolveVouchers(
+    db: Prisma.TransactionClient,
+    userId: string,
+    codes: string[] | undefined,
+    groups: StoreGroup[],
+    now = new Date(),
+  ): Promise<CheckoutVouchers> {
+    if (!codes || codes.length === 0) {
+      return Promise.resolve(NO_VOUCHERS);
+    }
+    return this.vouchers.resolveForCheckout(
+      db,
+      userId,
+      codes,
+      groups.map((g) => g.store.id),
+      now,
+    );
   }
 }
 
@@ -1203,11 +1326,17 @@ function validateCartItemsForOrder(
   }
 }
 
+/** Một phần đơn trước khi áp voucher. */
+type StoreGroup = Pick<
+  OrderPreviewGroupDto,
+  'store' | 'items' | 'subtotal' | 'shippingFee' | 'total'
+>;
+
 function groupCartItemsByStore(
   cartItems: CheckoutCartItemRecord[],
   shippingFeePerStore: number,
 ): {
-  groups: OrderPreviewGroupDto[];
+  groups: StoreGroup[];
   sellerUserByStoreId: Map<string, string>;
   subtotal: number;
   shippingFee: number;
@@ -1259,7 +1388,7 @@ function groupCartItemsByStore(
   }
 
   const sortedStoreIds = [...storeMap.keys()].sort();
-  const groups: OrderPreviewGroupDto[] = [];
+  const groups: StoreGroup[] = [];
   let subtotal = 0;
   let shippingFee = 0;
 
@@ -1283,6 +1412,60 @@ function groupCartItemsByStore(
     subtotal,
     shippingFee,
     total: subtotal + shippingFee,
+  };
+}
+
+function toPricingInput(groups: StoreGroup[]) {
+  return groups.map((g) => ({
+    storeId: g.store.id,
+    subtotal: g.subtotal,
+    shippingFee: g.shippingFee,
+  }));
+}
+
+function toAppliedVoucherDto(
+  applied: AppliedVoucher | undefined,
+): AppliedVoucherDto | null {
+  if (!applied) {
+    return null;
+  }
+  return {
+    code: applied.voucher.code,
+    name: applied.voucher.name,
+    scope: applied.voucher.scope,
+    discountType: applied.voucher.discountType,
+    amount: applied.amount,
+  };
+}
+
+function toOrderPreviewDto(
+  groups: StoreGroup[],
+  pricing: PricingResult,
+): OrderPreviewDto {
+  const shopApplied = new Map(
+    pricing.applied
+      .filter((a) => a.storeId !== null)
+      .map((a) => [a.storeId!, a]),
+  );
+  return {
+    groups: groups.map((group, idx) => ({
+      store: group.store,
+      items: group.items,
+      subtotal: group.subtotal,
+      shippingFee: group.shippingFee,
+      shopDiscount: pricing.groups[idx].shopDiscount,
+      platformDiscount: pricing.groups[idx].platformDiscount,
+      total: pricing.groups[idx].total,
+      shopVoucher: toAppliedVoucherDto(shopApplied.get(group.store.id)),
+    })),
+    subtotal: pricing.subtotal,
+    shippingFee: pricing.shippingFee,
+    shopDiscount: pricing.shopDiscount,
+    platformDiscount: pricing.platformDiscount,
+    total: pricing.total,
+    platformVoucher: toAppliedVoucherDto(
+      pricing.applied.find((a) => a.storeId === null),
+    ),
   };
 }
 
@@ -1312,7 +1495,18 @@ function toOrderDetailDto(order: OrderDetailRecord): OrderDetailDto {
     },
     subtotal: order.subtotal,
     shippingFee: order.shippingFee,
+    shopDiscount: order.shopDiscount,
+    platformDiscount: order.platformDiscount,
     total: order.total,
+    vouchers: order.voucherRedemptions.map((v) => ({
+      code: v.code,
+      name: v.name,
+      scope: v.scope,
+      discountType: v.discountType,
+      amount: v.amount,
+      sellerOrderId: v.sellerOrderId,
+      released: v.releasedAt !== null,
+    })),
     note: order.note,
     payment: latestPayment
       ? {
@@ -1327,6 +1521,8 @@ function toOrderDetailDto(order: OrderDetailRecord): OrderDetailDto {
       status: so.status,
       subtotal: so.subtotal,
       shippingFee: so.shippingFee,
+      shopDiscount: so.shopDiscount,
+      platformDiscount: so.platformDiscount,
       total: so.total,
       cancelReason: so.cancelReason,
       confirmedAt: so.confirmedAt,
@@ -1362,7 +1558,10 @@ function toSellerOrderDto(row: SellerOrderRecord): SellerOrderDto {
     paymentMethod: row.order.paymentMethod,
     subtotal: row.subtotal,
     shippingFee: row.shippingFee,
+    shopDiscount: row.shopDiscount,
+    platformDiscount: row.platformDiscount,
     total: row.total,
+    shopVoucherCode: row.voucherRedemptions[0]?.code ?? null,
     shipping: {
       name: row.order.shippingName,
       phone: row.order.shippingPhone,

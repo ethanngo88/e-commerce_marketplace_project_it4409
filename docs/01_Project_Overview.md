@@ -60,11 +60,12 @@ Nguyên tắc: MVP phải chạy được **trọn vẹn một vòng mua bán** 
 | Inventory | Tồn kho theo variant, trừ/hoàn kho theo đơn, Seller cập nhật | Cảnh báo sắp hết hàng, lịch sử biến động kho |
 | Order Management | Checkout, tách đơn theo Seller, luồng trạng thái, hủy đơn | Tự động hoàn tất sau N ngày, trả hàng/hoàn tiền |
 | Payment | COD và VNPay sandbox | Hoàn tiền tự động, thêm cổng MoMo/Stripe |
+| Voucher | Mã giảm giá của sàn (Admin tạo) và của shop (Seller tạo): giảm tiền cố định, theo %, miễn phí vận chuyển; giới hạn lượt dùng | Mã riêng cho từng khách, mã theo danh mục, tự động áp mã tốt nhất |
 | Review & Rating | Đánh giá 1–5 sao + bình luận cho sản phẩm đã nhận | Ảnh trong review, Seller phản hồi |
 | Admin Dashboard | Quản lý user/seller/product/category/order, thống kê tổng quan | Export báo cáo |
 | Notification | Thông báo in-app (lưu DB, polling) | Email, realtime bằng WebSocket |
 
-**Không thuộc phạm vi dự án:** vận chuyển thật (tích hợp hãng ship), voucher/khuyến mãi, chat người mua – người bán, đa ngôn ngữ, ứng dụng mobile, microservices.
+**Không thuộc phạm vi dự án:** vận chuyển thật (tích hợp hãng ship), chương trình khuyến mãi ngoài mã giảm giá (flash sale, combo), chat người mua – người bán, đa ngôn ngữ, ứng dụng mobile, microservices.
 
 ## 4. Technology Stack (đã thống nhất, không thay đổi)
 

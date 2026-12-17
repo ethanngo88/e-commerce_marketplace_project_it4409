@@ -212,7 +212,20 @@ Sản phẩm của store lấy qua `GET /api/products?storeSlug=…`.
 | GET | `/api/seller/stats/revenue` | Doanh thu theo ngày | Seller | `from`, `to` (tối đa 90 ngày) | 200 `[{ date, revenue, orderCount }]` |
 | GET | `/api/seller/stats/top-products` | Sản phẩm bán chạy | Seller | `from?`, `to?`, `limit?` (mặc định 5) | 200 `[{ productId, name, quantitySold, revenue }]` |
 
-Doanh thu chỉ tính seller order ở trạng thái COMPLETED.
+Doanh thu chỉ tính seller order ở trạng thái COMPLETED. Doanh thu của một seller order là `total + platformDiscount`: phần giảm từ mã của sàn do sàn chịu và trả lại cho shop.
+
+### 5.4 Mã giảm giá của shop
+
+| Method | URL | Mục đích | Auth | Request | Thành công | Lỗi riêng |
+|--------|-----|----------|------|---------|------------|-----------|
+| GET | `/api/seller/vouchers` | Mã của store mình | Seller | Query: `q?` (mã, tên), `state?`, `page`, `limit` | 200 `Voucher[]` + `meta` | – |
+| POST | `/api/seller/vouchers` | Tạo mã | Seller | `VoucherInput` (dưới đây) | 201 `Voucher` | 400 `VALIDATION_ERROR`; 409 `VOUCHER_CODE_TAKEN` |
+| PATCH | `/api/seller/vouchers/:id` | Sửa mã, bật/tắt (`isActive`); không đổi được `code` | Seller | Các field của `VoucherInput` trừ `code`, tùy chọn | 200 `Voucher` | 400 `VALIDATION_ERROR` (ví dụ `usageLimit` nhỏ hơn số lượt đã dùng); 404 `VOUCHER_NOT_FOUND` |
+| DELETE | `/api/seller/vouchers/:id` | Xóa mã chưa được dùng lần nào | Seller | – | 204 | 404 `VOUCHER_NOT_FOUND`; 409 `VOUCHER_IN_USE` (đã dùng thì chỉ tắt được) |
+
+`VoucherInput`: `code` (4–20 ký tự A–Z, 0–9; chữ thường được đổi sang chữ hoa), `name`, `discountType` (`FIXED_AMOUNT`, `PERCENTAGE` hoặc `FREE_SHIPPING`), `discountValue` (số tiền từ 1.000đ, hoặc phần trăm 1–100; bỏ qua với `FREE_SHIPPING`), `maxDiscount?` (mức giảm tối đa, chỉ cho `PERCENTAGE` và `FREE_SHIPPING`), `minOrderValue?` (mặc định 0), `usageLimit?` (`null` = không giới hạn), `perUserLimit?` (mặc định 1, tối đa 100), `startsAt`, `endsAt` (ISO 8601), `isActive?` (mặc định `true`).
+
+`Voucher` gồm các field trên cùng `id`, `scope` (`SHOP` hoặc `PLATFORM`), `store`, `usedCount`, `createdAt`, `updatedAt` và `state` tính lúc đọc: `UPCOMING` (chưa tới `startsAt`), `ONGOING`, `USED_UP` (hết lượt), `EXPIRED` (quá `endsAt`), `DISABLED` (`isActive = false`). Query `state` lọc theo đúng giá trị này. Seller chỉ thấy và sửa mã của store mình; id của store khác trả 404.
 
 ## 6. Category Management
 
@@ -341,8 +354,8 @@ Tồn kho công khai được trả qua field `stock` trong `ProductDetail.varia
 
 | Method | URL | Mục đích | Auth | Request | Thành công | Lỗi riêng |
 |--------|-----|----------|------|---------|------------|-----------|
-| POST | `/api/orders/preview` | Tính tiền trước khi đặt, không tạo đơn | Customer | `cartItemIds[]` | 200 `{ groups, subtotal, shippingFee, total }` | 400 `CART_EMPTY`, `ITEMS_NOT_AVAILABLE` |
-| POST | `/api/orders` | Tạo đơn hàng (checkout) | Customer | `cartItemIds[]`, `addressId`, `paymentMethod` (`COD` hoặc `VNPAY`), `note?` | 201 `{ order, paymentUrl }` | 400 `CART_EMPTY`, `ITEMS_NOT_AVAILABLE`, `ORDER_TOTAL_EXCEEDED`; 404 `ADDRESS_NOT_FOUND`; 409 `INSUFFICIENT_STOCK` |
+| POST | `/api/orders/preview` | Tính tiền trước khi đặt, không tạo đơn | Customer | `cartItemIds[]`, `voucherCodes?[]` | 200 `{ groups, subtotal, shippingFee, shopDiscount, platformDiscount, total, platformVoucher }` | 400 `CART_EMPTY`, `ITEMS_NOT_AVAILABLE`, các lỗi `VOUCHER_*` (mục 10.3) |
+| POST | `/api/orders` | Tạo đơn hàng (checkout) | Customer | `cartItemIds[]`, `addressId`, `paymentMethod` (`COD` hoặc `VNPAY`), `note?`, `voucherCodes?[]` | 201 `{ order, paymentUrl }` | 400 `CART_EMPTY`, `ITEMS_NOT_AVAILABLE`, `ORDER_TOTAL_EXCEEDED`, `PAYMENT_AMOUNT_TOO_LOW`, các lỗi `VOUCHER_*`; 404 `ADDRESS_NOT_FOUND`; 409 `INSUFFICIENT_STOCK` |
 | GET | `/api/orders` | Lịch sử đơn | Customer | Query: `status?`, `page`, `limit` | 200 `OrderSummary[]` + `meta` | – |
 | GET | `/api/orders/:id` | Chi tiết đơn | Customer | – | 200 `Order` | 404 `ORDER_NOT_FOUND` |
 | POST | `/api/orders/:id/cancel` | Hủy toàn bộ đơn khi mọi seller order còn PENDING | Customer | `reason?` | 200 `Order` | 404 `ORDER_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION` |
@@ -399,6 +412,8 @@ Authorization: Bearer …
 
 Lỗi `INSUFFICIENT_STOCK` trả `details` liệt kê từng variant thiếu hàng để frontend chỉ ra cho khách.
 
+Khi có mã giảm giá, mỗi phần tử `groups` của preview và mỗi `sellerOrders` của đơn có thêm `shopDiscount`, `platformDiscount` và `total` đã trừ hai khoản đó; group của preview có `shopVoucher` (`{ code, name, scope, discountType, amount }` hoặc `null`). Đơn có `shopDiscount`, `platformDiscount` (tổng của các phần đơn) và `vouchers`: danh sách mã đã dùng, mỗi mã có thêm `sellerOrderId` (`null` với mã sàn) và `released` (`true` khi phần đơn hoặc đơn bị hủy và lượt dùng đã được trả lại).
+
 ### 10.2 Seller
 
 | Method | URL | Mục đích | Auth | Request | Thành công | Lỗi riêng |
@@ -407,7 +422,33 @@ Lỗi `INSUFFICIENT_STOCK` trả `details` liệt kê từng variant thiếu hà
 | GET | `/api/seller/orders/:id` | Chi tiết, kèm thông tin giao hàng | Seller | – | 200 `SellerOrder` | 404 `ORDER_NOT_FOUND` |
 | PATCH | `/api/seller/orders/:id/status` | Chuyển trạng thái. Đơn online chưa thanh toán không chuyển được trạng thái nào, kể cả `CANCELLED` (chờ khách hủy hoặc hết hạn thanh toán) | Seller | `status`: `CONFIRMED`, `SHIPPING`, `DELIVERED` hoặc `CANCELLED`; `reason` bắt buộc khi hủy | 200 `SellerOrder` | 404 `ORDER_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION`, `ORDER_NOT_PAID` |
 
-`:id` ở đây là id của **seller order**. Seller không bao giờ thấy phần đơn của store khác hay tổng tiền của cả đơn.
+`:id` ở đây là id của **seller order**. Seller không bao giờ thấy phần đơn của store khác hay tổng tiền của cả đơn. `SellerOrder` có `shopDiscount`, `platformDiscount` và `shopVoucherCode`; `total` là số khách trả cho phần đơn, shop nhận `total + platformDiscount`.
+
+### 10.3 Mã giảm giá ở checkout
+
+| Method | URL | Mục đích | Auth | Query | Thành công |
+|--------|-----|----------|------|-------|------------|
+| GET | `/api/vouchers/available` | Mã của sàn và mã của các store trong giỏ mà khách còn dùng được lúc này | Customer | `storeIds` (danh sách UUID, phân cách dấu phẩy, tối đa 50) | 200 `[{ id, code, name, scope, storeId, discountType, discountValue, maxDiscount, minOrderValue, endsAt, remainingUses }]` |
+
+Danh sách chỉ gồm mã đang bật, trong thời gian áp dụng, còn lượt và khách chưa dùng hết lượt của mình. Chưa xét `minOrderValue`: frontend hiển thị điều kiện, backend kiểm tra khi tính tiền. `remainingUses` là số lượt còn lại của chính khách đó (`null` nếu không giới hạn).
+
+Quy tắc khi gửi `voucherCodes` (chữ thường được đổi sang chữ hoa):
+
+- Tối đa 1 mã của sàn và 1 mã cho mỗi store có trong đơn.
+- Mã của shop chỉ giảm cho phần đơn của store đó; mã của sàn giảm trên phần còn lại của cả đơn và được chia cho các phần đơn theo tỷ lệ. Cách tính đầy đủ ở doc 04 mục 4.1.
+- `minOrderValue` so với tạm tính trước giảm giá: của store với mã shop, của cả đơn với mã sàn.
+- Đơn VNPay sau giảm phải còn ít nhất 5.000đ, nếu không trả `PAYMENT_AMOUNT_TOO_LOW`.
+
+| Mã lỗi | HTTP | Khi nào |
+|--------|------|---------|
+| `VOUCHER_NOT_FOUND` | 404 | Không có mã này |
+| `VOUCHER_UNAVAILABLE` | 400 | Mã đang tắt, chưa tới hoặc đã quá thời gian áp dụng |
+| `VOUCHER_USAGE_LIMIT_REACHED` | 400 | Mã đã hết lượt (kể cả khi lượt cuối vừa bị người khác dùng lúc đặt hàng) |
+| `VOUCHER_USER_LIMIT_REACHED` | 400 | Khách đã dùng hết số lượt của mình |
+| `VOUCHER_MIN_ORDER_NOT_MET` | 400 | Chưa đạt giá trị đơn tối thiểu |
+| `VOUCHER_NOT_APPLICABLE` | 400 | Hai mã sàn, hai mã cho một store, mã của store không có trong đơn, hoặc mã không giảm được đồng nào |
+
+Đặt hàng thành công thì mỗi mã được tính một lượt dùng, trong cùng transaction với đơn. Lượt được trả lại khi hủy: mã shop khi phần đơn của store đó bị hủy, mã sàn khi cả đơn bị hủy (khách, Seller hoặc Admin hủy, hay thanh toán VNPay hết hạn).
 
 ## 11. Payment
 
@@ -550,6 +591,19 @@ Gỡ cấm đưa sản phẩm về HIDDEN để Seller tự bật lại.
 | GET | `/api/admin/stats/revenue` | Doanh thu toàn sàn theo ngày | `from`, `to` (tối đa 90 ngày) | 200 `[{ date, revenue, orderCount }]` |
 | GET | `/api/admin/stats/top-stores` | Store doanh thu cao nhất | `from?`, `to?`, `limit?` | 200 `[{ storeId, name, revenue, orderCount }]` |
 
+Doanh thu tính `total + platformDiscount` của seller order COMPLETED, giống thống kê của Seller (mục 5.3).
+
+### 14.6 Mã giảm giá của sàn
+
+| Method | URL | Mục đích | Request | Thành công | Lỗi riêng |
+|--------|-----|----------|---------|------------|-----------|
+| GET | `/api/admin/vouchers` | Mã của sàn | Query: `q?`, `state?`, `page`, `limit` | 200 `Voucher[]` + `meta` | – |
+| POST | `/api/admin/vouchers` | Tạo mã của sàn | `VoucherInput` (mục 5.4) | 201 `Voucher` | 400 `VALIDATION_ERROR`; 409 `VOUCHER_CODE_TAKEN` |
+| PATCH | `/api/admin/vouchers/:id` | Sửa, bật/tắt | Như mục 5.4 | 200 `Voucher` | 400 `VALIDATION_ERROR`; 404 `VOUCHER_NOT_FOUND` |
+| DELETE | `/api/admin/vouchers/:id` | Xóa mã chưa được dùng | – | 204 | 404 `VOUCHER_NOT_FOUND`; 409 `VOUCHER_IN_USE` |
+
+Mã của sàn và mã của shop dùng chung một không gian `code`. Chi tiết đơn của Admin (mục 14.4) có `shopDiscount`, `platformDiscount` và `vouchers` như đơn của khách.
+
 ## 15. Tổng hợp mã lỗi theo module
 
 | Module | Mã lỗi |
@@ -563,7 +617,8 @@ Gỡ cấm đưa sản phẩm về HIDDEN để Seller tự bật lại.
 | Cart | `CART_ITEM_NOT_FOUND`, `VARIANT_NOT_AVAILABLE`, `CANNOT_BUY_OWN_PRODUCT`, `CART_LIMIT_REACHED` |
 | Inventory | `INSUFFICIENT_STOCK` |
 | Order | `ORDER_NOT_FOUND`, `ORDER_ITEM_NOT_FOUND`, `CART_EMPTY`, `ITEMS_NOT_AVAILABLE`, `ORDER_TOTAL_EXCEEDED`, `INVALID_STATUS_TRANSITION`, `ORDER_NOT_PAID` |
-| Payment | `PAYMENT_NOT_FOUND`, `PAYMENT_EXPIRED`, `ORDER_ALREADY_PAID`, `PAYMENT_METHOD_NOT_ONLINE`, `INVALID_SIGNATURE` |
+| Payment | `PAYMENT_NOT_FOUND`, `PAYMENT_EXPIRED`, `ORDER_ALREADY_PAID`, `PAYMENT_METHOD_NOT_ONLINE`, `INVALID_SIGNATURE`, `PAYMENT_AMOUNT_TOO_LOW` |
+| Voucher | `VOUCHER_NOT_FOUND`, `VOUCHER_UNAVAILABLE`, `VOUCHER_USAGE_LIMIT_REACHED`, `VOUCHER_USER_LIMIT_REACHED`, `VOUCHER_MIN_ORDER_NOT_MET`, `VOUCHER_NOT_APPLICABLE`, `VOUCHER_CODE_TAKEN`, `VOUCHER_IN_USE` |
 | Review | `REVIEW_NOT_FOUND`, `REVIEW_NOT_ALLOWED`, `REVIEW_ALREADY_EXISTS`, `REVIEW_EDIT_EXPIRED` |
 | Notification | `NOTIFICATION_NOT_FOUND` |
 

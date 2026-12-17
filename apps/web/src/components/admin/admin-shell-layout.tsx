@@ -13,6 +13,7 @@ import {
   Package,
   ShoppingBag,
   Store,
+  Ticket,
   Users,
 } from "lucide-react";
 import {
@@ -64,6 +65,7 @@ function AdminWorkspaceGate({ children }: { children: ReactNode }) {
     { label: "Sản phẩm", href: "/admin/products", icon: Package },
     { label: "Đơn hàng", href: "/admin/orders", icon: ShoppingBag },
     { label: "Thanh toán", href: "/admin/payments", icon: CreditCard },
+    { label: "Mã giảm giá", href: "/admin/vouchers", icon: Ticket },
     { label: "Đánh giá", href: "/admin/reviews", icon: MessageSquareWarning },
   ];
 

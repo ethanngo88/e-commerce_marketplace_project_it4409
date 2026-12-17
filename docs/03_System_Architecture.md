@@ -45,6 +45,7 @@ flowchart TB
             Inventory[Inventory]
             Orders[Orders]
             Payments[Payments]
+            Vouchers[Vouchers]
             Reviews[Reviews]
         end
         subgraph Platform["Platform (M1)"]
@@ -128,6 +129,8 @@ flowchart LR
     Orders --> Inventory
     Orders --> Payments
     Orders --> Users
+    Orders --> Vouchers
+    Vouchers --> Sellers
     Cart --> Products
     Cart --> Inventory
     Products --> Inventory
@@ -136,7 +139,7 @@ flowchart LR
     Reviews --> Orders
     Reviews --> Products
     Sellers --> Users
-    Admin --> Users & Sellers & Products & Orders
+    Admin --> Users & Sellers & Products & Orders & Vouchers
     Orders -. event .-> Notifications
     Payments -. event .-> Orders
     Sellers -. event .-> Notifications
@@ -186,6 +189,7 @@ marketplace/
 │   │   │       ├── cart/
 │   │   │       ├── orders/
 │   │   │       ├── payments/
+│   │   │       ├── vouchers/         # mã giảm giá của sàn và của shop
 │   │   │       ├── reviews/
 │   │   │       ├── notifications/
 │   │   │       └── admin/

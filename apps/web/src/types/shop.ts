@@ -8,6 +8,7 @@ import type {
   SellerOrderStatus,
   SellerStatus,
 } from "@/types/admin";
+import type { AppliedVoucher, OrderVoucher } from "@/types/voucher";
 
 export type {
   AuthUserProfile,
@@ -152,14 +153,21 @@ export interface OrderPreviewGroup {
   items: OrderPreviewItem[];
   subtotal: number;
   shippingFee: number;
+  shopDiscount: number;
+  platformDiscount: number;
+  /** Khách trả cho phần đơn, đã trừ giảm giá. */
   total: number;
+  shopVoucher: AppliedVoucher | null;
 }
 
 export interface OrderPreview {
   groups: OrderPreviewGroup[];
   subtotal: number;
   shippingFee: number;
+  shopDiscount: number;
+  platformDiscount: number;
   total: number;
+  platformVoucher: AppliedVoucher | null;
 }
 
 export interface OrderSummary {
@@ -169,6 +177,8 @@ export interface OrderSummary {
   paymentMethod: PaymentMethod;
   subtotal: number;
   shippingFee: number;
+  shopDiscount: number;
+  platformDiscount: number;
   total: number;
   sellerOrderCount: number;
   latestPaymentStatus: PaymentStatus | null;
@@ -196,6 +206,8 @@ export interface OrderDetailSellerOrder {
   status: SellerOrderStatus;
   subtotal: number;
   shippingFee: number;
+  shopDiscount: number;
+  platformDiscount: number;
   total: number;
   cancelReason: string | null;
   confirmedAt: string | null;
@@ -219,7 +231,10 @@ export interface OrderDetail {
   };
   subtotal: number;
   shippingFee: number;
+  shopDiscount: number;
+  platformDiscount: number;
   total: number;
+  vouchers: OrderVoucher[];
   note: string | null;
   payment: {
     id: string;

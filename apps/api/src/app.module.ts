@@ -21,6 +21,7 @@ import { ProductsModule } from './modules/products/products.module';
 import { ReviewsModule } from './modules/reviews/reviews.module';
 import { SellersModule } from './modules/sellers/sellers.module';
 import { UsersModule } from './modules/users/users.module';
+import { VouchersModule } from './modules/vouchers/vouchers.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RedisModule } from './redis/redis.module';
 import { UploadModule } from './upload/upload.module';
@@ -51,6 +52,7 @@ import { UploadModule } from './upload/upload.module';
     ProductsModule,
     InventoryModule,
     CartModule,
+    VouchersModule,
     OrdersModule,
     PaymentsModule,
     ReviewsModule,

@@ -666,3 +666,68 @@ export const SEED_CUSTOMER: SeedUser & {
 
 /** Số sản phẩm ACTIVE tối thiểu theo tiêu chí của T-09. */
 export const MIN_ACTIVE_PRODUCTS = 30;
+
+// ---------------------------------------------------------------------------
+// Mã giảm giá mẫu (bắt đầu từ hôm qua, hết hạn sau 1 năm kể từ lần seed đầu tiên)
+// ---------------------------------------------------------------------------
+
+export interface SeedVoucher {
+  code: string;
+  name: string;
+  /** null: mã của sàn; slug cửa hàng: mã của shop đó. */
+  storeSlug: string | null;
+  discountType: 'FIXED_AMOUNT' | 'PERCENTAGE' | 'FREE_SHIPPING';
+  /** FIXED_AMOUNT: số tiền; PERCENTAGE: phần trăm; FREE_SHIPPING: 0. */
+  discountValue: number;
+  maxDiscount: number | null;
+  minOrderValue: number;
+  usageLimit: number | null;
+  perUserLimit: number;
+}
+
+export const SEED_VOUCHERS: SeedVoucher[] = [
+  {
+    code: 'CHAOBANMOI',
+    name: 'Chào bạn mới: giảm 10%, tối đa 50K, đơn từ 200K',
+    storeSlug: null,
+    discountType: 'PERCENTAGE',
+    discountValue: 10,
+    maxDiscount: 50_000,
+    minOrderValue: 200_000,
+    usageLimit: null,
+    perUserLimit: 1,
+  },
+  {
+    code: 'FREESHIP30',
+    name: 'Miễn phí vận chuyển tối đa 30K, đơn từ 100K',
+    storeSlug: null,
+    discountType: 'FREE_SHIPPING',
+    discountValue: 0,
+    maxDiscount: 30_000,
+    minOrderValue: 100_000,
+    usageLimit: null,
+    perUserLimit: 5,
+  },
+  {
+    code: 'ANFASHION20K',
+    name: 'An Fashion giảm 20K cho đơn từ 150K',
+    storeSlug: 'an-fashion',
+    discountType: 'FIXED_AMOUNT',
+    discountValue: 20_000,
+    maxDiscount: null,
+    minOrderValue: 150_000,
+    usageLimit: 500,
+    perUserLimit: 2,
+  },
+  {
+    code: 'BINHMINH5',
+    name: 'Bình Minh Tech giảm 5%, tối đa 100K',
+    storeSlug: 'binh-minh-tech',
+    discountType: 'PERCENTAGE',
+    discountValue: 5,
+    maxDiscount: 100_000,
+    minOrderValue: 0,
+    usageLimit: null,
+    perUserLimit: 3,
+  },
+];

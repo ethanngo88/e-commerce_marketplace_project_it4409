@@ -336,10 +336,31 @@ function SellerOrderDetailContent() {
                 <span>Phí vận chuyển</span>
                 <span>{formatVnd(order.shippingFee)}</span>
               </div>
+              {order.shopDiscount > 0 ? (
+                <div className="flex justify-between text-muted-foreground">
+                  <span>
+                    Voucher của shop
+                    {order.shopVoucherCode ? ` (${order.shopVoucherCode})` : ""}
+                  </span>
+                  <span>−{formatVnd(order.shopDiscount)}</span>
+                </div>
+              ) : null}
+              {order.platformDiscount > 0 ? (
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Mã giảm giá của sàn</span>
+                  <span>−{formatVnd(order.platformDiscount)}</span>
+                </div>
+              ) : null}
               <div className="flex justify-between text-base font-bold">
-                <span>Tổng tiền kiện hàng</span>
+                <span>Khách thanh toán</span>
                 <span>{formatVnd(order.total)}</span>
               </div>
+              {order.platformDiscount > 0 ? (
+                <div className="flex justify-between font-semibold text-emerald-700 dark:text-emerald-400">
+                  <span>Shop nhận (gồm phần sàn tài trợ)</span>
+                  <span>{formatVnd(order.total + order.platformDiscount)}</span>
+                </div>
+              ) : null}
             </div>
           </CardContent>
         </Card>

@@ -12,6 +12,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState, type FormEvent } from "react";
 import { SafeImage } from "@/components/shop/safe-image";
+import { VoucherPicker } from "@/components/shop/voucher-picker";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -25,6 +26,50 @@ import type {
   OrderPreview,
   PaymentMethod,
 } from "@/types/shop";
+import type { AvailableVoucher } from "@/types/voucher";
+
+/** Chỗ áp mã: mã của sàn, hoặc mã của một cửa hàng (theo storeId). */
+type VoucherSlot = { kind: "platform" } | { kind: "shop"; storeId: string };
+
+const slotKey = (slot: VoucherSlot) =>
+  slot.kind === "platform" ? "platform" : slot.storeId;
+
+/** Các mã đang áp, đọc từ kết quả preview của backend. */
+function appliedCodes(preview: OrderPreview): string[] {
+  return [
+    preview.platformVoucher?.code,
+    ...preview.groups.map((g) => g.shopVoucher?.code),
+  ].filter((code): code is string => Boolean(code));
+}
+
+/**
+ * Danh sách mã sau khi áp `code` vào `slot`: mã cũ ở cùng chỗ bị thay. Nếu mã có trong
+ * danh sách mã đang có thì lấy đúng chỗ của nó (khách có thể gõ mã của shop ở ô của sàn).
+ */
+function codesAfterApply(
+  preview: OrderPreview,
+  code: string,
+  slot: VoucherSlot,
+  available: AvailableVoucher[],
+): string[] {
+  const known = available.find((v) => v.code === code);
+  const target: VoucherSlot = known
+    ? known.scope === "PLATFORM"
+      ? { kind: "platform" }
+      : { kind: "shop", storeId: known.storeId ?? "" }
+    : slot;
+  const keep: string[] = [];
+  if (target.kind !== "platform" && preview.platformVoucher) {
+    keep.push(preview.platformVoucher.code);
+  }
+  for (const group of preview.groups) {
+    const isTarget = target.kind === "shop" && target.storeId === group.store.id;
+    if (group.shopVoucher && !isTarget) {
+      keep.push(group.shopVoucher.code);
+    }
+  }
+  return [...new Set([...keep.filter((c) => c !== code), code])];
+}
 
 function CheckoutContent() {
   const router = useRouter();
@@ -51,6 +96,10 @@ function CheckoutContent() {
   const [note, setNote] = useState("");
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [orderSubmitted, setOrderSubmitted] = useState(false);
+  const [voucherCodes, setVoucherCodes] = useState<string[]>([]);
+  const [voucherErrors, setVoucherErrors] = useState<Record<string, string>>(
+    {},
+  );
 
   const [showAddAddress, setShowAddAddress] = useState(false);
   const [addrForm, setAddrForm] = useState({
@@ -93,12 +142,73 @@ function CheckoutContent() {
   }, [addressesQuery.data, selectedAddressOverride]);
 
   const previewQuery = useQuery({
-    queryKey: ["order-preview", cartItemIds],
+    queryKey: ["order-preview", cartItemIds, voucherCodes],
     queryFn: ({ signal }) =>
-      api.post<OrderPreview>("/orders/preview", { cartItemIds }, { signal }),
+      api.post<OrderPreview>(
+        "/orders/preview",
+        { cartItemIds, voucherCodes },
+        { signal },
+      ),
     enabled: isAuthenticated && cartItemIds.length > 0 && !orderSubmitted,
     retry: false,
   });
+
+  const storeIds = useMemo(
+    () => (previewQuery.data?.groups ?? []).map((g) => g.store.id),
+    [previewQuery.data],
+  );
+  const vouchersQuery = useQuery({
+    queryKey: ["vouchers-available", storeIds],
+    queryFn: ({ signal }) =>
+      api.get<AvailableVoucher[]>("/vouchers/available", {
+        query: { storeIds: storeIds.join(",") },
+        signal,
+      }),
+    enabled: isAuthenticated && storeIds.length > 0 && !orderSubmitted,
+  });
+  const availableVouchers = vouchersQuery.data ?? [];
+
+  // Áp hoặc bỏ mã: tính lại preview với danh sách mã mới, chỉ đổi khi backend chấp nhận.
+  const voucherMutation = useMutation({
+    mutationFn: async ({ codes }: { codes: string[]; slot: VoucherSlot }) =>
+      api.post<OrderPreview>("/orders/preview", {
+        cartItemIds,
+        voucherCodes: codes,
+      }),
+    onSuccess: (preview, { slot }) => {
+      const codes = appliedCodes(preview);
+      queryClient.setQueryData(["order-preview", cartItemIds, codes], preview);
+      setVoucherCodes(codes);
+      setVoucherErrors((prev) => {
+        const next = { ...prev };
+        delete next[slotKey(slot)];
+        return next;
+      });
+    },
+    onError: (err, { slot }) => {
+      setVoucherErrors((prev) => ({
+        ...prev,
+        [slotKey(slot)]:
+          err instanceof ApiError ? err.message : "Không thể áp mã giảm giá",
+      }));
+    },
+  });
+
+  function applyVoucher(code: string, slot: VoucherSlot) {
+    const preview = previewQuery.data;
+    if (!preview) return;
+    voucherMutation.mutate({
+      codes: codesAfterApply(preview, code, slot, availableVouchers),
+      slot,
+    });
+  }
+
+  function removeVoucher(code: string, slot: VoucherSlot) {
+    voucherMutation.mutate({
+      codes: voucherCodes.filter((c) => c !== code),
+      slot,
+    });
+  }
 
   const createAddressMutation = useMutation({
     mutationFn: (payload: typeof addrForm) =>
@@ -136,6 +246,7 @@ function CheckoutContent() {
         addressId: selectedAddressId,
         paymentMethod,
         note: note.trim() || undefined,
+        voucherCodes,
       }),
     onSuccess: (result) => {
       setOrderSubmitted(true);
@@ -230,6 +341,11 @@ function CheckoutContent() {
   }
 
   if (previewQuery.isError) {
+    // Mã vừa hết hạn hoặc hết lượt: cho khách bỏ mã và tính lại thay vì kẹt ở trang lỗi.
+    const voucherFailed =
+      voucherCodes.length > 0 &&
+      previewQuery.error instanceof ApiError &&
+      previewQuery.error.code.startsWith("VOUCHER_");
     return (
       <Card>
         <CardContent className="space-y-4 py-12 text-center">
@@ -238,9 +354,16 @@ function CheckoutContent() {
               ? previewQuery.error.message
               : "Không thể tính toán đơn hàng"}
           </p>
-          <Button asChild variant="outline">
-            <Link href="/cart">Quay lại giỏ hàng</Link>
-          </Button>
+          <div className="flex flex-wrap justify-center gap-2">
+            {voucherFailed ? (
+              <Button type="button" onClick={() => setVoucherCodes([])}>
+                Bỏ mã giảm giá và tính lại
+              </Button>
+            ) : null}
+            <Button asChild variant="outline">
+              <Link href="/cart">Quay lại giỏ hàng</Link>
+            </Button>
+          </div>
         </CardContent>
       </Card>
     );
@@ -480,11 +603,41 @@ function CheckoutContent() {
                       </div>
                     ))}
                   </div>
+                  <div className="border-t px-4 py-3">
+                    <VoucherPicker
+                      testId={group.store.slug}
+                      title="Voucher của shop"
+                      placeholder="Nhập mã của shop"
+                      applied={group.shopVoucher}
+                      options={availableVouchers.filter(
+                        (v) => v.scope === "SHOP" && v.storeId === group.store.id,
+                      )}
+                      subtotal={group.subtotal}
+                      pending={voucherMutation.isPending}
+                      error={voucherErrors[group.store.id] ?? null}
+                      onApply={(code) =>
+                        applyVoucher(code, { kind: "shop", storeId: group.store.id })
+                      }
+                      onRemove={() =>
+                        group.shopVoucher &&
+                        removeVoucher(group.shopVoucher.code, {
+                          kind: "shop",
+                          storeId: group.store.id,
+                        })
+                      }
+                    />
+                  </div>
                   <div className="flex flex-wrap justify-between gap-2 border-t bg-muted/20 px-4 py-2.5 text-xs text-muted-foreground">
                     <span>
                       Phí vận chuyển: {formatVnd(group.shippingFee)}
+                      {group.shopDiscount + group.platformDiscount > 0
+                        ? ` · Giảm: −${formatVnd(group.shopDiscount + group.platformDiscount)}`
+                        : ""}
                     </span>
-                    <span className="font-semibold text-foreground">
+                    <span
+                      className="font-semibold text-foreground"
+                      data-testid={`checkout-store-total-${group.store.slug}`}
+                    >
                       Tổng cửa hàng: {formatVnd(group.total)}
                     </span>
                   </div>
@@ -572,7 +725,26 @@ function CheckoutContent() {
           </Card>
         </div>
 
-        <aside className="lg:sticky lg:top-20 lg:self-start">
+        <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
+          <Card>
+            <CardContent className="pt-5">
+              <VoucherPicker
+                testId="platform"
+                title="Mã giảm giá của sàn"
+                placeholder="Nhập mã giảm giá"
+                applied={preview.platformVoucher}
+                options={availableVouchers.filter((v) => v.scope === "PLATFORM")}
+                subtotal={preview.subtotal}
+                pending={voucherMutation.isPending}
+                error={voucherErrors.platform ?? null}
+                onApply={(code) => applyVoucher(code, { kind: "platform" })}
+                onRemove={() =>
+                  preview.platformVoucher &&
+                  removeVoucher(preview.platformVoucher.code, { kind: "platform" })
+                }
+              />
+            </CardContent>
+          </Card>
           <Card>
             <CardHeader>
               <CardTitle>Chi tiết thanh toán</CardTitle>
@@ -587,6 +759,22 @@ function CheckoutContent() {
                   <span>Tổng phí vận chuyển</span>
                   <span>{formatVnd(preview.shippingFee)}</span>
                 </div>
+                {preview.shopDiscount > 0 ? (
+                  <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
+                    <span>Voucher của shop</span>
+                    <span data-testid="checkout-shop-discount">
+                      −{formatVnd(preview.shopDiscount)}
+                    </span>
+                  </div>
+                ) : null}
+                {preview.platformDiscount > 0 ? (
+                  <div className="flex justify-between text-emerald-700 dark:text-emerald-400">
+                    <span>Mã giảm giá của sàn</span>
+                    <span data-testid="checkout-platform-discount">
+                      −{formatVnd(preview.platformDiscount)}
+                    </span>
+                  </div>
+                ) : null}
                 <div className="flex justify-between border-t pt-2 text-base font-bold">
                   <span>Tổng thanh toán</span>
                   <span

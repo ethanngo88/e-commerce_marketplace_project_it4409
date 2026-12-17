@@ -17,6 +17,7 @@ describe('OrdersEventsListener', () => {
     );
     prisma.$queryRaw.mockResolvedValue([{ id: 'order-1' }] as never);
     inventory.increaseMany.mockResolvedValue(undefined);
+    prisma.voucherRedemption.findMany.mockResolvedValue([]);
     listener = new OrdersEventsListener(prisma, inventory);
   });
 

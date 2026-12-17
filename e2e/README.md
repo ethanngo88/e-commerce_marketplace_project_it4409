@@ -9,6 +9,7 @@
 | `tests/e2e-03-become-seller.spec.ts` | E2E-03 Gửi hồ sơ seller, Admin duyệt, tạo sản phẩm, upload ảnh, đăng bán |
 | `tests/e2e-04-fulfil-review.spec.ts` | E2E-04 Seller xác nhận → giao → đã giao, khách nhận hàng và viết review |
 | `tests/e2e-05-admin.spec.ts` | E2E-05 Admin khóa user (không đăng nhập được) và cấm sản phẩm (biến mất khỏi tìm kiếm) |
+| `tests/e2e-06-voucher.spec.ts` | E2E-06 Admin tạo mã của sàn; khách áp mã shop (seed `BINHMINH5`) và mã sàn ở checkout, đặt COD, xem các khoản giảm trong đơn |
 
 Mỗi lần chạy, test tạo tài khoản mới với email duy nhất, nên chạy lại nhiều lần trên cùng database vẫn được. E2E-05 cấm sản phẩm seed "Đèn ngủ gỗ để bàn", sau đó tự mở bán lại.
 
