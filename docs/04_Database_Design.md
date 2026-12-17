@@ -48,6 +48,12 @@ erDiagram
     orders ||--o{ payments : "paid by"
     order_items ||--o| reviews : "reviewed in"
 
+    stores ||--o{ vouchers : issues
+    vouchers ||--o{ voucher_redemptions : "redeemed as"
+    orders ||--o{ voucher_redemptions : uses
+    seller_orders ||--o{ voucher_redemptions : "discounted by"
+    users ||--o{ voucher_redemptions : redeems
+
     users {
         uuid id PK
         varchar email UK
@@ -170,6 +176,8 @@ erDiagram
         text shipping_address
         int subtotal
         int shipping_fee
+        int shop_discount
+        int platform_discount
         int total
         text note
     }
@@ -181,6 +189,8 @@ erDiagram
         seller_order_status status
         int subtotal
         int shipping_fee
+        int shop_discount
+        int platform_discount
         int total
         text cancel_reason
         timestamptz confirmed_at
@@ -201,6 +211,36 @@ erDiagram
         int unit_price
         int quantity
         int line_total
+    }
+    vouchers {
+        uuid id PK
+        varchar code UK
+        voucher_scope scope
+        uuid store_id FK
+        varchar name
+        voucher_discount_type discount_type
+        int discount_value
+        int max_discount
+        int min_order_value
+        int usage_limit
+        int per_user_limit
+        int used_count
+        timestamptz starts_at
+        timestamptz ends_at
+        boolean is_active
+    }
+    voucher_redemptions {
+        uuid id PK
+        uuid voucher_id FK
+        uuid order_id FK
+        uuid seller_order_id FK
+        uuid user_id FK
+        voucher_scope scope
+        varchar code
+        varchar name
+        voucher_discount_type discount_type
+        int amount
+        timestamptz released_at
     }
     payments {
         uuid id PK
@@ -271,6 +311,8 @@ So với danh sách entity dự kiến ban đầu (17 bảng), thiết kế bổ
 | `product_variants`, `products` | `order_items` | RESTRICT | Lịch sử đơn hàng phải còn nguyên; đây là lý do sản phẩm chỉ soft delete và variant đã bán chỉ được tắt `is_active` |
 | `orders` | `payments` | RESTRICT | Một đơn có thể có nhiều lần thử thanh toán; tối đa một bản ghi PAID |
 | `products` | `reviews` | RESTRICT | `product_id` lưu lặp trên `reviews` để truy vấn review theo sản phẩm không phải join 3 bảng |
+| `stores` | `vouchers` | RESTRICT | Mã của shop có `store_id`; mã của sàn để `NULL` |
+| `vouchers`, `orders`, `seller_orders`, `users` | `voucher_redemptions` | RESTRICT | Lịch sử dùng mã phải còn nguyên; mã đã được dùng chỉ tắt được, không xóa được |
 
 ### 3.3 Quan hệ N-N
 
@@ -328,6 +370,56 @@ orders.shipping_fee      = Σ seller_orders.shipping_fee
 orders.total             = orders.subtotal + orders.shipping_fee
 payments.amount          = orders.total
 ```
+
+Khi có mã giảm giá (mục 4.1), hai dòng `total` trừ thêm phần giảm:
+
+```
+seller_orders.total      = subtotal + shipping_fee − shop_discount − platform_discount
+orders.shop_discount     = Σ seller_orders.shop_discount       (tương tự platform_discount)
+orders.total             = orders.subtotal + orders.shipping_fee − shop_discount − platform_discount
+```
+
+Hai đẳng thức `total` được kiểm tra bằng CHECK constraint (mục 6.2). Doanh thu của Seller là
+`SUM(seller_orders.total + seller_orders.platform_discount)`: phần giảm của mã sàn do sàn chịu
+và trả lại cho shop, còn phần giảm của mã shop do shop chịu.
+
+### 4.1 Mã giảm giá (voucher)
+
+Có hai loại mã, phân biệt bằng `vouchers.scope`:
+
+| Scope | Ai tạo | Áp vào | Ai chịu phần giảm |
+|-------|--------|--------|-------------------|
+| `PLATFORM` | Admin | Cả đơn hàng; mỗi đơn tối đa 1 mã | Sàn |
+| `SHOP` | Seller | Phần đơn của cửa hàng đó; mỗi cửa hàng tối đa 1 mã | Shop |
+
+Ba kiểu giảm (`discount_type`):
+
+- `FIXED_AMOUNT`: giảm `discount_value` đồng (tối thiểu 1.000đ), không vượt quá tiền hàng.
+- `PERCENTAGE`: giảm `discount_value` % tiền hàng (1–100), tối đa `max_discount` nếu có.
+- `FREE_SHIPPING`: giảm phí vận chuyển, tối đa `max_discount` nếu có; `discount_value = 0`.
+
+**Cách tính** (`voucher-pricing.ts`, hàm thuần, có unit test riêng):
+
+1. Mã của shop tính trước, trên tiền hàng (hoặc phí ship) của riêng cửa hàng đó.
+2. Mã của sàn tính sau, trên phần tiền hàng (hoặc phí ship) còn lại của cả đơn, rồi chia cho
+   các seller order theo tỷ lệ phần còn lại đó (phương pháp phần dư lớn nhất, tổng các phần
+   luôn bằng đúng số tiền giảm).
+3. `min_order_value` so với tạm tính trước giảm giá: của cửa hàng với mã shop, của cả đơn với mã sàn.
+4. Mã không giảm được đồng nào (ví dụ mã miễn ship khi phí ship đã về 0) bị từ chối thay vì áp im lặng.
+5. Đơn VNPay sau giảm phải còn tối thiểu 5.000đ (giới hạn của cổng).
+
+**Lượt dùng.** `used_count` tăng trong cùng transaction tạo đơn, bằng một câu `UPDATE ... WHERE
+used_count < usage_limit` có điều kiện: hai khách tranh lượt cuối thì chỉ một người được. Giới
+hạn mỗi khách (`per_user_limit`) đếm trên `voucher_redemptions` chưa trả lượt; các đơn của
+cùng một khách đã chạy lần lượt nhờ khóa giỏ hàng (`SELECT ... FOR UPDATE` trên `carts`).
+
+**Trả lượt.** Khi seller order bị hủy (khách, Seller, Admin hủy, hoặc thanh toán VNPay hết hạn),
+mã shop của nó được trả lượt; mã sàn chỉ được trả khi cả đơn bị hủy. Trả lượt là đặt
+`voucher_redemptions.released_at` và giảm `used_count`, mỗi dòng đúng một lần.
+
+**Snapshot.** `voucher_redemptions` lưu `code`, `name`, `discount_type`, `amount` lúc đặt
+hàng, nên Admin hay Seller sửa mã sau đó không làm thay đổi đơn cũ. Mã sàn có
+`seller_order_id = NULL`; mã shop gắn với seller order của cửa hàng đó.
 
 ## 5. Trạng thái đơn hàng và thanh toán
 
@@ -414,6 +506,8 @@ stateDiagram-v2
 | `seller_status` | PENDING, APPROVED, REJECTED, SUSPENDED |
 | `product_status` | DRAFT, ACTIVE, HIDDEN, BANNED |
 | `payment_method` | COD, VNPAY |
+| `voucher_scope` | PLATFORM, SHOP |
+| `voucher_discount_type` | FIXED_AMOUNT, PERCENTAGE, FREE_SHIPPING |
 | `roles.name` | CUSTOMER, SELLER, ADMIN |
 
 ## 6. Ràng buộc toàn vẹn
@@ -437,6 +531,8 @@ stateDiagram-v2
 | `seller_orders` | `code`; `(order_id, store_id)` | Mỗi store một phần đơn |
 | `payments` | `provider_txn_id` | Chống ghi nhận trùng giao dịch |
 | `reviews` | `order_item_id` | Mỗi lần mua một review |
+| `vouchers` | `code` | Mã nhập ở checkout, chung cho cả mã sàn và mã shop |
+| `voucher_redemptions` | `(order_id, voucher_id)` | Một mã chỉ áp một lần trong một đơn |
 
 Ngoài ra có hai partial unique index, viết bằng SQL trong migration vì Prisma schema chưa mô tả được:
 
@@ -462,6 +558,11 @@ Cũng thêm bằng SQL trong migration:
 | `order_items` | `quantity > 0`, `unit_price >= 0` |
 | `reviews` | `rating BETWEEN 1 AND 5` |
 | `orders`, `seller_orders`, `payments` | Các cột tiền `>= 0` |
+| `orders`, `seller_orders` | `total = subtotal + shipping_fee - shop_discount - platform_discount` |
+| `vouchers` | Mã sàn không có `store_id`, mã shop phải có; `code` khớp `^[A-Z0-9]{4,20}$` |
+| `vouchers` | Theo `discount_type`: FIXED_AMOUNT có `discount_value > 0` và không có `max_discount`; PERCENTAGE có `discount_value` 1–100; FREE_SHIPPING có `discount_value = 0` |
+| `vouchers` | `max_discount > 0`, `per_user_limit >= 1`, `usage_limit >= 1`, `0 <= used_count <= usage_limit`, `ends_at > starts_at` |
+| `voucher_redemptions` | `amount > 0`; mã sàn không gắn seller order, mã shop phải gắn |
 
 `CHECK (quantity >= 0)` trên `inventory` là lớp bảo vệ cuối cùng: kể cả khi code có lỗi, database vẫn từ chối tồn kho âm.
 
@@ -504,6 +605,10 @@ PostgreSQL tự tạo index cho primary key và unique constraint, nhưng **khô
 | `payments` | `(status, expires_at)` | Cron tìm payment hết hạn |
 | `reviews` | `(product_id, created_at DESC)` | Review của sản phẩm |
 | `notifications` | `(user_id, is_read, created_at DESC)` | Danh sách và đếm chưa đọc |
+| `vouchers` | `(scope, is_active, ends_at)` | Danh sách mã sàn còn dùng được ở checkout |
+| `vouchers` | `(store_id, created_at DESC)` | Seller xem mã của mình; mã shop còn dùng được |
+| `voucher_redemptions` | `(voucher_id, user_id)` | Đếm lượt dùng của một khách |
+| `voucher_redemptions` | `(seller_order_id)` | Trả lượt khi hủy seller order |
 
 Index tìm kiếm cần migration SQL thủ công:
 

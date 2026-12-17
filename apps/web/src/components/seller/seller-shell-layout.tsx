@@ -10,6 +10,7 @@ import {
   RefreshCw,
   ShoppingBag,
   Store,
+  Ticket,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -283,6 +284,7 @@ function SellerShellContent({ children }: { children: ReactNode }) {
       icon: ShoppingBag,
       badge: overviewQuery.data?.pendingOrderCount,
     },
+    { label: "Mã giảm giá", href: "/seller/vouchers", icon: Ticket },
     { label: "Cửa hàng", href: "/seller/store", icon: Store },
   ];
 

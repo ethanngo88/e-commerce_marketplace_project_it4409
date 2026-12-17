@@ -10,11 +10,14 @@ import {
   ProductStatus,
   SellerOrderStatus,
   SellerStatus,
+  VoucherDiscountType,
+  VoucherScope,
 } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { PaymentsService } from '../payments/payments.service';
 import { UsersService } from '../users/users.service';
+import { VouchersService } from '../vouchers/vouchers.service';
 import {
   QueryOrdersDto,
   QuerySellerOrdersDto,
@@ -29,6 +32,7 @@ describe('OrdersService', () => {
   let users: DeepMockProxy<UsersService>;
   let config: ConfigService;
   let events: DeepMockProxy<EventEmitter2>;
+  let vouchers: DeepMockProxy<VouchersService>;
   let service: OrdersService;
 
   const userId = 'user-1';
@@ -78,9 +82,12 @@ describe('OrdersService', () => {
     shippingAddress: '12 Tạ Quang Bửu, Bách Khoa, Hai Bà Trưng, Hà Nội',
     subtotal: 400000,
     shippingFee: 60000,
+    shopDiscount: 0,
+    platformDiscount: 0,
     total: 460000,
     note: null,
     createdAt: new Date('2026-12-08T08:00:00.000Z'),
+    voucherRedemptions: [],
     payments: [{ id: 'pay-1', status: PaymentStatus.PENDING, expiresAt: null }],
     sellerOrders: [
       {
@@ -89,6 +96,8 @@ describe('OrdersService', () => {
         status: SellerOrderStatus.PENDING,
         subtotal: 150000,
         shippingFee: 30000,
+        shopDiscount: 0,
+        platformDiscount: 0,
         total: 180000,
         cancelReason: null,
         confirmedAt: null,
@@ -123,6 +132,7 @@ describe('OrdersService', () => {
     payments = mockDeep<PaymentsService>();
     users = mockDeep<UsersService>();
     events = mockDeep<EventEmitter2>();
+    vouchers = mockDeep<VouchersService>();
     config = new ConfigService({ SHIPPING_FEE_PER_SELLER_ORDER: 30000 });
 
     prisma.$transaction.mockImplementation(
@@ -131,6 +141,8 @@ describe('OrdersService', () => {
     prisma.$queryRaw.mockResolvedValue([{ id: 'order-1' }] as never);
     inventory.decreaseMany.mockResolvedValue(undefined);
     inventory.increaseMany.mockResolvedValue(undefined);
+    // Đơn không có voucher: không có lượt nào để trả khi hủy.
+    prisma.voucherRedemption.findMany.mockResolvedValue([]);
 
     service = new OrdersService(
       prisma,
@@ -139,6 +151,7 @@ describe('OrdersService', () => {
       users,
       config,
       events,
+      vouchers,
     );
   });
 
@@ -426,6 +439,248 @@ describe('OrdersService', () => {
         code: ErrorCode.ITEMS_NOT_AVAILABLE,
         status: 400,
       });
+    });
+  });
+
+  describe('vouchers at checkout', () => {
+    const platformTerms = {
+      id: 'v-platform',
+      code: 'SAN10',
+      name: 'Sàn giảm 10%',
+      scope: VoucherScope.PLATFORM,
+      storeId: null,
+      discountType: VoucherDiscountType.PERCENTAGE,
+      discountValue: 10,
+      maxDiscount: null,
+      minOrderValue: 0,
+    };
+    const shopTerms = {
+      id: 'v-shop',
+      code: 'SHOP50K',
+      name: 'Shop giảm 50K',
+      scope: VoucherScope.SHOP,
+      storeId: 'store-1',
+      discountType: VoucherDiscountType.FIXED_AMOUNT,
+      discountValue: 50000,
+      maxDiscount: null,
+      minOrderValue: 0,
+    };
+    const cart = () => [
+      makeCartItem('ci-1', 'store-1', 'var-1', 150000, 2),
+      makeCartItem('ci-2', 'store-2', 'var-2', 250000, 1),
+    ];
+
+    const setupCreate = () => {
+      users.findAddressForUser.mockResolvedValue({
+        id: addressId,
+        recipientName: 'Nguyễn Văn A',
+        phone: '0901234567',
+        province: 'Hà Nội',
+        district: 'Hai Bà Trưng',
+        ward: 'Bách Khoa',
+        street: '12 Tạ Quang Bửu',
+        isDefault: true,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      prisma.cartItem.findMany.mockResolvedValue(cart() as never);
+      prisma.order.create.mockResolvedValue({
+        id: 'order-1',
+        code: 'ORD-20261208-ABC123',
+      } as never);
+      prisma.sellerOrder.create
+        .mockResolvedValueOnce({
+          id: 'so-1',
+          code: 'ORD-20261208-ABC123-1',
+          storeId: 'store-1',
+          total: 255000,
+        } as never)
+        .mockResolvedValueOnce({
+          id: 'so-2',
+          code: 'ORD-20261208-ABC123-2',
+          storeId: 'store-2',
+          total: 255000,
+        } as never);
+      payments.createInitialPayment.mockResolvedValue({
+        payment: {} as never,
+        paymentUrl: null,
+      });
+      prisma.cartItem.deleteMany.mockResolvedValue({ count: 2 });
+      prisma.order.findUniqueOrThrow.mockResolvedValue(
+        makeOrderDetailRow() as never,
+      );
+    };
+
+    it('should not touch vouchers when no code is sent', async () => {
+      prisma.cartItem.findMany.mockResolvedValue(cart() as never);
+
+      const res = await service.preview(userId, {
+        cartItemIds: ['ci-1', 'ci-2'],
+      });
+
+      expect(vouchers.resolveForCheckout).not.toHaveBeenCalled();
+      expect(res).toMatchObject({
+        shopDiscount: 0,
+        platformDiscount: 0,
+        total: 610000,
+        platformVoucher: null,
+      });
+      expect(res.groups.map((g) => g.shopVoucher)).toEqual([null, null]);
+    });
+
+    it('should price the preview with shop and platform vouchers', async () => {
+      prisma.cartItem.findMany.mockResolvedValue(cart() as never);
+      vouchers.resolveForCheckout.mockResolvedValue({
+        platform: platformTerms,
+        shop: new Map([['store-1', shopTerms]]),
+      });
+
+      const res = await service.preview(userId, {
+        cartItemIds: ['ci-1', 'ci-2'],
+        voucherCodes: ['SAN10', 'SHOP50K'],
+      });
+
+      expect(vouchers.resolveForCheckout).toHaveBeenCalledWith(
+        prisma,
+        userId,
+        ['SAN10', 'SHOP50K'],
+        ['store-1', 'store-2'],
+        expect.any(Date),
+      );
+      // Shop 1: 300.000 - 50.000 = 250.000; shop 2: 250.000 → sàn 10% = 50.000 chia 25.000/25.000.
+      expect(res.groups[0]).toMatchObject({
+        shopDiscount: 50000,
+        platformDiscount: 25000,
+        total: 255000,
+        shopVoucher: { code: 'SHOP50K', amount: 50000 },
+      });
+      expect(res.groups[1]).toMatchObject({
+        shopDiscount: 0,
+        platformDiscount: 25000,
+        total: 255000,
+        shopVoucher: null,
+      });
+      expect(res).toMatchObject({
+        subtotal: 550000,
+        shippingFee: 60000,
+        shopDiscount: 50000,
+        platformDiscount: 50000,
+        total: 510000,
+        platformVoucher: { code: 'SAN10', scope: 'PLATFORM', amount: 50000 },
+      });
+    });
+
+    it('should store discounts, reserve uses, record redemptions and charge the discounted total', async () => {
+      setupCreate();
+      vouchers.resolveForCheckout.mockResolvedValue({
+        platform: platformTerms,
+        shop: new Map([['store-1', shopTerms]]),
+      });
+
+      await service.create(
+        userId,
+        {
+          cartItemIds: ['ci-1', 'ci-2'],
+          addressId,
+          paymentMethod: PaymentMethod.COD,
+          voucherCodes: ['SAN10', 'SHOP50K'],
+        },
+        '127.0.0.1',
+      );
+
+      expect(vouchers.resolveForCheckout).toHaveBeenCalledWith(
+        prisma,
+        userId,
+        ['SAN10', 'SHOP50K'],
+        ['store-1', 'store-2'],
+        expect.any(Date),
+      );
+      expect(vouchers.reserve).toHaveBeenCalledWith(
+        prisma,
+        [
+          expect.objectContaining({ voucher: shopTerms, amount: 50000 }),
+          expect.objectContaining({ voucher: platformTerms, amount: 50000 }),
+        ],
+        expect.any(Date),
+      );
+      expect(prisma.order.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            subtotal: 550000,
+            shippingFee: 60000,
+            shopDiscount: 50000,
+            platformDiscount: 50000,
+            total: 510000,
+          }),
+        }),
+      );
+      expect(prisma.sellerOrder.create).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          data: expect.objectContaining({
+            storeId: 'store-1',
+            shopDiscount: 50000,
+            platformDiscount: 25000,
+            total: 255000,
+          }),
+        }),
+      );
+      expect(prisma.voucherRedemption.createMany).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            voucherId: 'v-shop',
+            orderId: 'order-1',
+            sellerOrderId: 'so-1',
+            userId,
+            scope: VoucherScope.SHOP,
+            amount: 50000,
+          }),
+          expect.objectContaining({
+            voucherId: 'v-platform',
+            sellerOrderId: null,
+            scope: VoucherScope.PLATFORM,
+            amount: 50000,
+          }),
+        ],
+      });
+      expect(payments.createInitialPayment).toHaveBeenCalledWith(
+        prisma,
+        expect.objectContaining({ amount: 510000 }),
+      );
+    });
+
+    it('should refuse VNPay below the gateway minimum before reserving vouchers or stock', async () => {
+      setupCreate();
+      prisma.cartItem.findMany.mockResolvedValue([
+        makeCartItem('ci-1', 'store-1', 'var-1', 20000, 1),
+      ] as never);
+      vouchers.resolveForCheckout.mockResolvedValue({
+        platform: {
+          ...platformTerms,
+          discountType: VoucherDiscountType.FREE_SHIPPING,
+          discountValue: 0,
+        },
+        shop: new Map([['store-1', { ...shopTerms, discountValue: 20000 }]]),
+      });
+
+      await expect(
+        service.create(
+          userId,
+          {
+            cartItemIds: ['ci-1'],
+            addressId,
+            paymentMethod: PaymentMethod.VNPAY,
+            voucherCodes: ['SAN10', 'SHOP50K'],
+          },
+          '127.0.0.1',
+        ),
+      ).rejects.toMatchObject({
+        code: ErrorCode.PAYMENT_AMOUNT_TOO_LOW,
+        status: 400,
+      });
+      expect(vouchers.reserve).not.toHaveBeenCalled();
+      expect(inventory.decreaseMany).not.toHaveBeenCalled();
+      expect(prisma.order.create).not.toHaveBeenCalled();
     });
   });
 
@@ -771,7 +1026,10 @@ describe('OrdersService', () => {
       status,
       subtotal: 150000,
       shippingFee: 30000,
+      shopDiscount: 0,
+      platformDiscount: 0,
       total: 180000,
+      voucherRedemptions: [],
       cancelReason: null,
       confirmedAt: null,
       shippedAt: null,

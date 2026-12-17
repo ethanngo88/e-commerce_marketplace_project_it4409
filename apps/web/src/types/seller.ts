@@ -167,7 +167,13 @@ export interface SellerOrder {
   paymentMethod: PaymentMethod;
   subtotal: number;
   shippingFee: number;
+  /** Giảm từ mã của shop (shop chịu). */
+  shopDiscount: number;
+  /** Giảm từ mã của sàn (sàn trả lại cho shop). */
+  platformDiscount: number;
+  /** Khách trả cho phần đơn. */
   total: number;
+  shopVoucherCode: string | null;
   shipping: {
     name: string;
     phone: string;

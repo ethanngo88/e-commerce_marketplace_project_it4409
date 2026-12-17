@@ -2,7 +2,8 @@
  * Seed data (T-09). Chạy: `npx prisma db seed` trong thư mục apps/api.
  *
  * - Development/test: roles, Admin, cây danh mục, 2 seller đã duyệt kèm store và
- *   sản phẩm, 1 customer có địa chỉ (tài khoản test ở doc 08 mục 5).
+ *   sản phẩm, 1 customer có địa chỉ (tài khoản test ở doc 08 mục 5), và vài mã
+ *   giảm giá của sàn và của shop (`SEED_VOUCHERS`).
  * - NODE_ENV=production: chỉ roles, Admin và danh mục (doc 09 mục 6.2).
  *
  * Chạy lại nhiều lần không lỗi: mỗi bản ghi chỉ được tạo khi chưa có (tìm theo
@@ -21,6 +22,7 @@ import {
   PrismaClient,
   ProductStatus,
   SellerStatus,
+  VoucherScope,
 } from '../src/generated/prisma/client';
 import {
   CATEGORY_TREE,
@@ -29,6 +31,7 @@ import {
   RoleName,
   SEED_CUSTOMER,
   SEED_SELLERS,
+  SEED_VOUCHERS,
   SeedProduct,
   SeedUser,
 } from './seed-data';
@@ -167,6 +170,17 @@ function assertSeedDataValid(): void {
     errors.push(
       `Chỉ có ${activeCount} sản phẩm ACTIVE, cần ít nhất ${MIN_ACTIVE_PRODUCTS}`,
     );
+  }
+
+  for (const voucher of SEED_VOUCHERS) {
+    if (!/^[A-Z0-9]{4,20}$/.test(voucher.code)) {
+      errors.push(`Voucher ${voucher.code}: mã phải gồm 4–20 ký tự A–Z, 0–9`);
+    }
+    if (voucher.storeSlug !== null && !storeSlugs.has(voucher.storeSlug)) {
+      errors.push(
+        `Voucher ${voucher.code}: không có cửa hàng ${voucher.storeSlug}`,
+      );
+    }
   }
 
   if (errors.length > 0) {
@@ -459,6 +473,42 @@ async function seedCustomer(
   track(stats, 'Địa chỉ', addressCount === 0);
 }
 
+/** Tạo mã giảm giá mẫu còn thiếu; mã đã có (kể cả đã sửa hoặc hết hạn) giữ nguyên. */
+async function seedVouchers(prisma: PrismaClient, stats: Stats): Promise<void> {
+  const dayMs = 24 * 60 * 60 * 1000;
+  for (const definition of SEED_VOUCHERS) {
+    const existing = await prisma.voucher.findUnique({
+      where: { code: definition.code },
+      select: { id: true },
+    });
+    if (!existing) {
+      const store = definition.storeSlug
+        ? await prisma.store.findUniqueOrThrow({
+            where: { slug: definition.storeSlug },
+            select: { id: true },
+          })
+        : null;
+      await prisma.voucher.create({
+        data: {
+          code: definition.code,
+          name: definition.name,
+          scope: store ? VoucherScope.SHOP : VoucherScope.PLATFORM,
+          storeId: store?.id ?? null,
+          discountType: definition.discountType,
+          discountValue: definition.discountValue,
+          maxDiscount: definition.maxDiscount,
+          minOrderValue: definition.minOrderValue,
+          usageLimit: definition.usageLimit,
+          perUserLimit: definition.perUserLimit,
+          startsAt: new Date(Date.now() - dayMs),
+          endsAt: new Date(Date.now() + 365 * dayMs),
+        },
+      });
+    }
+    track(stats, 'Mã giảm giá', !existing);
+  }
+}
+
 // ---------------------------------------------------------------------------
 
 async function main(): Promise<void> {
@@ -506,6 +556,7 @@ async function main(): Promise<void> {
         rounds,
       );
       await seedCustomer(prisma, stats, roleIds, userPassword, rounds);
+      await seedVouchers(prisma, stats);
     }
   } finally {
     await prisma.$disconnect();

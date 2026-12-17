@@ -76,6 +76,22 @@ enum PaymentStatus {
   @@map("payment_status")
 }
 
+/// Ai phát hành voucher: sàn (Admin) hay một cửa hàng (Seller).
+enum VoucherScope {
+  PLATFORM
+  SHOP
+
+  @@map("voucher_scope")
+}
+
+enum VoucherDiscountType {
+  FIXED_AMOUNT
+  PERCENTAGE
+  FREE_SHIPPING
+
+  @@map("voucher_discount_type")
+}
+
 // ============================================================================
 // 1. AUTH & USERS
 // ============================================================================
@@ -91,14 +107,15 @@ model User {
   createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz()
 
-  userRoles     UserRole[]
-  refreshTokens RefreshToken[]
-  addresses     Address[]
-  seller        Seller?
-  cart          Cart?
-  orders        Order[]
-  reviews       Review[]
-  notifications Notification[]
+  userRoles          UserRole[]
+  refreshTokens      RefreshToken[]
+  addresses          Address[]
+  seller             Seller?
+  cart               Cart?
+  orders             Order[]
+  reviews            Review[]
+  notifications      Notification[]
+  voucherRedemptions VoucherRedemption[]
 
   @@map("users")
 }
@@ -191,6 +208,7 @@ model Store {
   seller       Seller        @relation(fields: [sellerId], references: [id], onDelete: Restrict)
   products     Product[]
   sellerOrders SellerOrder[]
+  vouchers     Voucher[]
 
   @@map("stores")
 }
@@ -333,24 +351,30 @@ model CartItem {
 // ============================================================================
 
 model Order {
-  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  code            String        @unique @db.VarChar(50)
-  customerId      String        @map("customer_id") @db.Uuid
-  status          OrderStatus
-  paymentMethod   PaymentMethod @map("payment_method")
-  shippingName    String        @map("shipping_name") @db.VarChar(100)
-  shippingPhone   String        @map("shipping_phone") @db.VarChar(20)
-  shippingAddress String        @map("shipping_address") @db.Text
-  subtotal        Int
-  shippingFee     Int           @map("shipping_fee")
-  total           Int
-  note            String?       @db.Text
-  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz()
-  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz()
+  id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code             String        @unique @db.VarChar(50)
+  customerId       String        @map("customer_id") @db.Uuid
+  status           OrderStatus
+  paymentMethod    PaymentMethod @map("payment_method")
+  shippingName     String        @map("shipping_name") @db.VarChar(100)
+  shippingPhone    String        @map("shipping_phone") @db.VarChar(20)
+  shippingAddress  String        @map("shipping_address") @db.Text
+  subtotal         Int
+  shippingFee      Int           @map("shipping_fee")
+  /// Tổng giảm giá từ voucher của các shop (shop chịu).
+  shopDiscount     Int           @default(0) @map("shop_discount")
+  /// Giảm giá từ voucher của sàn (sàn chịu).
+  platformDiscount Int           @default(0) @map("platform_discount")
+  /// Số tiền khách trả = subtotal + shippingFee - shopDiscount - platformDiscount.
+  total            Int
+  note             String?       @db.Text
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz()
 
-  customer     User          @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  sellerOrders SellerOrder[]
-  payments     Payment[]
+  customer           User                @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  sellerOrders       SellerOrder[]
+  payments           Payment[]
+  voucherRedemptions VoucherRedemption[]
 
   @@index([customerId, createdAt(sort: Desc)])
   @@index([status, createdAt(sort: Desc)])
@@ -358,26 +382,32 @@ model Order {
 }
 
 model SellerOrder {
-  id           String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  code         String            @unique @db.VarChar(50)
-  orderId      String            @map("order_id") @db.Uuid
-  storeId      String            @map("store_id") @db.Uuid
-  status       SellerOrderStatus @default(PENDING)
-  subtotal     Int
-  shippingFee  Int               @map("shipping_fee")
-  total        Int
-  cancelReason String?           @map("cancel_reason") @db.Text
-  confirmedAt  DateTime?         @map("confirmed_at") @db.Timestamptz()
-  shippedAt    DateTime?         @map("shipped_at") @db.Timestamptz()
-  deliveredAt  DateTime?         @map("delivered_at") @db.Timestamptz()
-  completedAt  DateTime?         @map("completed_at") @db.Timestamptz()
-  cancelledAt  DateTime?         @map("cancelled_at") @db.Timestamptz()
-  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz()
-  updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz()
+  id               String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code             String            @unique @db.VarChar(50)
+  orderId          String            @map("order_id") @db.Uuid
+  storeId          String            @map("store_id") @db.Uuid
+  status           SellerOrderStatus @default(PENDING)
+  subtotal         Int
+  shippingFee      Int               @map("shipping_fee")
+  /// Giảm giá từ voucher của chính shop này.
+  shopDiscount     Int               @default(0) @map("shop_discount")
+  /// Phần voucher của sàn phân bổ cho phần đơn này; sàn trả lại cho shop.
+  platformDiscount Int               @default(0) @map("platform_discount")
+  /// Số tiền khách trả cho phần đơn = subtotal + shippingFee - shopDiscount - platformDiscount.
+  total            Int
+  cancelReason     String?           @map("cancel_reason") @db.Text
+  confirmedAt      DateTime?         @map("confirmed_at") @db.Timestamptz()
+  shippedAt        DateTime?         @map("shipped_at") @db.Timestamptz()
+  deliveredAt      DateTime?         @map("delivered_at") @db.Timestamptz()
+  completedAt      DateTime?         @map("completed_at") @db.Timestamptz()
+  cancelledAt      DateTime?         @map("cancelled_at") @db.Timestamptz()
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz()
 
-  order Order       @relation(fields: [orderId], references: [id], onDelete: Restrict)
-  store Store       @relation(fields: [storeId], references: [id], onDelete: Restrict)
-  items OrderItem[]
+  order              Order               @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  store              Store               @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  items              OrderItem[]
+  voucherRedemptions VoucherRedemption[]
 
   @@unique([orderId, storeId])
   @@index([storeId, status, createdAt(sort: Desc)])
@@ -427,6 +457,73 @@ model Payment {
   @@index([orderId])
   @@index([status, expiresAt])
   @@map("payments")
+}
+
+// ============================================================================
+// 5b. VOUCHERS
+// ============================================================================
+
+/// Mã giảm giá. Mã viết hoa và duy nhất trên toàn sàn, nên chỉ cần mã là biết phạm vi.
+/// - FIXED_AMOUNT: discountValue là số tiền giảm (VND).
+/// - PERCENTAGE: discountValue là phần trăm (1–100), maxDiscount là mức giảm tối đa.
+/// - FREE_SHIPPING: giảm phí vận chuyển, tối đa maxDiscount (null = miễn toàn bộ); discountValue = 0.
+model Voucher {
+  id            String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code          String              @unique @db.VarChar(20)
+  scope         VoucherScope
+  /// Bắt buộc với SHOP, null với PLATFORM.
+  storeId       String?             @map("store_id") @db.Uuid
+  name          String              @db.VarChar(100)
+  discountType  VoucherDiscountType @map("discount_type")
+  discountValue Int                 @map("discount_value")
+  maxDiscount   Int?                @map("max_discount")
+  /// So với tạm tính (tiền hàng trước giảm giá) của phần đơn (SHOP) hoặc cả đơn (PLATFORM).
+  minOrderValue Int                 @default(0) @map("min_order_value")
+  /// Tổng số lượt dùng; null = không giới hạn.
+  usageLimit    Int?                @map("usage_limit")
+  perUserLimit  Int                 @default(1) @map("per_user_limit")
+  /// Số lượt đang được giữ bởi các đơn chưa hủy.
+  usedCount     Int                 @default(0) @map("used_count")
+  startsAt      DateTime            @map("starts_at") @db.Timestamptz()
+  endsAt        DateTime            @map("ends_at") @db.Timestamptz()
+  isActive      Boolean             @default(true) @map("is_active")
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt     DateTime            @updatedAt @map("updated_at") @db.Timestamptz()
+
+  store       Store?              @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  redemptions VoucherRedemption[]
+
+  @@index([scope, isActive, endsAt])
+  @@index([storeId, createdAt(sort: Desc)])
+  @@map("vouchers")
+}
+
+/// Một lần dùng voucher trong một đơn. Lưu lại mã, tên và số tiền giảm tại thời điểm đặt.
+/// releasedAt khác null khi đơn (PLATFORM) hoặc phần đơn của shop (SHOP) bị hủy và lượt dùng đã được trả lại.
+model VoucherRedemption {
+  id            String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  voucherId     String              @map("voucher_id") @db.Uuid
+  orderId       String              @map("order_id") @db.Uuid
+  /// Phần đơn được giảm (chỉ voucher SHOP).
+  sellerOrderId String?             @map("seller_order_id") @db.Uuid
+  userId        String              @map("user_id") @db.Uuid
+  scope         VoucherScope
+  code          String              @db.VarChar(20)
+  name          String              @db.VarChar(100)
+  discountType  VoucherDiscountType @map("discount_type")
+  amount        Int
+  releasedAt    DateTime?           @map("released_at") @db.Timestamptz()
+  createdAt     DateTime            @default(now()) @map("created_at") @db.Timestamptz()
+
+  voucher     Voucher      @relation(fields: [voucherId], references: [id], onDelete: Restrict)
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  sellerOrder SellerOrder? @relation(fields: [sellerOrderId], references: [id], onDelete: Restrict)
+  user        User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([orderId, voucherId])
+  @@index([voucherId, userId])
+  @@index([sellerOrderId])
+  @@map("voucher_redemptions")
 }
 
 // ============================================================================

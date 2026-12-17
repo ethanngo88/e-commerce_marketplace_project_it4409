@@ -408,7 +408,7 @@ export class SellersService {
           status: 'COMPLETED',
           completedAt: { gte: fromDate, lte: toDate },
         },
-        _sum: { total: true },
+        _sum: { total: true, platformDiscount: true },
       }),
       this.prisma.sellerOrder.count({
         where: {
@@ -435,7 +435,10 @@ export class SellersService {
     ]);
 
     return {
-      revenue: completedAgg._sum.total ?? 0,
+      // Shop nhận tiền khách trả cộng phần mã của sàn (sàn trả lại cho shop).
+      revenue:
+        (completedAgg._sum.total ?? 0) +
+        (completedAgg._sum.platformDiscount ?? 0),
       orderCount,
       pendingOrderCount,
       productCount,
@@ -464,7 +467,7 @@ export class SellersService {
     >(Prisma.sql`
       SELECT
         to_char(completed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS date,
-        COALESCE(SUM(total), 0)::bigint AS revenue,
+        COALESCE(SUM(total + platform_discount), 0)::bigint AS revenue,
         COUNT(*)::bigint AS order_count
       FROM seller_orders
       WHERE store_id = ${storeId}::uuid
