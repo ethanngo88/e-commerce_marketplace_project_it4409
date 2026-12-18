@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { env } from './env';
 
 /** Hậu tố duy nhất cho mỗi lần chạy, để test chạy lại nhiều lần trên cùng database. */
@@ -20,6 +20,23 @@ export const PNG_1X1 = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
   'base64',
 );
+
+/**
+ * Phần nội dung chính (thẻ <main>) của trang. Dùng nó thay cho `page` khi tìm phần tử
+ * trên các trang mà server stream nội dung (trang chủ, danh sách sản phẩm, chi tiết
+ * sản phẩm, cửa hàng) và được mở bằng `page.goto`.
+ *
+ * React gửi phần nội dung stream về sau trong một `<div hidden id="S:n">` ở cuối
+ * `<body>`, rồi chuyển nó vào đúng chỗ. Khi React đã render chính phần đó ở client
+ * trước (ví dụ ngay sau khi khôi phục phiên đăng nhập), bản HTML stream đôi khi bị bỏ
+ * lại trong thẻ ẩn này. Người dùng không thấy nó, nhưng `page.getByTestId` tìm trên cả
+ * trang vẫn khớp, nên locator khớp 2 phần tử và vi phạm strict mode (E2E-02 và E2E-07
+ * từng hỏng ở CI vì vậy). Thẻ ẩn nằm ngoài <main>, nên tìm trong <main> chỉ khớp phần
+ * người dùng đang thấy.
+ */
+export function mainContent(page: Page): Locator {
+  return page.getByRole('main');
+}
 
 export async function loginViaUi(
   page: Page,
