@@ -54,6 +54,10 @@ Không có mật khẩu nào được ghi trong code. Test đọc theo thứ t�
 | `SEED_ADMIN_PASSWORD` | (bắt buộc) | |
 | `SEED_USER_PASSWORD` | (bắt buộc) | Mật khẩu chung của seller1, seller2, customer@example.com |
 
+## Tìm phần tử trên trang có stream
+
+Trang chủ, danh sách sản phẩm, chi tiết sản phẩm và trang cửa hàng được server stream nội dung. Khi mở các trang này bằng `page.goto`, React đôi khi để lại một bản HTML cũ của nội dung trong `<div hidden id="S:n">` ở cuối `<body>`. Người dùng không thấy bản này, nhưng `page.getByTestId(...)` vẫn khớp cả nó nên báo lỗi strict mode. Lỗi này từng làm E2E-02 và E2E-07 hỏng ở CI. Vì vậy, tìm nội dung trang qua `mainContent(page)` trong `support/helpers.ts`, tức thẻ `<main>`. Phần tử ở header thì vẫn dùng `page`.
+
 ## Cloudinary và E2E-03
 
 Bước upload ảnh của E2E-03 cần Cloudinary thật. Khi `CLOUDINARY_*` trong `apps/api/.env` còn trống, API trả 503 và test đánh dấu **skip** phần "upload ảnh → đăng bán → tìm thấy ở trang công khai", kèm lý do trong báo cáo. Phần gửi hồ sơ, Admin duyệt và tạo sản phẩm vẫn chạy. Điền 3 khóa Cloudinary rồi `docker compose up -d` lại để chạy đủ kịch bản.

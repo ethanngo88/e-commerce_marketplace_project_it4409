@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { randomPassword, uniqueEmail } from '../support/helpers';
+import { mainContent, randomPassword, uniqueEmail } from '../support/helpers';
 
 /**
  * E2E-02 – Đăng ký và mua hàng COD:
@@ -39,8 +39,8 @@ test('E2E-02: a new customer registers and checks out a two-store cart with COD'
   // Hai sản phẩm của hai store khác nhau.
   for (const slug of ['ao-thun-cotton-basic', 'sac-nhanh-20w-usb-c']) {
     await page.goto(`/products/${slug}`);
-    await page.getByTestId('add-to-cart-button').click();
-    await expect(page.getByTestId('product-cart-feedback')).toContainText(
+    await mainContent(page).getByTestId('add-to-cart-button').click();
+    await expect(mainContent(page).getByTestId('product-cart-feedback')).toContainText(
       'Đã thêm',
     );
   }
