@@ -31,6 +31,7 @@ export const NotificationType = {
   PAYMENT_SUCCEEDED: 'PAYMENT_SUCCEEDED',
   PAYMENT_FAILED: 'PAYMENT_FAILED',
   STORE_NEW_PRODUCT: 'STORE_NEW_PRODUCT',
+  SYSTEM_ANNOUNCEMENT: 'SYSTEM_ANNOUNCEMENT',
 } as const;
 
 export type NotificationTypeValue =

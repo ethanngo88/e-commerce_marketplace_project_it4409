@@ -13,6 +13,10 @@ describe('Categories API (e2e)', () => {
 
   const prismaMock = {
     checkConnection: jest.fn().mockResolvedValue(true),
+    // Nhật ký thao tác Admin (AdminAuditInterceptor) ghi sau mỗi thao tác thành công.
+    adminAuditLog: {
+      create: jest.fn(),
+    },
     category: {
       findMany: jest.fn(),
       findUnique: jest.fn(),

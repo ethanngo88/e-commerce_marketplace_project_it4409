@@ -17,6 +17,11 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import {
+  AuditAction,
+  AuditLog,
+  AuditTarget,
+} from '../../common/audit/audit-log.decorator';
 import { Role } from '../../common/auth/auth-user';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { AppException, ErrorCode } from '../../common/errors/error-codes';
@@ -56,6 +61,10 @@ export class AdminVouchersController {
   }
 
   @Post()
+  @AuditLog({
+    action: AuditAction.VOUCHER_CREATED,
+    targetType: AuditTarget.VOUCHER,
+  })
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Tạo mã giảm giá của sàn' })
   @ApiResponse({ status: 201, type: VoucherDto })
@@ -66,6 +75,10 @@ export class AdminVouchersController {
   }
 
   @Patch(':id')
+  @AuditLog({
+    action: AuditAction.VOUCHER_UPDATED,
+    targetType: AuditTarget.VOUCHER,
+  })
   @ApiOperation({ summary: 'Sửa mã giảm giá của sàn (không đổi được mã)' })
   @ApiResponse({ status: 200, type: VoucherDto })
   @ApiResponse({ status: 404, description: 'VOUCHER_NOT_FOUND' })
@@ -77,6 +90,10 @@ export class AdminVouchersController {
   }
 
   @Delete(':id')
+  @AuditLog({
+    action: AuditAction.VOUCHER_DELETED,
+    targetType: AuditTarget.VOUCHER,
+  })
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Xóa mã giảm giá của sàn chưa từng được dùng' })
   @ApiResponse({ status: 204 })

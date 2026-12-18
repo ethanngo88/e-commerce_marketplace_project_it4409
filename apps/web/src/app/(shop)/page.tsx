@@ -8,7 +8,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { api } from "@/lib/api";
+import { DEFAULT_BANNERS } from "@/lib/default-banners";
 import { SITE_DESCRIPTION, SITE_NAME } from "@/lib/site";
+import type { PublicBanner } from "@/types/admin";
 import type { CategoryTreeItem, ProductSummary } from "@/types/shop";
 
 export const metadata: Metadata = {
@@ -22,6 +24,21 @@ export const metadata: Metadata = {
     url: "/",
   },
 };
+
+/** Banner do Admin quản lý; API lỗi thì dùng bộ banner mặc định để trang chủ không trống. */
+async function HomePromo() {
+  let banners: PublicBanner[];
+  try {
+    banners = await api.get<PublicBanner[]>("/banners", { cache: "no-store" });
+  } catch {
+    banners = DEFAULT_BANNERS;
+  }
+  return <PromoBanner banners={banners} />;
+}
+
+function PromoSkeleton() {
+  return <div className="h-72 animate-pulse rounded-2xl bg-muted md:h-64" />;
+}
 
 async function HomeCategories() {
   let categories: CategoryTreeItem[] = [];
@@ -205,7 +222,9 @@ export default function HomePage() {
         </Suspense>
       </section>
 
-      <PromoBanner />
+      <Suspense fallback={<PromoSkeleton />}>
+        <HomePromo />
+      </Suspense>
 
       <section className="flex flex-col gap-4">
         <div className="flex items-center justify-between">

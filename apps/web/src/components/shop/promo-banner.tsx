@@ -2,6 +2,7 @@
 
 import {
   ArrowRight,
+  BadgePercent,
   BatteryCharging,
   Bookmark,
   BookOpen,
@@ -9,6 +10,7 @@ import {
   ChartLine,
   ChevronLeft,
   ChevronRight,
+  Gift,
   Headphones,
   Library,
   type LucideIcon,
@@ -19,7 +21,9 @@ import {
   ShoppingBag,
   Sparkles,
   Store,
+  Tag,
 } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import {
   type FocusEvent,
@@ -31,79 +35,48 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { getSafeRedirect } from "@/lib/safe-redirect";
 import { cn } from "@/lib/utils";
+import type { BannerTheme, PublicBanner } from "@/types/admin";
 
 /**
- * Carousel banner quảng cáo tĩnh trên trang chủ, tự chuyển slide mỗi 6 giây.
+ * Carousel banner quảng cáo trên trang chủ, tự chuyển slide mỗi 6 giây.
  *
- * - Nội dung cố định trong `SLIDES`: thêm, bớt hay sửa slide rồi deploy lại.
- * - Dựng bằng CSS + icon, không dùng ảnh: không cần bản quyền ảnh và không làm
- *   chậm LCP (NFR-02).
- * - Không ghi mức giảm giá: hệ thống chưa có voucher/khuyến mãi (doc 01 §3).
- *   Mỗi slide chỉ dẫn tới một danh mục đang có hàng hoặc trang đăng ký người bán.
+ * - Nội dung do Admin quản lý ở `/admin/banners` (API `GET /api/banners`); trang chủ
+ *   truyền danh sách vào qua `banners`.
+ * - Banner không có ảnh dựng bằng nền gradient + bộ icon theo `theme`: không làm
+ *   chậm LCP (NFR-02). Banner có ảnh phủ thêm lớp tối để chữ trắng vẫn đọc được.
  * - Tự dừng khi rê chuột vào, khi focus bàn phím vào bên trong và khi tab bị ẩn;
  *   không tự chạy nếu người dùng bật "giảm chuyển động". Luôn có nút
- *   Tạm dừng/Tiếp tục (WCAG 2.2.2).
+ *   Tạm dừng/Tiếp tục (WCAG 2.2.2). Chỉ có một banner thì không có nút điều khiển.
  */
 
-type Slide = {
-  id: string;
-  eyebrow: string;
-  title: string;
-  description: string;
-  ctaLabel: string;
-  href: string;
-  /** Gradient nền. Chữ trắng phải đạt tương phản ≥ 4.5:1 trên cả hai đầu màu. */
-  background: string;
-  icons: [LucideIcon, LucideIcon, LucideIcon];
-};
-
-const SLIDES: Slide[] = [
-  {
-    id: "tech",
-    eyebrow: "Tuần lễ công nghệ",
-    title: "Nâng cấp góc công nghệ của bạn",
-    description:
-      "Tai nghe, củ sạc nhanh, cáp USB-C và pin dự phòng từ nhiều cửa hàng: thêm vào một giỏ, thanh toán một lần.",
-    ctaLabel: "Mua ngay",
-    href: "/products?categorySlug=dien-thoai-phu-kien",
+/** Gradient nền và icon theo kiểu. Chữ trắng phải đạt tương phản ≥ 4.5:1 trên cả hai đầu màu. */
+export const BANNER_THEMES: Record<
+  BannerTheme,
+  { background: string; icons: [LucideIcon, LucideIcon, LucideIcon] }
+> = {
+  TECH: {
     background: "from-zinc-950 to-zinc-700",
     icons: [Headphones, BatteryCharging, Cable],
   },
-  {
-    id: "fashion",
-    eyebrow: "Thời trang nữ",
-    title: "Diện mạo mới cho mỗi ngày",
-    description:
-      "Váy hoa, đầm công sở, áo len cổ lọ và túi tote từ các shop thời trang đã được kiểm duyệt.",
-    ctaLabel: "Xem bộ sưu tập",
-    href: "/products?categorySlug=thoi-trang-nu",
+  FASHION: {
     background: "from-rose-800 to-pink-800",
     icons: [Shirt, ShoppingBag, Sparkles],
   },
-  {
-    id: "books",
-    eyebrow: "Góc đọc sách",
-    title: "Một cuốn sách hay cho cuối tuần",
-    description:
-      "Tiểu thuyết, truyện ngắn và sách kỹ năng giao tiếp, quản lý thời gian.",
-    ctaLabel: "Khám phá sách",
-    href: "/products?categorySlug=sach",
+  BOOKS: {
     background: "from-amber-900 to-orange-800",
     icons: [BookOpen, Bookmark, Library],
   },
-  {
-    id: "seller",
-    eyebrow: "Dành cho người bán",
-    title: "Mở cửa hàng của bạn trên Marketplace",
-    description:
-      "Đăng ký người bán, chờ quản trị viên duyệt, rồi tự quản lý sản phẩm, tồn kho và đơn hàng.",
-    ctaLabel: "Đăng ký bán hàng",
-    href: "/seller/register",
+  SELLER: {
     background: "from-emerald-900 to-teal-800",
     icons: [Store, PackageCheck, ChartLine],
   },
-];
+  PROMO: {
+    background: "from-indigo-950 to-violet-800",
+    icons: [Gift, Tag, BadgePercent],
+  },
+};
 
 const AUTOPLAY_MS = 6000;
 const SWIPE_THRESHOLD_PX = 40;
@@ -124,8 +97,8 @@ function subscribeNothing() {
   return () => {};
 }
 
-export function PromoBanner() {
-  const count = SLIDES.length;
+export function PromoBanner({ banners }: { banners: PublicBanner[] }) {
+  const count = banners.length;
   const [active, setActive] = useState(0);
   // null = người dùng chưa bấm nút: tự chạy, trừ khi bật giảm chuyển động.
   const [playChoice, setPlayChoice] = useState<boolean | null>(null);
@@ -150,8 +123,10 @@ export function PromoBanner() {
     () => false,
   );
 
+  const hasControls = count > 1;
   const playing = playChoice ?? !reducedMotion;
-  const running = playing && !hovered && !keyboardFocused && pageVisible;
+  const running =
+    hasControls && playing && !hovered && !keyboardFocused && pageVisible;
 
   // Đặt lại hẹn giờ mỗi lần đổi slide, nên sau khi bấm chuyển tay
   // vẫn có đủ AUTOPLAY_MS để đọc slide mới.
@@ -165,6 +140,8 @@ export function PromoBanner() {
   }, [running, active, count]);
 
   const goTo = (index: number) => setActive(((index % count) + count) % count);
+
+  if (count === 0) return null;
 
   const togglePlaying = () => {
     // Bấm "Tiếp tục" là yêu cầu rõ ràng: chạy lại dù focus đang ở trong carousel.
@@ -193,7 +170,7 @@ export function PromoBanner() {
     swipeStartX.current = null;
     if (start === null) return;
     const deltaX = event.clientX - start;
-    if (Math.abs(deltaX) < SWIPE_THRESHOLD_PX) return;
+    if (!hasControls || Math.abs(deltaX) < SWIPE_THRESHOLD_PX) return;
     goTo(active + (deltaX < 0 ? 1 : -1));
   };
 
@@ -220,24 +197,42 @@ export function PromoBanner() {
           swipeStartX.current = null;
         }}
       >
-        {SLIDES.map((slide, index) => {
+        {banners.map((banner, index) => {
           const isActive = index === active;
+          const theme = BANNER_THEMES[banner.theme] ?? BANNER_THEMES.PROMO;
           return (
             <div
-              key={slide.id}
+              key={banner.id}
               role="group"
               aria-roledescription="slide"
-              aria-label={`${index + 1} / ${count}: ${slide.title}`}
+              aria-label={`${index + 1} / ${count}: ${banner.title}`}
               aria-hidden={!isActive}
               inert={!isActive}
-              data-testid={`home-promo-slide-${slide.id}`}
+              data-testid={`home-promo-slide-${index}`}
               data-active={isActive}
               className={cn(
-                "relative isolate col-start-1 row-start-1 flex flex-col justify-center overflow-hidden bg-gradient-to-br px-6 pt-8 pb-20 transition-opacity duration-700 ease-out motion-reduce:transition-none md:px-10 md:pt-10",
-                slide.background,
+                "relative isolate col-start-1 row-start-1 flex flex-col justify-center overflow-hidden bg-gradient-to-br px-6 pt-8 transition-opacity duration-700 ease-out motion-reduce:transition-none md:px-10 md:pt-10",
+                hasControls ? "pb-20" : "pb-8 md:pb-10",
+                theme.background,
                 isActive ? "z-10 opacity-100" : "pointer-events-none opacity-0",
               )}
             >
+              {banner.imageUrl ? (
+                <>
+                  <Image
+                    src={banner.imageUrl}
+                    alt=""
+                    fill
+                    priority={index === 0}
+                    sizes="(min-width: 1280px) 1200px, 100vw"
+                    className="-z-20 object-cover"
+                  />
+                  <div
+                    aria-hidden
+                    className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-r from-black/80 via-black/55 to-black/25"
+                  />
+                </>
+              ) : null}
               <div
                 aria-hidden
                 className="pointer-events-none absolute -top-20 -right-16 -z-10 size-64 rounded-full bg-white/10 blur-2xl"
@@ -249,106 +244,120 @@ export function PromoBanner() {
 
               <div className="flex flex-col gap-8 sm:flex-row sm:items-center sm:justify-between">
                 <div className="max-w-xl space-y-3">
-                  <p className="text-xs font-semibold tracking-widest text-white/85 uppercase">
-                    {slide.eyebrow}
-                  </p>
+                  {banner.eyebrow ? (
+                    <p className="text-xs font-semibold tracking-widest text-white/85 uppercase">
+                      {banner.eyebrow}
+                    </p>
+                  ) : null}
                   <h2 className="text-2xl font-bold tracking-tight md:text-3xl">
-                    {slide.title}
+                    {banner.title}
                   </h2>
-                  <p className="text-sm text-white/90 md:text-base">
-                    {slide.description}
-                  </p>
+                  {banner.description ? (
+                    <p className="text-sm text-white/90 md:text-base">
+                      {banner.description}
+                    </p>
+                  ) : null}
                   <Button
                     asChild
                     size="lg"
                     className="mt-2 bg-white text-zinc-900 hover:bg-white/90"
                   >
                     <Link
-                      href={slide.href}
-                      data-testid={`home-promo-cta-${slide.id}`}
+                      href={getSafeRedirect(banner.linkUrl)}
+                      data-testid={`home-promo-cta-${index}`}
                     >
-                      {slide.ctaLabel}
+                      {banner.ctaLabel}
                       <ArrowRight className="size-4" />
                     </Link>
                   </Button>
                 </div>
 
-                <div
-                  aria-hidden
-                  className="hidden shrink-0 grid-cols-3 gap-3 sm:grid"
-                >
-                  {slide.icons.map((Icon, iconIndex) => (
-                    <div
-                      key={iconIndex}
-                      className={cn(
-                        "flex size-16 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/15 md:size-20",
-                        iconIndex === 1 && "-translate-y-3",
-                      )}
-                    >
-                      <Icon className="size-7 md:size-9" />
-                    </div>
-                  ))}
-                </div>
+                {banner.imageUrl ? null : (
+                  <div
+                    aria-hidden
+                    className="hidden shrink-0 grid-cols-3 gap-3 sm:grid"
+                  >
+                    {theme.icons.map((Icon, iconIndex) => (
+                      <div
+                        key={iconIndex}
+                        className={cn(
+                          "flex size-16 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/15 md:size-20",
+                          iconIndex === 1 && "-translate-y-3",
+                        )}
+                      >
+                        <Icon className="size-7 md:size-9" />
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           );
         })}
       </div>
 
-      <div className="absolute inset-x-0 bottom-0 z-20 flex items-center justify-between gap-4 px-6 pb-5 md:px-10">
-        <div role="group" aria-label="Chọn banner" className="flex items-center">
-          {SLIDES.map((slide, index) => (
-            <button
-              key={slide.id}
-              type="button"
-              aria-label={`Banner ${index + 1}: ${slide.title}`}
-              aria-current={index === active ? "true" : undefined}
-              data-testid={`home-promo-dot-${index}`}
-              onClick={() => goTo(index)}
-              className="group flex h-6 min-w-6 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
-            >
-              <span
-                className={cn(
-                  "block h-1.5 rounded-full transition-all duration-300 motion-reduce:transition-none",
-                  index === active
-                    ? "w-6 bg-white"
-                    : "w-1.5 bg-white/50 group-hover:bg-white/80",
-                )}
-              />
-            </button>
-          ))}
-        </div>
+      {hasControls ? (
+        <div className="absolute inset-x-0 bottom-0 z-20 flex items-center justify-between gap-4 px-6 pb-5 md:px-10">
+          <div
+            role="group"
+            aria-label="Chọn banner"
+            className="flex items-center"
+          >
+            {banners.map((banner, index) => (
+              <button
+                key={banner.id}
+                type="button"
+                aria-label={`Banner ${index + 1}: ${banner.title}`}
+                aria-current={index === active ? "true" : undefined}
+                data-testid={`home-promo-dot-${index}`}
+                onClick={() => goTo(index)}
+                className="group flex h-6 min-w-6 items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+              >
+                <span
+                  className={cn(
+                    "block h-1.5 rounded-full transition-all duration-300 motion-reduce:transition-none",
+                    index === active
+                      ? "w-6 bg-white"
+                      : "w-1.5 bg-white/50 group-hover:bg-white/80",
+                  )}
+                />
+              </button>
+            ))}
+          </div>
 
-        <div className="flex items-center gap-1">
-          <ControlButton
-            label="Banner trước"
-            testId="home-promo-prev"
-            onClick={() => goTo(active - 1)}
-          >
-            <ChevronLeft className="size-4" />
-          </ControlButton>
-          <ControlButton
-            label={
-              playing ? "Tạm dừng tự chuyển banner" : "Tiếp tục tự chuyển banner"
-            }
-            testId="home-promo-toggle"
-            onClick={togglePlaying}
-          >
-            {playing ? (
-              <Pause className="size-4" />
-            ) : (
-              <Play className="size-4" />
-            )}
-          </ControlButton>
-          <ControlButton
-            label="Banner sau"
-            testId="home-promo-next"
-            onClick={() => goTo(active + 1)}
-          >
-            <ChevronRight className="size-4" />
-          </ControlButton>
+          <div className="flex items-center gap-1">
+            <ControlButton
+              label="Banner trước"
+              testId="home-promo-prev"
+              onClick={() => goTo(active - 1)}
+            >
+              <ChevronLeft className="size-4" />
+            </ControlButton>
+            <ControlButton
+              label={
+                playing
+                  ? "Tạm dừng tự chuyển banner"
+                  : "Tiếp tục tự chuyển banner"
+              }
+              testId="home-promo-toggle"
+              onClick={togglePlaying}
+            >
+              {playing ? (
+                <Pause className="size-4" />
+              ) : (
+                <Play className="size-4" />
+              )}
+            </ControlButton>
+            <ControlButton
+              label="Banner sau"
+              testId="home-promo-next"
+              onClick={() => goTo(active + 1)}
+            >
+              <ChevronRight className="size-4" />
+            </ControlButton>
+          </div>
         </div>
-      </div>
+      ) : null}
     </section>
   );
 }

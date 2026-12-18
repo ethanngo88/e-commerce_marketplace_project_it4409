@@ -16,6 +16,11 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import {
+  AuditAction,
+  AuditLog,
+  AuditTarget,
+} from '../../common/audit/audit-log.decorator';
 import { Role } from '../../common/auth/auth-user';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -105,6 +110,10 @@ export class AdminController {
   }
 
   @Patch('users/:id/status')
+  @AuditLog({
+    action: AuditAction.USER_STATUS_UPDATED,
+    targetType: AuditTarget.USER,
+  })
   @ApiOperation({
     summary: 'Khóa hoặc mở khóa tài khoản (khi khóa sẽ thu hồi mọi phiên)',
   })
@@ -156,6 +165,10 @@ export class AdminController {
   }
 
   @Patch('products/:id/status')
+  @AuditLog({
+    action: AuditAction.PRODUCT_STATUS_UPDATED,
+    targetType: AuditTarget.PRODUCT,
+  })
   @ApiOperation({ summary: 'Cấm (BANNED) hoặc gỡ cấm (HIDDEN) sản phẩm' })
   @ApiResponse({ status: 200 })
   @ApiResponse({ status: 404, description: 'PRODUCT_NOT_FOUND' })
@@ -176,6 +189,10 @@ export class AdminController {
   }
 
   @Patch('reviews/:id/visibility')
+  @AuditLog({
+    action: AuditAction.REVIEW_VISIBILITY_UPDATED,
+    targetType: AuditTarget.REVIEW,
+  })
   @ApiOperation({
     summary: 'Ẩn hoặc hiện đánh giá và tự tính lại rating sản phẩm',
   })
@@ -214,6 +231,10 @@ export class AdminController {
   }
 
   @Post('seller-orders/:id/cancel')
+  @AuditLog({
+    action: AuditAction.SELLER_ORDER_CANCELLED,
+    targetType: AuditTarget.SELLER_ORDER,
+  })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Hủy một kiện hàng (PENDING hoặc CONFIRMED)' })
   @ApiResponse({ status: 200, type: AdminSellerOrderDto })
@@ -227,6 +248,10 @@ export class AdminController {
   }
 
   @Post('seller-orders/:id/complete')
+  @AuditLog({
+    action: AuditAction.SELLER_ORDER_COMPLETED,
+    targetType: AuditTarget.SELLER_ORDER,
+  })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Hoàn tất kiện hàng thay khách (DELIVERED → COMPLETED)',
@@ -250,6 +275,10 @@ export class AdminController {
   }
 
   @Patch('payments/:id/refund')
+  @AuditLog({
+    action: AuditAction.PAYMENT_REFUNDED,
+    targetType: AuditTarget.PAYMENT,
+  })
   @ApiOperation({
     summary: 'Xác nhận đã hoàn tiền thủ công (REFUND_PENDING → REFUNDED)',
   })

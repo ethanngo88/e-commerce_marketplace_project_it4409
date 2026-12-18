@@ -51,6 +51,9 @@ flowchart TB
         subgraph Platform["Platform (M1)"]
             Admin[Admin]
             Notifications[Notifications]
+            Banners[Banners]
+            Announcements[Announcements]
+            Audit[Audit log]
         end
         subgraph Social["Social"]
             Follows[Follows]
@@ -146,6 +149,7 @@ flowchart LR
     Reviews --> Products
     Sellers --> Users
     Admin --> Users & Sellers & Products & Orders & Vouchers
+    Audit -. "interceptor sau thao tác Admin" .-> Admin
     Follows --> Products
     Follows --> Sellers
     Chat --> Sellers
@@ -206,7 +210,10 @@ marketplace/
 │   │   │       ├── chat/             # chat khách – cửa hàng
 │   │   │       ├── reviews/
 │   │   │       ├── notifications/
-│   │   │       └── admin/
+│   │   │       ├── announcements/    # thông báo hệ thống của Admin
+│   │   │       ├── banners/          # banner trang chủ
+│   │   │       ├── audit/            # nhật ký thao tác của Admin
+│   │   │       └── admin/            # gồm cả xuất báo cáo CSV
 │   │   └── test/                     # integration test
 │   └── web/                          # Next.js
 │       └── src/
@@ -362,9 +369,13 @@ Mỗi module dưới đây nêu mục tiêu, entity, business logic và lỗi ch
 ### 6.12 Admin Dashboard (M1)
 
 - **Mục tiêu:** công cụ quản trị và thống kê.
-- **Entities:** không có bảng riêng; đọc từ các bảng khác.
+- **Entities:** `admin_audit_logs` (module Audit), `announcements` (Announcements), `banners` (Banners); phần còn lại đọc từ các bảng khác.
 - **Business logic:** thao tác thay đổi dữ liệu (khóa user, duyệt seller, ban sản phẩm, hủy đơn) gọi service của module sở hữu. Thống kê dùng truy vấn aggregate; doanh thu chỉ tính seller order COMPLETED. Kết quả tổng quan cache Redis 5 phút.
-- **Lỗi chính:** `FORBIDDEN` (403), `CANNOT_BAN_SELF` (400).
+- **Nhật ký thao tác:** handler gắn `@AuditLog({ action, targetType })`; `AdminAuditInterceptor` (interceptor toàn cục, chạy bên trong `ResponseInterceptor`) ghi một dòng sau khi handler thành công, với body đã bỏ khóa nhạy cảm. Thao tác mới của Admin chỉ cần thêm decorator.
+- **Thông báo hệ thống:** một câu `INSERT … SELECT` ghi thông báo cho cả nhóm người nhận trong cùng transaction với lịch sử gửi; không đi qua event.
+- **Banner:** `GET /api/banners` công khai cho trang chủ; Admin sửa nội dung, khung giờ, thứ tự và ảnh nền (Cloudinary, thư mục `marketplace/banners`).
+- **Báo cáo CSV:** `AdminReportsService` tạo file trong bộ nhớ (tối đa 50.000 dòng), trả `StreamableFile`; ô có thể bị hiểu là công thức được thêm `'` phía trước.
+- **Lỗi chính:** `FORBIDDEN` (403), `CANNOT_BAN_SELF` (400), `BANNER_NOT_FOUND` (404), `BANNER_LIMIT_REACHED`, `NO_RECIPIENTS` (409).
 
 ### 6.13 Notification (M1)
 

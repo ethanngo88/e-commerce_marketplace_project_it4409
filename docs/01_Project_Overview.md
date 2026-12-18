@@ -12,7 +12,7 @@ Xây dựng một sàn thương mại điện tử nhiều người bán (multi-
 - **Guest** xem và tìm kiếm sản phẩm không cần đăng nhập.
 - **Customer** mua hàng: giỏ hàng → đặt hàng → thanh toán → theo dõi đơn → đánh giá.
 - **Seller** mở cửa hàng, đăng bán, quản lý tồn kho, xử lý đơn, xem doanh thu.
-- **Admin** duyệt người bán, kiểm duyệt sản phẩm, quản lý danh mục, tài khoản, đơn hàng và xem thống kê.
+- **Admin** duyệt người bán, kiểm duyệt sản phẩm, quản lý danh mục, tài khoản, đơn hàng và xem thống kê; quản lý banner trang chủ, gửi thông báo hệ thống, xuất báo cáo CSV và xem nhật ký thao tác của các Admin.
 
 Điểm khác biệt nghiệp vụ quan trọng nhất so với một web bán hàng thông thường: **một lần checkout có thể chứa sản phẩm của nhiều Seller**. Toàn bộ thiết kế database và order flow xoay quanh yêu cầu này (xem [04_Database_Design.md](04_Database_Design.md), mục 4).
 
@@ -62,7 +62,7 @@ Nguyên tắc: MVP phải chạy được **trọn vẹn một vòng mua bán** 
 | Payment | COD và VNPay sandbox | Hoàn tiền tự động, thêm cổng MoMo/Stripe |
 | Voucher | Mã giảm giá của sàn (Admin tạo) và của shop (Seller tạo): giảm tiền cố định, theo %, miễn phí vận chuyển; giới hạn lượt dùng | Mã riêng cho từng khách, mã theo danh mục, tự động áp mã tốt nhất |
 | Review & Rating | Đánh giá 1–5 sao + bình luận cho sản phẩm đã nhận | Ảnh trong review, Seller phản hồi |
-| Admin Dashboard | Quản lý user/seller/product/category/order, thống kê tổng quan | Export báo cáo |
+| Admin Dashboard | Quản lý user/seller/product/category/order, thống kê tổng quan; banner trang chủ; thông báo hệ thống tới mọi người, khách hàng hoặc người bán; xuất CSV đơn hàng và doanh thu; nhật ký thao tác | Phân quyền nhiều cấp Admin, lên lịch gửi thông báo, báo cáo dạng Excel có biểu đồ |
 | Notification | Thông báo in-app (lưu DB, polling) | Email, realtime bằng WebSocket |
 | Theo dõi cửa hàng | Theo dõi/bỏ theo dõi shop, số người theo dõi, danh sách shop đang theo dõi, lọc sản phẩm theo shop đang theo dõi, báo người theo dõi khi shop đăng sản phẩm mới; Seller xem người theo dõi | Gợi ý shop nên theo dõi |
 | Chat khách – cửa hàng | Tin nhắn chữ, kèm thẻ sản phẩm hoặc đơn hàng; hộp thư của khách và của Seller Center; đếm tin chưa đọc; cập nhật bằng polling | Gửi ảnh, trạng thái "đang gõ", realtime bằng WebSocket, Admin xem chat để xử lý khiếu nại |
