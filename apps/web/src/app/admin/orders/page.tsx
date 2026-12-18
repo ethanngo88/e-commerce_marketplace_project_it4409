@@ -9,6 +9,7 @@ import {
   type DataTableColumn,
 } from "@/components/dashboard/data-table";
 import { StatusBadge } from "@/components/dashboard/status-badge";
+import { OrderDiscountLines } from "@/components/shop/order-discount-lines";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -291,6 +292,20 @@ export default function AdminOrdersPage() {
               </span>
             </div>
 
+            {detail.shopDiscount + detail.platformDiscount > 0 ? (
+              <div className="space-y-1 rounded-lg border p-3 text-xs">
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Tạm tính + phí vận chuyển</span>
+                  <span>{formatVnd(detail.subtotal + detail.shippingFee)}</span>
+                </div>
+                <OrderDiscountLines
+                  vouchers={detail.vouchers}
+                  shopDiscount={detail.shopDiscount}
+                  platformDiscount={detail.platformDiscount}
+                />
+              </div>
+            ) : null}
+
             <div className="space-y-3">
               {detail.sellerOrders.map((so) => (
                 <div key={so.id} className="rounded-lg border p-3 space-y-2">
@@ -324,6 +339,13 @@ export default function AdminOrdersPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
                     <span className="text-xs font-medium">
                       Tổng kiện: {formatVnd(so.total)}
+                      {so.shopDiscount + so.platformDiscount > 0 ? (
+                        <span className="font-normal text-muted-foreground">
+                          {" "}
+                          (shop giảm {formatVnd(so.shopDiscount)}, sàn giảm{" "}
+                          {formatVnd(so.platformDiscount)})
+                        </span>
+                      ) : null}
                     </span>
                     <div className="flex gap-1.5">
                       {so.status === "PENDING" || so.status === "CONFIRMED" ? (

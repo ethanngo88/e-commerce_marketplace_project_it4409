@@ -59,6 +59,9 @@ export class StoreDto {
 export class StorePublicDto extends StoreDto {
   @ApiProperty()
   productCount!: number;
+
+  @ApiProperty({ description: 'Số người đang theo dõi cửa hàng' })
+  followerCount!: number;
 }
 
 export class SellerWithStoreDto {
@@ -84,6 +87,9 @@ export class SellerStatsOverviewDto {
 
   @ApiProperty()
   lowStockCount!: number;
+
+  @ApiProperty({ description: 'Số người đang theo dõi cửa hàng (hiện tại)' })
+  followerCount!: number;
 }
 
 export class SellerDailyRevenueDto {

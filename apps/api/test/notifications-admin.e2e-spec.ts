@@ -83,6 +83,11 @@ describe('Notifications (T-21) & Admin (T-22) API (e2e)', () => {
     inventory: {
       updateMany: jest.fn(),
     },
+    // Các đơn trong spec này không dùng voucher: hủy đơn không có lượt nào để trả.
+    voucherRedemption: {
+      findMany: jest.fn().mockResolvedValue([]),
+      updateMany: jest.fn(),
+    },
     payment: {
       findMany: jest.fn(),
       findUnique: jest.fn(),

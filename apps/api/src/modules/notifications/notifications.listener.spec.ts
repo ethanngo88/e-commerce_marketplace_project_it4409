@@ -1,4 +1,5 @@
 import { NotificationType } from '../../common/events/domain-events';
+import { FollowsService } from '../follows/follows.service';
 import { NotificationsListener } from './notifications.listener';
 import { NotificationsService } from './notifications.service';
 
@@ -6,6 +7,7 @@ describe('NotificationsListener', () => {
   let notifications: jest.Mocked<
     Pick<NotificationsService, 'createSafe' | 'createManySafe'>
   >;
+  let follows: { followerIdBatches: jest.Mock };
   let listener: NotificationsListener;
 
   beforeEach(() => {
@@ -13,9 +15,81 @@ describe('NotificationsListener', () => {
       createSafe: jest.fn().mockResolvedValue(undefined),
       createManySafe: jest.fn().mockResolvedValue(undefined),
     };
+    follows = { followerIdBatches: jest.fn() };
     listener = new NotificationsListener(
       notifications as unknown as NotificationsService,
+      follows as unknown as FollowsService,
     );
+  });
+
+  describe('product.published', () => {
+    const payload = {
+      productId: 'prod-1',
+      productName: 'Áo thun',
+      productSlug: 'ao-thun',
+      storeId: 'store-1',
+      storeName: 'An Fashion',
+      storeSlug: 'an-fashion',
+    };
+
+    function batches(...lists: string[][]) {
+      return (async function* () {
+        for (const list of lists) {
+          await Promise.resolve();
+          yield list;
+        }
+      })();
+    }
+
+    it('should notify every follower, one createMany per batch', async () => {
+      follows.followerIdBatches.mockReturnValue(
+        batches(['u-1', 'u-2'], ['u-3']),
+      );
+
+      await listener.handleProductPublished(payload);
+
+      expect(follows.followerIdBatches).toHaveBeenCalledWith('store-1');
+      expect(notifications.createManySafe).toHaveBeenCalledTimes(2);
+      expect(notifications.createManySafe).toHaveBeenNthCalledWith(1, [
+        expect.objectContaining({
+          userId: 'u-1',
+          type: NotificationType.STORE_NEW_PRODUCT,
+          title: 'An Fashion vừa đăng sản phẩm mới',
+          data: {
+            productId: 'prod-1',
+            productSlug: 'ao-thun',
+            storeId: 'store-1',
+            storeSlug: 'an-fashion',
+          },
+        }),
+        expect.objectContaining({ userId: 'u-2' }),
+      ]);
+      expect(notifications.createManySafe).toHaveBeenNthCalledWith(2, [
+        expect.objectContaining({ userId: 'u-3' }),
+      ]);
+    });
+
+    it('should do nothing when the store has no followers', async () => {
+      follows.followerIdBatches.mockReturnValue(batches());
+
+      await listener.handleProductPublished(payload);
+
+      expect(notifications.createManySafe).not.toHaveBeenCalled();
+    });
+
+    it('should swallow errors while reading followers', async () => {
+      follows.followerIdBatches.mockReturnValue(
+        (async function* () {
+          await Promise.resolve();
+          yield* [] as string[][];
+          throw new Error('db down');
+        })(),
+      );
+
+      await expect(
+        listener.handleProductPublished(payload),
+      ).resolves.toBeUndefined();
+    });
   });
 
   it('should create SELLER_APPROVED notification on seller.approved', async () => {

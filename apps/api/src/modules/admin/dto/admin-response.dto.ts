@@ -9,6 +9,7 @@ import {
   SellerStatus,
   UserStatus,
 } from '../../../generated/prisma/client';
+import { OrderVoucherDto } from '../../orders/dto/order.dto';
 
 export class AdminUserItemDto {
   @ApiProperty({ format: 'uuid' })
@@ -218,6 +219,12 @@ export class AdminOrderSummaryDto {
   shippingFee!: number;
 
   @ApiProperty()
+  shopDiscount!: number;
+
+  @ApiProperty()
+  platformDiscount!: number;
+
+  @ApiProperty()
   total!: number;
 
   @ApiProperty({ type: Object })
@@ -248,6 +255,12 @@ export class AdminSellerOrderDto {
 
   @ApiProperty()
   shippingFee!: number;
+
+  @ApiProperty()
+  shopDiscount!: number;
+
+  @ApiProperty()
+  platformDiscount!: number;
 
   @ApiProperty()
   total!: number;
@@ -329,6 +342,9 @@ export class AdminPaymentItemDto {
 }
 
 export class AdminOrderDetailDto extends AdminOrderSummaryDto {
+  @ApiProperty({ type: [OrderVoucherDto] })
+  vouchers!: OrderVoucherDto[];
+
   @ApiProperty()
   shippingName!: string;
 

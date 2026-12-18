@@ -24,6 +24,7 @@ import {
 } from '../orders/order-transaction.helpers';
 import { recalculateProductRating } from '../reviews/reviews.service';
 import { resolveDateRange } from '../sellers/sellers.service';
+import { releaseVoucherRedemptions } from '../vouchers/voucher-redemption.helpers';
 import {
   AdminCancelSellerOrderDto,
   AdminRefundPaymentDto,
@@ -100,6 +101,8 @@ const ADMIN_SELLER_ORDER_SELECT = {
   status: true,
   subtotal: true,
   shippingFee: true,
+  shopDiscount: true,
+  platformDiscount: true,
   total: true,
   cancelReason: true,
   confirmedAt: true,
@@ -462,7 +465,7 @@ export class AdminService {
   ): Promise<{ id: string; status: ProductStatus }> {
     const existing = await this.prisma.product.findFirst({
       where: { id: productId, deletedAt: null },
-      select: { id: true },
+      select: { id: true, publishedAt: true },
     });
     if (!existing) {
       throw new AppException(
@@ -472,9 +475,14 @@ export class AdminService {
       );
     }
 
+    const status = dto.status as ProductStatus;
+    // Admin gỡ cấm về ACTIVE: ghi mốc đăng bán nếu chưa có, nhưng không báo người
+    // theo dõi (thông báo "sản phẩm mới" chỉ gửi khi Seller tự đăng bán).
+    const markPublished =
+      status === ProductStatus.ACTIVE && existing.publishedAt === null;
     return this.prisma.product.update({
       where: { id: productId },
-      data: { status: dto.status as ProductStatus },
+      data: { status, ...(markPublished ? { publishedAt: new Date() } : {}) },
       select: { id: true, status: true },
     });
   }
@@ -599,6 +607,8 @@ export class AdminService {
           paymentMethod: true,
           subtotal: true,
           shippingFee: true,
+          shopDiscount: true,
+          platformDiscount: true,
           total: true,
           createdAt: true,
           customer: { select: { id: true, email: true, fullName: true } },
@@ -620,6 +630,8 @@ export class AdminService {
       paymentMethod: row.paymentMethod,
       subtotal: row.subtotal,
       shippingFee: row.shippingFee,
+      shopDiscount: row.shopDiscount,
+      platformDiscount: row.platformDiscount,
       total: row.total,
       customer: row.customer,
       sellerOrderCount: row._count.sellerOrders,
@@ -643,10 +655,24 @@ export class AdminService {
         shippingAddress: true,
         subtotal: true,
         shippingFee: true,
+        shopDiscount: true,
+        platformDiscount: true,
         total: true,
         note: true,
         createdAt: true,
         customer: { select: { id: true, email: true, fullName: true } },
+        voucherRedemptions: {
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: {
+            code: true,
+            name: true,
+            scope: true,
+            discountType: true,
+            amount: true,
+            sellerOrderId: true,
+            releasedAt: true,
+          },
+        },
         sellerOrders: {
           orderBy: { code: 'asc' },
           select: ADMIN_SELLER_ORDER_SELECT,
@@ -681,7 +707,13 @@ export class AdminService {
       shippingAddress: order.shippingAddress,
       subtotal: order.subtotal,
       shippingFee: order.shippingFee,
+      shopDiscount: order.shopDiscount,
+      platformDiscount: order.platformDiscount,
       total: order.total,
+      vouchers: order.voucherRedemptions.map(({ releasedAt, ...v }) => ({
+        ...v,
+        released: releasedAt !== null,
+      })),
       note: order.note,
       customer: order.customer,
       sellerOrderCount: order.sellerOrders.length,
@@ -806,6 +838,7 @@ export class AdminService {
           data: { status: nextOrderStatus },
         });
       }
+      await releaseVoucherRedemptions(tx, existing.order.id, now);
 
       // Cập nhật thanh toán (PAID → REFUND_PENDING; COD PENDING + toàn đơn hủy → CANCELLED).
       const paidPayment = existing.order.payments.find(
@@ -1124,7 +1157,7 @@ export class AdminService {
       this.prisma.order.count(),
       this.prisma.sellerOrder.aggregate({
         where: { status: SellerOrderStatus.COMPLETED },
-        _sum: { total: true },
+        _sum: { total: true, platformDiscount: true },
       }),
     ]);
 
@@ -1134,7 +1167,9 @@ export class AdminService {
       pendingSellerCount,
       productCount,
       orderCount,
-      revenue: revenueAgg._sum.total ?? 0,
+      // Doanh thu của các shop: tiền khách trả cộng phần mã của sàn tài trợ.
+      revenue:
+        (revenueAgg._sum.total ?? 0) + (revenueAgg._sum.platformDiscount ?? 0),
     };
 
     await this.redis.setJson(
@@ -1165,7 +1200,7 @@ export class AdminService {
     >(Prisma.sql`
       SELECT
         to_char(completed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS date,
-        COALESCE(SUM(total), 0)::bigint AS revenue,
+        COALESCE(SUM(total + platform_discount), 0)::bigint AS revenue,
         COUNT(*)::bigint AS order_count
       FROM seller_orders
       WHERE status = 'COMPLETED'::"seller_order_status"
@@ -1203,7 +1238,7 @@ export class AdminService {
       SELECT
         s.id AS store_id,
         s.name AS name,
-        COALESCE(SUM(so.total), 0)::bigint AS revenue,
+        COALESCE(SUM(so.total + so.platform_discount), 0)::bigint AS revenue,
         COUNT(*)::bigint AS order_count
       FROM seller_orders so
       INNER JOIN stores s ON s.id = so.store_id

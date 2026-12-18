@@ -17,6 +17,7 @@ export const DomainEvent = {
   PAYMENT_EXPIRED: 'payment.expired',
   REVIEW_CREATED: 'review.created',
   REVIEW_UPDATED: 'review.updated',
+  PRODUCT_PUBLISHED: 'product.published',
 } as const;
 
 export type DomainEventName = (typeof DomainEvent)[keyof typeof DomainEvent];
@@ -29,6 +30,7 @@ export const NotificationType = {
   ORDER_STATUS_CHANGED: 'ORDER_STATUS_CHANGED',
   PAYMENT_SUCCEEDED: 'PAYMENT_SUCCEEDED',
   PAYMENT_FAILED: 'PAYMENT_FAILED',
+  STORE_NEW_PRODUCT: 'STORE_NEW_PRODUCT',
 } as const;
 
 export type NotificationTypeValue =
@@ -101,4 +103,17 @@ export interface PaymentExpiredEvent {
 export interface ReviewChangedEvent {
   reviewId: string;
   productId: string;
+}
+
+/**
+ * Sản phẩm được đăng bán (ACTIVE) lần đầu. Ẩn rồi đăng bán lại không phát event này,
+ * nên người theo dõi shop chỉ nhận một thông báo cho mỗi sản phẩm.
+ */
+export interface ProductPublishedEvent {
+  productId: string;
+  productName: string;
+  productSlug: string;
+  storeId: string;
+  storeName: string;
+  storeSlug: string;
 }

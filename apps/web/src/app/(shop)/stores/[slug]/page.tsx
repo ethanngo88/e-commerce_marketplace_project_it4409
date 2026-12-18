@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Calendar, Package, Store } from "lucide-react";
 import { notFound } from "next/navigation";
 import { Suspense, cache } from "react";
+import { StartChatButton } from "@/components/chat/start-chat-button";
+import { FollowStoreButton } from "@/components/shop/follow-store-button";
 import { ProductsCatalog } from "@/components/shop/products-catalog";
 import { SafeImage } from "@/components/shop/safe-image";
 import { Card, CardContent } from "@/components/ui/card";
@@ -116,6 +118,15 @@ async function StoreLoader({ params }: StorePageProps) {
                 Tham gia từ {formatDate(store.createdAt)}
               </span>
             </div>
+          </div>
+          <div className="flex flex-wrap items-start gap-2 sm:flex-col sm:items-end">
+            <FollowStoreButton
+              storeSlug={store.slug}
+              initialFollowerCount={store.followerCount}
+              showCount
+              className="sm:items-end"
+            />
+            <StartChatButton storeId={store.id} storeSlug={store.slug} />
           </div>
         </CardContent>
       </Card>

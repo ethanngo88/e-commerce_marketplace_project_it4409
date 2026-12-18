@@ -18,6 +18,8 @@ export const DEV_VNPAY_HASH_SECRET = 'DEV_ONLY_VNPAY_HASH_SECRET_32_CHARS_01';
 const GMT7_OFFSET_MS = 7 * 60 * 60 * 1000;
 /** Thời gian chờ tối đa một lần gọi querydr; quá hạn thì coi như chưa biết kết quả. */
 export const VNPAY_QUERY_TIMEOUT_MS = 5_000;
+/** Số tiền nhỏ nhất cổng VNPay nhận cho một giao dịch (VND). */
+export const VNPAY_MIN_AMOUNT = 5_000;
 /** `vnp_IpAddr` của request querydr: địa chỉ máy chủ gọi API. */
 const VNPAY_QUERY_SERVER_IP = '127.0.0.1';
 

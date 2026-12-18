@@ -14,6 +14,8 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { StartChatButton } from "@/components/chat/start-chat-button";
+import { FollowStoreButton } from "@/components/shop/follow-store-button";
 import { SafeImage } from "@/components/shop/safe-image";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -405,26 +407,37 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
           </div>
 
           <Card size="sm">
-            <CardContent className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
-                  <Store className="size-5" />
+            <CardContent className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
+                    <Store className="size-5" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold">{product.store.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      Cửa hàng đã được xác minh
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-sm font-semibold">{product.store.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    Cửa hàng đã được xác minh
-                  </p>
-                </div>
+                <Button asChild variant="outline" size="sm">
+                  <Link
+                    href={`/stores/${product.store.slug}`}
+                    data-testid="visit-store-link"
+                  >
+                    Xem cửa hàng
+                  </Link>
+                </Button>
               </div>
-              <Button asChild variant="outline" size="sm">
-                <Link
-                  href={`/stores/${product.store.slug}`}
-                  data-testid="visit-store-link"
-                >
-                  Xem cửa hàng
-                </Link>
-              </Button>
+              <div className="flex flex-wrap items-start gap-2">
+                <FollowStoreButton storeSlug={product.store.slug} />
+                <StartChatButton
+                  storeId={product.store.id}
+                  storeSlug={product.store.slug}
+                  productSlug={product.slug}
+                  label="Hỏi shop về sản phẩm"
+                />
+              </div>
             </CardContent>
           </Card>
         </div>

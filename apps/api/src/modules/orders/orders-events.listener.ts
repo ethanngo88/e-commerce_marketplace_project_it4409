@@ -12,6 +12,7 @@ import {
 } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { InventoryService } from '../inventory/inventory.service';
+import { releaseVoucherRedemptions } from '../vouchers/voucher-redemption.helpers';
 
 @Injectable()
 export class OrdersEventsListener {
@@ -85,6 +86,9 @@ export class OrdersEventsListener {
           await this.inventory.increaseMany(tx, itemsToRestore);
         }
       }
+
+      // Đơn đã chuyển CANCELLED: trả lại lượt dùng voucher của sàn và của các shop.
+      await releaseVoucherRedemptions(tx, payload.orderId);
     });
   }
 }

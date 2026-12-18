@@ -2,10 +2,12 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, CheckCheck } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
+import { notificationHref } from "@/lib/notifications";
 import { cn } from "@/lib/utils";
 import type { NotificationItem } from "@/types/admin";
 
@@ -15,6 +17,7 @@ import type { NotificationItem } from "@/types/admin";
  */
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
+  const router = useRouter();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const queryClient = useQueryClient();
 
@@ -116,6 +119,11 @@ export function NotificationBell() {
                   onClick={() => {
                     if (!item.isRead) {
                       markReadMutation.mutate(item.id);
+                    }
+                    const href = notificationHref(item);
+                    if (href) {
+                      setOpen(false);
+                      router.push(href);
                     }
                   }}
                   className={cn(

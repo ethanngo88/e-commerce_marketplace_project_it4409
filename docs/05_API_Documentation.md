@@ -198,21 +198,34 @@ Validation: `phone` là số điện thoại Việt Nam (10 chữ số, bắt đ
 
 | Method | URL | Mục đích | Auth | Request | Thành công | Lỗi riêng |
 |--------|-----|----------|------|---------|------------|-----------|
-| GET | `/api/stores/:slug` | Trang store công khai | Public | – | 200 `Store` kèm `productCount` | 404 `STORE_NOT_FOUND` |
+| GET | `/api/stores/:slug` | Trang store công khai | Public | – | 200 `Store` kèm `productCount`, `followerCount` | 404 `STORE_NOT_FOUND` |
 | PATCH | `/api/seller/store` | Sửa tên, mô tả | Seller | `name?`, `description?` | 200 `Store` | – |
 | POST | `/api/seller/store/logo` | Upload logo | Seller | `multipart/form-data`, field `file` | 200 `{ logoUrl }` | 400 `INVALID_FILE` |
 
-Sản phẩm của store lấy qua `GET /api/products?storeSlug=…`.
+Sản phẩm của store lấy qua `GET /api/products?storeSlug=…`. Theo dõi store và chat với store: mục 16 và 17.
 
 ### 5.3 Thống kê của Seller
 
 | Method | URL | Mục đích | Auth | Query | Thành công |
 |--------|-----|----------|------|-------|------------|
-| GET | `/api/seller/stats/overview` | Tổng quan doanh thu | Seller | `from?`, `to?` (ngày, mặc định 30 ngày gần nhất) | 200 `{ revenue, orderCount, pendingOrderCount, productCount, lowStockCount }` |
+| GET | `/api/seller/stats/overview` | Tổng quan doanh thu | Seller | `from?`, `to?` (ngày, mặc định 30 ngày gần nhất) | 200 `{ revenue, orderCount, pendingOrderCount, productCount, lowStockCount, followerCount }` (`followerCount` là số hiện tại, không theo khoảng ngày) |
 | GET | `/api/seller/stats/revenue` | Doanh thu theo ngày | Seller | `from`, `to` (tối đa 90 ngày) | 200 `[{ date, revenue, orderCount }]` |
 | GET | `/api/seller/stats/top-products` | Sản phẩm bán chạy | Seller | `from?`, `to?`, `limit?` (mặc định 5) | 200 `[{ productId, name, quantitySold, revenue }]` |
 
-Doanh thu chỉ tính seller order ở trạng thái COMPLETED.
+Doanh thu chỉ tính seller order ở trạng thái COMPLETED. Doanh thu của một seller order là `total + platformDiscount`: phần giảm từ mã của sàn do sàn chịu và trả lại cho shop.
+
+### 5.4 Mã giảm giá của shop
+
+| Method | URL | Mục đích | Auth | Request | Thành công | Lỗi riêng |
+|--------|-----|----------|------|---------|------------|-----------|
+| GET | `/api/seller/vouchers` | Mã của store mình | Seller | Query: `q?` (mã, tên), `state?`, `page`, `limit` | 200 `Voucher[]` + `meta` | – |
+| POST | `/api/seller/vouchers` | Tạo mã | Seller | `VoucherInput` (dưới đây) | 201 `Voucher` | 400 `VALIDATION_ERROR`; 409 `VOUCHER_CODE_TAKEN` |
+| PATCH | `/api/seller/vouchers/:id` | Sửa mã, bật/tắt (`isActive`); không đổi được `code` | Seller | Các field của `VoucherInput` trừ `code`, tùy chọn | 200 `Voucher` | 400 `VALIDATION_ERROR` (ví dụ `usageLimit` nhỏ hơn số lượt đã dùng); 404 `VOUCHER_NOT_FOUND` |
+| DELETE | `/api/seller/vouchers/:id` | Xóa mã chưa được dùng lần nào | Seller | – | 204 | 404 `VOUCHER_NOT_FOUND`; 409 `VOUCHER_IN_USE` (đã dùng thì chỉ tắt được) |
+
+`VoucherInput`: `code` (4–20 ký tự A–Z, 0–9; chữ thường được đổi sang chữ hoa), `name`, `discountType` (`FIXED_AMOUNT`, `PERCENTAGE` hoặc `FREE_SHIPPING`), `discountValue` (số tiền từ 1.000đ, hoặc phần trăm 1–100; bỏ qua với `FREE_SHIPPING`), `maxDiscount?` (mức giảm tối đa, chỉ cho `PERCENTAGE` và `FREE_SHIPPING`), `minOrderValue?` (mặc định 0), `usageLimit?` (`null` = không giới hạn), `perUserLimit?` (mặc định 1, tối đa 100), `startsAt`, `endsAt` (ISO 8601), `isActive?` (mặc định `true`).
+
+`Voucher` gồm các field trên cùng `id`, `scope` (`SHOP` hoặc `PLATFORM`), `store`, `usedCount`, `createdAt`, `updatedAt` và `state` tính lúc đọc: `UPCOMING` (chưa tới `startsAt`), `ONGOING`, `USED_UP` (hết lượt), `EXPIRED` (quá `endsAt`), `DISABLED` (`isActive = false`). Query `state` lọc theo đúng giá trị này. Seller chỉ thấy và sửa mã của store mình; id của store khác trả 404.
 
 ## 6. Category Management
 
@@ -254,7 +267,7 @@ Query của `GET /api/products`:
   "id": "…", "name": "Áo thun cotton", "slug": "ao-thun-cotton-x8k2",
   "thumbnailUrl": "https://res.cloudinary.com/…",
   "minPrice": 150000, "ratingAvg": 4.6, "ratingCount": 23, "soldCount": 120,
-  "store": { "name": "Shop An", "slug": "shop-an" }
+  "store": { "id": "…", "name": "Shop An", "slug": "shop-an" }
 }
 ```
 
@@ -341,8 +354,8 @@ Tồn kho công khai được trả qua field `stock` trong `ProductDetail.varia
 
 | Method | URL | Mục đích | Auth | Request | Thành công | Lỗi riêng |
 |--------|-----|----------|------|---------|------------|-----------|
-| POST | `/api/orders/preview` | Tính tiền trước khi đặt, không tạo đơn | Customer | `cartItemIds[]` | 200 `{ groups, subtotal, shippingFee, total }` | 400 `CART_EMPTY`, `ITEMS_NOT_AVAILABLE` |
-| POST | `/api/orders` | Tạo đơn hàng (checkout) | Customer | `cartItemIds[]`, `addressId`, `paymentMethod` (`COD` hoặc `VNPAY`), `note?` | 201 `{ order, paymentUrl }` | 400 `CART_EMPTY`, `ITEMS_NOT_AVAILABLE`, `ORDER_TOTAL_EXCEEDED`; 404 `ADDRESS_NOT_FOUND`; 409 `INSUFFICIENT_STOCK` |
+| POST | `/api/orders/preview` | Tính tiền trước khi đặt, không tạo đơn | Customer | `cartItemIds[]`, `voucherCodes?[]` | 200 `{ groups, subtotal, shippingFee, shopDiscount, platformDiscount, total, platformVoucher }` | 400 `CART_EMPTY`, `ITEMS_NOT_AVAILABLE`, các lỗi `VOUCHER_*` (mục 10.3) |
+| POST | `/api/orders` | Tạo đơn hàng (checkout) | Customer | `cartItemIds[]`, `addressId`, `paymentMethod` (`COD` hoặc `VNPAY`), `note?`, `voucherCodes?[]` | 201 `{ order, paymentUrl }` | 400 `CART_EMPTY`, `ITEMS_NOT_AVAILABLE`, `ORDER_TOTAL_EXCEEDED`, `PAYMENT_AMOUNT_TOO_LOW`, các lỗi `VOUCHER_*`; 404 `ADDRESS_NOT_FOUND`; 409 `INSUFFICIENT_STOCK` |
 | GET | `/api/orders` | Lịch sử đơn | Customer | Query: `status?`, `page`, `limit` | 200 `OrderSummary[]` + `meta` | – |
 | GET | `/api/orders/:id` | Chi tiết đơn | Customer | – | 200 `Order` | 404 `ORDER_NOT_FOUND` |
 | POST | `/api/orders/:id/cancel` | Hủy toàn bộ đơn khi mọi seller order còn PENDING | Customer | `reason?` | 200 `Order` | 404 `ORDER_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION` |
@@ -399,6 +412,8 @@ Authorization: Bearer …
 
 Lỗi `INSUFFICIENT_STOCK` trả `details` liệt kê từng variant thiếu hàng để frontend chỉ ra cho khách.
 
+Khi có mã giảm giá, mỗi phần tử `groups` của preview và mỗi `sellerOrders` của đơn có thêm `shopDiscount`, `platformDiscount` và `total` đã trừ hai khoản đó; group của preview có `shopVoucher` (`{ code, name, scope, discountType, amount }` hoặc `null`). Đơn có `shopDiscount`, `platformDiscount` (tổng của các phần đơn) và `vouchers`: danh sách mã đã dùng, mỗi mã có thêm `sellerOrderId` (`null` với mã sàn) và `released` (`true` khi phần đơn hoặc đơn bị hủy và lượt dùng đã được trả lại).
+
 ### 10.2 Seller
 
 | Method | URL | Mục đích | Auth | Request | Thành công | Lỗi riêng |
@@ -407,7 +422,33 @@ Lỗi `INSUFFICIENT_STOCK` trả `details` liệt kê từng variant thiếu hà
 | GET | `/api/seller/orders/:id` | Chi tiết, kèm thông tin giao hàng | Seller | – | 200 `SellerOrder` | 404 `ORDER_NOT_FOUND` |
 | PATCH | `/api/seller/orders/:id/status` | Chuyển trạng thái. Đơn online chưa thanh toán không chuyển được trạng thái nào, kể cả `CANCELLED` (chờ khách hủy hoặc hết hạn thanh toán) | Seller | `status`: `CONFIRMED`, `SHIPPING`, `DELIVERED` hoặc `CANCELLED`; `reason` bắt buộc khi hủy | 200 `SellerOrder` | 404 `ORDER_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION`, `ORDER_NOT_PAID` |
 
-`:id` ở đây là id của **seller order**. Seller không bao giờ thấy phần đơn của store khác hay tổng tiền của cả đơn.
+`:id` ở đây là id của **seller order**. Seller không bao giờ thấy phần đơn của store khác hay tổng tiền của cả đơn. `SellerOrder` có `shopDiscount`, `platformDiscount` và `shopVoucherCode`; `total` là số khách trả cho phần đơn, shop nhận `total + platformDiscount`.
+
+### 10.3 Mã giảm giá ở checkout
+
+| Method | URL | Mục đích | Auth | Query | Thành công |
+|--------|-----|----------|------|-------|------------|
+| GET | `/api/vouchers/available` | Mã của sàn và mã của các store trong giỏ mà khách còn dùng được lúc này | Customer | `storeIds` (danh sách UUID, phân cách dấu phẩy, tối đa 50) | 200 `[{ id, code, name, scope, storeId, discountType, discountValue, maxDiscount, minOrderValue, endsAt, remainingUses }]` |
+
+Danh sách chỉ gồm mã đang bật, trong thời gian áp dụng, còn lượt và khách chưa dùng hết lượt của mình. Chưa xét `minOrderValue`: frontend hiển thị điều kiện, backend kiểm tra khi tính tiền. `remainingUses` là số lượt còn lại của chính khách đó (`null` nếu không giới hạn).
+
+Quy tắc khi gửi `voucherCodes` (chữ thường được đổi sang chữ hoa):
+
+- Tối đa 1 mã của sàn và 1 mã cho mỗi store có trong đơn.
+- Mã của shop chỉ giảm cho phần đơn của store đó; mã của sàn giảm trên phần còn lại của cả đơn và được chia cho các phần đơn theo tỷ lệ. Cách tính đầy đủ ở doc 04 mục 4.1.
+- `minOrderValue` so với tạm tính trước giảm giá: của store với mã shop, của cả đơn với mã sàn.
+- Đơn VNPay sau giảm phải còn ít nhất 5.000đ, nếu không trả `PAYMENT_AMOUNT_TOO_LOW`.
+
+| Mã lỗi | HTTP | Khi nào |
+|--------|------|---------|
+| `VOUCHER_NOT_FOUND` | 404 | Không có mã này |
+| `VOUCHER_UNAVAILABLE` | 400 | Mã đang tắt, chưa tới hoặc đã quá thời gian áp dụng |
+| `VOUCHER_USAGE_LIMIT_REACHED` | 400 | Mã đã hết lượt (kể cả khi lượt cuối vừa bị người khác dùng lúc đặt hàng) |
+| `VOUCHER_USER_LIMIT_REACHED` | 400 | Khách đã dùng hết số lượt của mình |
+| `VOUCHER_MIN_ORDER_NOT_MET` | 400 | Chưa đạt giá trị đơn tối thiểu |
+| `VOUCHER_NOT_APPLICABLE` | 400 | Hai mã sàn, hai mã cho một store, mã của store không có trong đơn, hoặc mã không giảm được đồng nào |
+
+Đặt hàng thành công thì mỗi mã được tính một lượt dùng, trong cùng transaction với đơn. Lượt được trả lại khi hủy: mã shop khi phần đơn của store đó bị hủy, mã sàn khi cả đơn bị hủy (khách, Seller hoặc Admin hủy, hay thanh toán VNPay hết hạn).
 
 ## 11. Payment
 
@@ -496,7 +537,9 @@ Tên người đánh giá được che bớt khi hiển thị công khai.
 | PATCH | `/api/notifications/:id/read` | Đánh dấu đã đọc | User | – | 200 `Notification` | 404 `NOTIFICATION_NOT_FOUND` |
 | PATCH | `/api/notifications/read-all` | Đánh dấu tất cả đã đọc | User | – | 200 `{ updated }` | – |
 
-Giá trị `type`: `SELLER_APPROVED`, `SELLER_REJECTED`, `ORDER_NEW`, `ORDER_STATUS_CHANGED`, `PAYMENT_SUCCEEDED`, `PAYMENT_FAILED`.
+Giá trị `type`: `SELLER_APPROVED`, `SELLER_REJECTED`, `ORDER_NEW`, `ORDER_STATUS_CHANGED`, `PAYMENT_SUCCEEDED`, `PAYMENT_FAILED`, `STORE_NEW_PRODUCT`.
+
+`STORE_NEW_PRODUCT` gửi cho mọi người theo dõi khi Seller đăng bán (ACTIVE) một sản phẩm lần đầu; ẩn rồi đăng bán lại không gửi nữa. `data`: `{ productId, productSlug, storeId, storeSlug }`, frontend bấm vào thì mở `/products/:productSlug`.
 
 ## 14. Admin
 
@@ -550,6 +593,19 @@ Gỡ cấm đưa sản phẩm về HIDDEN để Seller tự bật lại.
 | GET | `/api/admin/stats/revenue` | Doanh thu toàn sàn theo ngày | `from`, `to` (tối đa 90 ngày) | 200 `[{ date, revenue, orderCount }]` |
 | GET | `/api/admin/stats/top-stores` | Store doanh thu cao nhất | `from?`, `to?`, `limit?` | 200 `[{ storeId, name, revenue, orderCount }]` |
 
+Doanh thu tính `total + platformDiscount` của seller order COMPLETED, giống thống kê của Seller (mục 5.3).
+
+### 14.6 Mã giảm giá của sàn
+
+| Method | URL | Mục đích | Request | Thành công | Lỗi riêng |
+|--------|-----|----------|---------|------------|-----------|
+| GET | `/api/admin/vouchers` | Mã của sàn | Query: `q?`, `state?`, `page`, `limit` | 200 `Voucher[]` + `meta` | – |
+| POST | `/api/admin/vouchers` | Tạo mã của sàn | `VoucherInput` (mục 5.4) | 201 `Voucher` | 400 `VALIDATION_ERROR`; 409 `VOUCHER_CODE_TAKEN` |
+| PATCH | `/api/admin/vouchers/:id` | Sửa, bật/tắt | Như mục 5.4 | 200 `Voucher` | 400 `VALIDATION_ERROR`; 404 `VOUCHER_NOT_FOUND` |
+| DELETE | `/api/admin/vouchers/:id` | Xóa mã chưa được dùng | – | 204 | 404 `VOUCHER_NOT_FOUND`; 409 `VOUCHER_IN_USE` |
+
+Mã của sàn và mã của shop dùng chung một không gian `code`. Chi tiết đơn của Admin (mục 14.4) có `shopDiscount`, `platformDiscount` và `vouchers` như đơn của khách.
+
 ## 15. Tổng hợp mã lỗi theo module
 
 | Module | Mã lỗi |
@@ -563,8 +619,88 @@ Gỡ cấm đưa sản phẩm về HIDDEN để Seller tự bật lại.
 | Cart | `CART_ITEM_NOT_FOUND`, `VARIANT_NOT_AVAILABLE`, `CANNOT_BUY_OWN_PRODUCT`, `CART_LIMIT_REACHED` |
 | Inventory | `INSUFFICIENT_STOCK` |
 | Order | `ORDER_NOT_FOUND`, `ORDER_ITEM_NOT_FOUND`, `CART_EMPTY`, `ITEMS_NOT_AVAILABLE`, `ORDER_TOTAL_EXCEEDED`, `INVALID_STATUS_TRANSITION`, `ORDER_NOT_PAID` |
-| Payment | `PAYMENT_NOT_FOUND`, `PAYMENT_EXPIRED`, `ORDER_ALREADY_PAID`, `PAYMENT_METHOD_NOT_ONLINE`, `INVALID_SIGNATURE` |
+| Payment | `PAYMENT_NOT_FOUND`, `PAYMENT_EXPIRED`, `ORDER_ALREADY_PAID`, `PAYMENT_METHOD_NOT_ONLINE`, `INVALID_SIGNATURE`, `PAYMENT_AMOUNT_TOO_LOW` |
+| Voucher | `VOUCHER_NOT_FOUND`, `VOUCHER_UNAVAILABLE`, `VOUCHER_USAGE_LIMIT_REACHED`, `VOUCHER_USER_LIMIT_REACHED`, `VOUCHER_MIN_ORDER_NOT_MET`, `VOUCHER_NOT_APPLICABLE`, `VOUCHER_CODE_TAKEN`, `VOUCHER_IN_USE` |
 | Review | `REVIEW_NOT_FOUND`, `REVIEW_NOT_ALLOWED`, `REVIEW_ALREADY_EXISTS`, `REVIEW_EDIT_EXPIRED` |
 | Notification | `NOTIFICATION_NOT_FOUND` |
+| Follow | `CANNOT_FOLLOW_OWN_STORE` (cùng `STORE_NOT_FOUND`) |
+| Chat | `CONVERSATION_NOT_FOUND`, `CANNOT_CHAT_OWN_STORE`, `CHAT_STORE_UNAVAILABLE`, `CHAT_ATTACHMENT_INVALID` |
 
 Các mã lỗi được định nghĩa một lần trong `apps/api/src/common/errors/error-codes.ts`; frontend dùng chung danh sách này.
+
+## 16. Theo dõi cửa hàng
+
+| Method | URL | Mục đích | Auth | Request | Thành công | Lỗi riêng |
+|--------|-----|----------|------|---------|------------|-----------|
+| GET | `/api/follows/stores` | Shop tôi đang theo dõi (chỉ shop còn hoạt động), mới theo dõi trước | Customer | Query: `page`, `limit` | 200 `FollowedStore[]` + `meta` | – |
+| GET | `/api/follows/stores/:slug` | Tôi có đang theo dõi shop này không | Customer | – | 200 `FollowStatus` | 404 `STORE_NOT_FOUND` |
+| PUT | `/api/follows/stores/:slug` | Theo dõi; gọi lại khi đã theo dõi vẫn 200 | Customer | – | 200 `FollowStatus` | 400 `CANNOT_FOLLOW_OWN_STORE`; 404 `STORE_NOT_FOUND` (không có, hoặc Seller chưa APPROVED) |
+| DELETE | `/api/follows/stores/:slug` | Bỏ theo dõi; được cả khi shop đã ngừng hoạt động; gọi lại vẫn 200 | Customer | – | 200 `FollowStatus` | 404 `STORE_NOT_FOUND` |
+| GET | `/api/follows/products` | Sản phẩm của các shop tôi đang theo dõi | Customer | Query như `GET /api/products` (mục 7.1) | 200 `ProductSummary[]` + `meta` | – |
+| GET | `/api/seller/followers` | Người theo dõi store mình, mới nhất trước | Seller | Query: `page`, `limit` | 200 `StoreFollower[]` + `meta` | – |
+
+`FollowStatus`: `{ storeId, following, followerCount, isOwnStore }`. `isOwnStore = true` khi người gọi là Seller của chính store đó; frontend ẩn nút theo dõi và nút chat.
+
+`FollowedStore`: `{ id, name, slug, description, logoUrl, productCount, followerCount, followedAt }`.
+
+`StoreFollower`: `{ userId, fullName, avatarUrl, followedAt }`. Không trả email của người theo dõi.
+
+## 17. Chat khách – cửa hàng
+
+Khách dùng `/api/conversations`, Seller dùng `/api/seller/conversations` (chỉ thấy cuộc trò chuyện của store mình). Hai bên có cùng các endpoint đọc, gửi, đánh dấu đã đọc; chỉ khách mở được cuộc mới. Admin không có endpoint đọc chat.
+
+| Method | URL | Mục đích | Auth | Request | Thành công | Lỗi riêng |
+|--------|-----|----------|------|---------|------------|-----------|
+| POST | `/api/conversations` | Mở cuộc trò chuyện với store; đã có thì trả lại cuộc cũ | Customer | `storeId` | 200 `Conversation` | 400 `CANNOT_CHAT_OWN_STORE`; 404 `STORE_NOT_FOUND` |
+| GET | `/api/conversations`, `/api/seller/conversations` | Các cuộc đã có tin nhắn, tin mới nhất trước | Customer / Seller | Query: `page`, `limit` | 200 `Conversation[]` + `meta` | – |
+| GET | `…/conversations/unread-count` | Số tin chưa đọc (badge) | Customer / Seller | – | 200 `{ conversations, messages }` | – |
+| GET | `…/conversations/:id` | Thông tin một cuộc (kể cả cuộc chưa có tin) | Customer / Seller | – | 200 `Conversation` | 404 `CONVERSATION_NOT_FOUND` |
+| GET | `…/conversations/:id/messages` | Tin nhắn, cũ trước mới sau | Customer / Seller | Query: `limit` (mặc định 30, tối đa 100) và một trong `before`, `after` (ISO 8601) | 200 `{ messages: Message[], hasMore }` | 400 `VALIDATION_ERROR` (gửi cả `before` và `after`); 404 `CONVERSATION_NOT_FOUND` |
+| POST | `…/conversations/:id/messages` | Gửi tin | Customer / Seller | `body?` (≤ 2.000 ký tự, cắt khoảng trắng hai đầu), `productId?` hoặc `orderId?` | 201 `Message` | 400 `VALIDATION_ERROR` (tin rỗng không kèm thẻ, kèm cả hai thẻ), `CHAT_ATTACHMENT_INVALID`, `CHAT_STORE_UNAVAILABLE` (khách gửi tới shop đã ngừng hoạt động); 404 `CONVERSATION_NOT_FOUND` |
+| POST | `…/conversations/:id/read` | Đánh dấu đã đọc tới tin mới nhất | Customer / Seller | – | 200 `{ lastReadAt }` | 404 `CONVERSATION_NOT_FOUND` |
+
+Đọc tin nhắn:
+
+- Không có `after`: trang tin mới nhất, hoặc các tin cũ hơn `before` (cuộn lên). `hasMore` = còn tin cũ hơn.
+- Có `after`: các tin mới hơn mốc đó, dùng cho polling với `createdAt` của tin cuối client đang có. `hasMore` = còn tin mới hơn chưa trả, client hỏi tiếp ngay. Tin trong một cuộc có `createdAt` tăng dần nghiêm ngặt (doc 04 mục 4.2), nên mốc này không bỏ sót tin.
+
+Thẻ đính kèm (mỗi tin tối đa một):
+
+- `productId`: sản phẩm ACTIVE, chưa xóa, của chính store trong cuộc trò chuyện.
+- `orderId`: id đơn tổng của khách trong cuộc trò chuyện, có phần đơn của store đó. Seller cũng gắn lại được đơn này khi trả lời.
+
+`Conversation`:
+
+```json
+{
+  "id": "…",
+  "store": { "id": "…", "name": "Shop An", "slug": "shop-an", "logoUrl": null, "isActive": true },
+  "customer": { "id": "…", "fullName": "Trần Thị Bình", "avatarUrl": null },
+  "lastMessageAt": "2026-12-18T02:57:10.123Z",
+  "lastMessagePreview": "Shop ơi, túi này còn màu nâu không ạ?",
+  "unreadCount": 1,
+  "createdAt": "2026-12-18T02:56:58.000Z"
+}
+```
+
+`store.isActive = false` khi Seller không còn APPROVED. `unreadCount` đếm tin của bên kia mà người gọi chưa đọc. Gửi tin cũng đánh dấu người gửi đã đọc tới tin đó.
+
+`Message`:
+
+```json
+{
+  "id": "…", "conversationId": "…", "senderRole": "CUSTOMER",
+  "body": "Đơn này khi nào giao ạ?",
+  "product": null,
+  "order": {
+    "orderId": "…", "orderCode": "ORD-20261218-4SBZTP",
+    "sellerOrderId": "…", "sellerOrderCode": "ORD-20261218-4SBZTP-1",
+    "status": "PENDING", "total": 279000, "createdAt": "…"
+  },
+  "createdAt": "2026-12-18T02:59:01.456Z"
+}
+```
+
+`product` (khi có): `{ id, name, slug, thumbnailUrl, minPrice, isAvailable }`; `isAvailable = false` khi sản phẩm đã ẩn, bị cấm hoặc bị xóa sau khi gửi. `order` chỉ chứa phần đơn của store trong cuộc trò chuyện: khách mở `/orders/:orderId`, Seller mở `/seller/orders/:sellerOrderId`.
+
+Nhịp polling của frontend: khung chat đang mở 3 giây (chỉ khi tab hiển thị), danh sách cuộc trò chuyện 15 giây, badge chưa đọc 30 giây.

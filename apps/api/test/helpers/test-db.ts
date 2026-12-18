@@ -8,6 +8,11 @@ export async function cleanCommerceDatabase(
 ): Promise<void> {
   await prisma.$executeRawUnsafe(`
     TRUNCATE TABLE
+      messages,
+      conversations,
+      store_follows,
+      voucher_redemptions,
+      vouchers,
       notifications,
       reviews,
       order_items,

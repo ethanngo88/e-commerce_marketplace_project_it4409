@@ -123,6 +123,8 @@ Mật khẩu của các tài khoản này chỉ dùng cho môi trường develop
 | E2E-03 | Trở thành người bán | Customer gửi hồ sơ → Admin đăng nhập và duyệt → Seller tạo sản phẩm kèm ảnh → sản phẩm tìm thấy được ở trang công khai |
 | E2E-04 | Xử lý đơn và đánh giá | Seller xác nhận → giao → đã giao → Customer xác nhận nhận hàng → viết review → review hiển thị ở trang sản phẩm |
 | E2E-05 | Quản trị | Admin khóa một user → user đó không đăng nhập được; Admin cấm một sản phẩm → sản phẩm biến mất khỏi tìm kiếm |
+| E2E-06 | Mã giảm giá | Admin tạo mã của sàn → khách áp mã của shop và tự nhập mã của sàn ở checkout → tổng tiền đã trừ giảm giá → đặt COD → chi tiết đơn hiện các khoản giảm |
+| E2E-07 | Theo dõi và chat với shop | Khách theo dõi An Fashion → mở chat từ trang sản phẩm, tin đầu kèm thẻ sản phẩm → seller1 thấy tin chưa đọc trong hộp thư Seller Center và trả lời → khách nhận câu trả lời nhờ polling, không tải lại trang → khách bỏ theo dõi |
 
 Thanh toán VNPay không đưa vào E2E tự động vì phụ thuộc trang bên ngoài; phần này được bao phủ bởi integration test (IT-09 đến IT-11) và kiểm thử thủ công.
 
@@ -191,6 +193,9 @@ Vị trí các bộ test theo mục 4 và mục 6:
 | `apps/api/test/commerce.e2e-spec.ts` | IT-06 → IT-17 (giỏ hàng, đặt hàng, thanh toán, vòng đời đơn, review) |
 | `apps/api/test/commerce-challenger.e2e-spec.ts` | Các tình huống đồng thời, IDOR, mass assignment của luồng mua bán |
 | `apps/api/test/core-flows.e2e-spec.ts` | IT-01 → IT-05, IT-18 → IT-20 (T-29) |
+| `apps/api/test/vouchers.e2e-spec.ts` | Mã giảm giá: quyền quản lý, kiểm tra điều kiện, tính tiền, lượt dùng (kể cả hai đơn tranh lượt cuối), trả lượt khi hủy hoặc hết hạn thanh toán, doanh thu |
+| `apps/api/src/modules/vouchers/voucher-pricing.spec.ts` | Unit test cách tính giảm giá và chia mã sàn theo tỷ lệ |
+| `apps/api/test/follows-chat.e2e-spec.ts` | Theo dõi shop: gọi lại không lỗi, các bộ đếm, shop của chính mình, shop chưa duyệt hoặc bị đình chỉ, lọc sản phẩm theo shop đang theo dõi, thông báo sản phẩm mới chỉ gửi một lần. Chat: trao đổi hai chiều và số chưa đọc, polling `after`, phân trang tin cũ, 10 tin gửi cùng lúc có thời điểm khác nhau, thẻ sản phẩm/đơn hàng hợp lệ và không hợp lệ, kiểm tra nội dung, quyền riêng tư giữa khách, shop và Admin |
 | `apps/api/test/security.e2e-spec.ts` | Checklist bảo mật mục 6 (T-32), xem `docs/19_T-32_Security_Review.md` |
 
 CI chạy cả ba loại trên mỗi PR vào `develop` và `main`: job Backend (unit + integration) và job E2E (Playwright).

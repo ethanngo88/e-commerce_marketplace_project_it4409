@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, CheckCheck } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AccountShell } from "@/components/shop/account-shell";
 import { Badge } from "@/components/ui/badge";
@@ -9,11 +10,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, ApiError } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
+import { notificationHref } from "@/lib/notifications";
 import { cn } from "@/lib/utils";
 import type { NotificationItem } from "@/types/shop";
 
 function NotificationsList() {
   const queryClient = useQueryClient();
+  const router = useRouter();
   const [filter, setFilter] = useState<"all" | "unread">("all");
   const [page, setPage] = useState(1);
 
@@ -124,6 +127,10 @@ function NotificationsList() {
                 onClick={() => {
                   if (!item.isRead) {
                     markReadMutation.mutate(item.id);
+                  }
+                  const href = notificationHref(item);
+                  if (href) {
+                    router.push(href);
                   }
                 }}
                 className={cn(

@@ -8,6 +8,7 @@ import { ProductCard } from "@/components/shop/product-card";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { useAuth } from "@/contexts/auth-context";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type {
@@ -32,6 +33,9 @@ export function ProductsCatalog({ fixedStoreSlug }: ProductsCatalogProps) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const { isAuthenticated, hasRole, status: authStatus } = useAuth();
+  const canFilterFollowed =
+    !fixedStoreSlug && isAuthenticated && hasRole("CUSTOMER");
 
   const q = searchParams.get("q") ?? "";
   const categorySlug = searchParams.get("categorySlug") ?? "";
@@ -39,6 +43,9 @@ export function ProductsCatalog({ fixedStoreSlug }: ProductsCatalogProps) {
   const maxPriceParam = searchParams.get("maxPrice") ?? "";
   const minRatingParam = searchParams.get("minRating") ?? "";
   const inStockParam = searchParams.get("inStock") === "true";
+  // `followed=true`: chỉ sản phẩm của các shop khách đang theo dõi (GET /follows/products).
+  const followedParam = searchParams.get("followed") === "true";
+  const followedOnly = followedParam && canFilterFollowed;
   const sortParam = (searchParams.get("sort") as ProductSort | null) ?? "newest";
   const pageParam = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
 
@@ -97,9 +104,16 @@ export function ProductsCatalog({ fixedStoreSlug }: ProductsCatalogProps) {
   );
 
   const productsQuery = useQuery({
-    queryKey: ["products", "list", apiQuery],
+    queryKey: followedOnly
+      ? ["follows", "products", apiQuery]
+      : ["products", "list", apiQuery],
     queryFn: ({ signal }) =>
-      api.getPage<ProductSummary>("/products", { query: apiQuery, signal }),
+      api.getPage<ProductSummary>(
+        followedOnly ? "/follows/products" : "/products",
+        { query: apiQuery, signal },
+      ),
+    // Link có `followed=true`: đợi biết đã đăng nhập chưa rồi mới chọn API.
+    enabled: !followedParam || authStatus !== "loading",
   });
 
   function updateParams(
@@ -150,6 +164,7 @@ export function ProductsCatalog({ fixedStoreSlug }: ProductsCatalogProps) {
       maxPriceParam ||
       minRatingParam ||
       inStockParam ||
+      followedOnly ||
       (sortParam && sortParam !== "newest"),
   );
 
@@ -296,6 +311,20 @@ export function ProductsCatalog({ fixedStoreSlug }: ProductsCatalogProps) {
           />
           <span>Chỉ hiện sản phẩm còn hàng</span>
         </label>
+        {canFilterFollowed ? (
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={followedOnly}
+              onChange={(e) =>
+                updateParams({ followed: e.target.checked ? "true" : undefined })
+              }
+              className="size-4 rounded border-input accent-primary"
+              data-testid="filter-followed-stores"
+            />
+            <span>Chỉ shop đang theo dõi</span>
+          </label>
+        ) : null}
       </div>
 
       {hasActiveFilters ? (
@@ -438,7 +467,9 @@ export function ProductsCatalog({ fixedStoreSlug }: ProductsCatalogProps) {
                 <div className="space-y-1">
                   <p className="font-medium">Không tìm thấy sản phẩm phù hợp</p>
                   <p className="text-sm text-muted-foreground">
-                    Thử thay đổi từ khóa hoặc xóa bộ lọc hiện tại.
+                    {followedOnly
+                      ? "Các shop bạn theo dõi chưa có sản phẩm phù hợp. Thử bỏ lọc hoặc theo dõi thêm shop."
+                      : "Thử thay đổi từ khóa hoặc xóa bộ lọc hiện tại."}
                   </p>
                 </div>
                 {hasActiveFilters ? (

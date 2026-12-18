@@ -9,6 +9,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -20,6 +21,12 @@ import {
   PaymentStatus,
   SellerOrderStatus,
 } from '../../../generated/prisma/client';
+import {
+  AppliedVoucherDto,
+  MAX_VOUCHER_CODES_PER_ORDER,
+  normalizeVoucherCode,
+  VOUCHER_CODE_PATTERN,
+} from '../../vouchers/dto/voucher.dto';
 
 function trimOrUndefined(value: unknown): unknown {
   if (typeof value !== 'string') {
@@ -55,6 +62,27 @@ export class PreviewOrderDto {
   @ArrayMaxSize(50, { message: 'Chỉ có thể đặt tối đa 50 mục trong một đơn' })
   @IsUUID('4', { each: true, message: 'Mỗi cartItemId phải là UUID hợp lệ' })
   cartItemIds!: string[];
+
+  @ApiPropertyOptional({
+    type: [String],
+    maxItems: MAX_VOUCHER_CODES_PER_ORDER,
+    description:
+      'Mã giảm giá: tối đa 1 mã của sàn và 1 mã cho mỗi cửa hàng. Không phân biệt hoa thường.',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    Array.isArray(value) ? value.map(normalizeVoucherCode) : value,
+  )
+  @IsArray({ message: 'voucherCodes phải là danh sách' })
+  @ArrayMaxSize(MAX_VOUCHER_CODES_PER_ORDER, {
+    message: 'Một đơn dùng được tối đa 1 mã của sàn và 1 mã cho mỗi cửa hàng',
+  })
+  @IsString({ each: true, message: 'Mỗi mã giảm giá phải là chuỗi ký tự' })
+  @Matches(VOUCHER_CODE_PATTERN, {
+    each: true,
+    message: 'Mã giảm giá gồm 4–20 ký tự chữ không dấu hoặc số',
+  })
+  voucherCodes?: string[];
 }
 
 export class CreateOrderDto extends PreviewOrderDto {
@@ -220,8 +248,19 @@ export class OrderPreviewGroupDto {
   @ApiProperty()
   shippingFee!: number;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Giảm từ mã của shop' })
+  shopDiscount!: number;
+
+  @ApiProperty({ description: 'Phần mã của sàn phân bổ cho phần đơn này' })
+  platformDiscount!: number;
+
+  @ApiProperty({
+    description: 'subtotal + shippingFee - shopDiscount - platformDiscount',
+  })
   total!: number;
+
+  @ApiPropertyOptional({ type: AppliedVoucherDto, nullable: true })
+  shopVoucher!: AppliedVoucherDto | null;
 }
 
 export class OrderPreviewDto {
@@ -235,7 +274,16 @@ export class OrderPreviewDto {
   shippingFee!: number;
 
   @ApiProperty()
+  shopDiscount!: number;
+
+  @ApiProperty()
+  platformDiscount!: number;
+
+  @ApiProperty({ description: 'Số tiền khách phải trả' })
   total!: number;
+
+  @ApiPropertyOptional({ type: AppliedVoucherDto, nullable: true })
+  platformVoucher!: AppliedVoucherDto | null;
 }
 
 export class OrderShippingDto {
@@ -301,6 +349,12 @@ export class OrderDetailSellerOrderDto {
   shippingFee!: number;
 
   @ApiProperty()
+  shopDiscount!: number;
+
+  @ApiProperty()
+  platformDiscount!: number;
+
+  @ApiProperty()
   total!: number;
 
   @ApiPropertyOptional({ nullable: true })
@@ -339,6 +393,21 @@ export class OrderPaymentInfoDto {
   expiresAt!: Date | null;
 }
 
+/** Voucher đã dùng trong đơn, kèm phần đơn được giảm và trạng thái trả lượt. */
+export class OrderVoucherDto extends AppliedVoucherDto {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    nullable: true,
+    description: 'Phần đơn được giảm (mã của shop); null với mã của sàn',
+  })
+  sellerOrderId!: string | null;
+
+  @ApiProperty({
+    description: 'true khi đơn/phần đơn đã hủy và lượt dùng đã được trả lại',
+  })
+  released!: boolean;
+}
+
 export class OrderSummaryDto {
   @ApiProperty({ format: 'uuid' })
   id!: string;
@@ -357,6 +426,12 @@ export class OrderSummaryDto {
 
   @ApiProperty()
   shippingFee!: number;
+
+  @ApiProperty()
+  shopDiscount!: number;
+
+  @ApiProperty()
+  platformDiscount!: number;
 
   @ApiProperty()
   total!: number;
@@ -397,7 +472,16 @@ export class OrderDetailDto {
   shippingFee!: number;
 
   @ApiProperty()
+  shopDiscount!: number;
+
+  @ApiProperty()
+  platformDiscount!: number;
+
+  @ApiProperty()
   total!: number;
+
+  @ApiProperty({ type: [OrderVoucherDto] })
+  vouchers!: OrderVoucherDto[];
 
   @ApiPropertyOptional({ nullable: true })
   note!: string | null;
@@ -474,8 +558,20 @@ export class SellerOrderDto {
   @ApiProperty()
   shippingFee!: number;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Giảm từ mã của shop (shop chịu)' })
+  shopDiscount!: number;
+
+  @ApiProperty({ description: 'Giảm từ mã của sàn (sàn trả lại cho shop)' })
+  platformDiscount!: number;
+
+  @ApiProperty({ description: 'Số tiền khách trả cho phần đơn' })
   total!: number;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Mã của shop đã dùng cho phần đơn',
+  })
+  shopVoucherCode!: string | null;
 
   @ApiProperty({ type: OrderShippingDto })
   shipping!: OrderShippingDto;

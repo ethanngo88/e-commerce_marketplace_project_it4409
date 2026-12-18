@@ -3,6 +3,8 @@
  * Notifications (T-21) và Admin (T-22) trong docs/05_API_Documentation.md.
  */
 
+import type { OrderVoucher } from "@/types/voucher";
+
 export type Role = "CUSTOMER" | "SELLER" | "ADMIN";
 export type UserStatus = "ACTIVE" | "BANNED";
 export type SellerStatus = "PENDING" | "APPROVED" | "REJECTED" | "SUSPENDED";
@@ -129,6 +131,8 @@ export interface AdminOrderSummary {
   paymentMethod: PaymentMethod;
   subtotal: number;
   shippingFee: number;
+  shopDiscount: number;
+  platformDiscount: number;
   total: number;
   customer: { id: string; email: string; fullName: string };
   sellerOrderCount: number;
@@ -155,6 +159,8 @@ export interface AdminSellerOrder {
   status: SellerOrderStatus;
   subtotal: number;
   shippingFee: number;
+  shopDiscount: number;
+  platformDiscount: number;
   total: number;
   cancelReason: string | null;
   confirmedAt: string | null;
@@ -182,6 +188,7 @@ export interface AdminPaymentItem {
 }
 
 export interface AdminOrderDetail extends AdminOrderSummary {
+  vouchers: OrderVoucher[];
   shippingName: string;
   shippingPhone: string;
   shippingAddress: string;

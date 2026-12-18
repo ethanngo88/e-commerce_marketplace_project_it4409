@@ -37,6 +37,11 @@ const STATUS_META: Record<string, { label: string; tone: Tone }> = {
   EXPIRED: { label: "Hết hạn", tone: "neutral" },
   REFUND_PENDING: { label: "Chờ hoàn tiền", tone: "warning" },
   REFUNDED: { label: "Đã hoàn tiền", tone: "info" },
+  // Voucher (EXPIRED dùng chung nhãn "Hết hạn" ở trên)
+  UPCOMING: { label: "Sắp diễn ra", tone: "info" },
+  ONGOING: { label: "Đang diễn ra", tone: "success" },
+  USED_UP: { label: "Hết lượt", tone: "warning" },
+  DISABLED: { label: "Đã tắt", tone: "neutral" },
 };
 
 export interface StatusBadgeProps {

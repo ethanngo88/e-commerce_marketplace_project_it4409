@@ -62,6 +62,8 @@ describe('AdminService', () => {
       }
       return [];
     }) as never);
+    // Đơn không có voucher: không có lượt nào để trả khi hủy.
+    prisma.voucherRedemption.findMany.mockResolvedValue([]);
     tokens = {
       revokeAllForUser: jest.fn().mockResolvedValue(undefined),
     };
@@ -382,6 +384,7 @@ describe('AdminService', () => {
         note: null,
         createdAt: new Date(),
         customer: { id: 'u-1', email: 'c@e.com', fullName: 'C' },
+        voucherRedemptions: [],
         sellerOrders: [
           { id: 'so-1', status: SellerOrderStatus.CANCELLED, total: 130000 },
           { id: 'so-2', status: SellerOrderStatus.SHIPPING, total: 200000 },
