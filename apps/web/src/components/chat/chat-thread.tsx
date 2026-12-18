@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Loader2, SendHorizontal, Store, User, X } from "lucide-react";
+import { ArrowLeft, Loader2, SendHorizontal, Store, X } from "lucide-react";
 import Link from "next/link";
 import {
   Fragment,
@@ -18,6 +18,7 @@ import {
   ProductAttachmentCard,
 } from "@/components/chat/message-bubble";
 import { SafeImage } from "@/components/shop/safe-image";
+import { UserAvatar } from "@/components/user/user-avatar";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 import {
@@ -321,7 +322,6 @@ export function ChatThread({
     scope === "customer"
       ? conversation.store.logoUrl
       : conversation.customer.avatarUrl;
-  const AvatarIcon = scope === "customer" ? Store : User;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="chat-thread">
@@ -336,13 +336,17 @@ export function ChatThread({
         >
           <ArrowLeft className="size-4" />
         </Button>
-        <div className="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full border bg-muted">
-          {avatarUrl ? (
-            <SafeImage src={avatarUrl} alt={title} />
-          ) : (
-            <AvatarIcon className="size-4 text-muted-foreground" />
-          )}
-        </div>
+        {scope === "customer" ? (
+          <div className="relative flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-full border bg-muted">
+            {avatarUrl ? (
+              <SafeImage src={avatarUrl} alt={title} />
+            ) : (
+              <Store className="size-4 text-muted-foreground" />
+            )}
+          </div>
+        ) : (
+          <UserAvatar src={avatarUrl} name={title} size={36} />
+        )}
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold" data-testid="chat-thread-title">
             {title}

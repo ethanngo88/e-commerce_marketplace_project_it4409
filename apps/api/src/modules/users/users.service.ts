@@ -5,6 +5,7 @@ import { Role } from '../../common/auth/auth-user';
 import { AppException, ErrorCode } from '../../common/errors/error-codes';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { CloudinaryService } from '../../upload/cloudinary.service';
 import { UserProfileDto } from '../auth/dto/auth-response.dto';
 import { IssuedRefreshToken, TokenService } from '../auth/token.service';
 import {
@@ -17,6 +18,13 @@ import { UpdateProfileDto } from './dto/update-profile.dto';
 
 /** Giới hạn tối đa số địa chỉ mỗi người dùng (doc 03 mục 6.2). */
 export const MAX_ADDRESSES_PER_USER = 10;
+
+/** Thư mục Cloudinary chứa avatar người dùng. */
+export const AVATAR_FOLDER = 'marketplace/avatars';
+/** Avatar được cắt vuông 400x400 quanh chủ thể ngay lúc tải lên. */
+export const AVATAR_TRANSFORMATION = [
+  { width: 400, height: 400, crop: 'fill', gravity: 'auto' },
+];
 
 const USER_PROFILE_SELECT = {
   id: true,
@@ -52,6 +60,7 @@ export class UsersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly tokens: TokenService,
+    private readonly cloudinary: CloudinaryService,
     config: ConfigService,
   ) {
     this.bcryptRounds = config.get<number>('BCRYPT_ROUNDS', 10);
@@ -66,6 +75,50 @@ export class UsersService {
       throw userNotFound();
     }
     return toUserProfile(user);
+  }
+
+  /**
+   * Tải avatar mới lên Cloudinary rồi lưu vào hồ sơ (doc 05 mục 4).
+   * Ảnh cũ do người dùng tải lên bị xóa sau khi lưu xong; lưu thất bại thì xóa ảnh mới
+   * vừa tải để không để lại ảnh mồ côi trên Cloudinary.
+   */
+  async uploadAvatar(
+    userId: string,
+    file: Express.Multer.File | undefined,
+  ): Promise<UserProfileDto> {
+    const uploaded = await this.cloudinary.uploadImage(
+      file as Express.Multer.File,
+      AVATAR_FOLDER,
+      { transformation: AVATAR_TRANSFORMATION },
+    );
+
+    let result: { previousPublicId: string | null; profile: UserProfileDto };
+    try {
+      result = await this.replaceAvatar(userId, {
+        avatarUrl: uploaded.url,
+        avatarPublicId: uploaded.publicId,
+      });
+    } catch (error) {
+      await this.cloudinary.deleteImage(uploaded.publicId);
+      throw error;
+    }
+
+    if (result.previousPublicId) {
+      await this.cloudinary.deleteImage(result.previousPublicId);
+    }
+    return result.profile;
+  }
+
+  /** Gỡ avatar: hồ sơ quay về ảnh mặc định, ảnh trên Cloudinary bị xóa. */
+  async removeAvatar(userId: string): Promise<UserProfileDto> {
+    const result = await this.replaceAvatar(userId, {
+      avatarUrl: null,
+      avatarPublicId: null,
+    });
+    if (result.previousPublicId) {
+      await this.cloudinary.deleteImage(result.previousPublicId);
+    }
+    return result.profile;
   }
 
   async updateProfile(
@@ -302,6 +355,36 @@ export class UsersService {
       throw addressNotFound();
     }
     return address;
+  }
+
+  /**
+   * Ghi avatar mới và trả về public_id của avatar cũ. Khóa dòng user trong transaction:
+   * hai lần đổi avatar cùng lúc chạy lần lượt, lần sau đọc được ảnh của lần trước để
+   * xóa, nên không có ảnh nào bị bỏ lại trên Cloudinary.
+   */
+  private async replaceAvatar(
+    userId: string,
+    next: { avatarUrl: string | null; avatarPublicId: string | null },
+  ): Promise<{ previousPublicId: string | null; profile: UserProfileDto }> {
+    return this.prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<
+        Array<{ avatar_public_id: string | null }>
+      >`SELECT avatar_public_id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+      if (rows.length === 0) {
+        throw userNotFound();
+      }
+      const updated = await tx.user.update({
+        where: { id: userId },
+        data: next,
+        select: USER_PROFILE_SELECT,
+      });
+      const previous = rows[0].avatar_public_id;
+      return {
+        previousPublicId:
+          previous && previous !== next.avatarPublicId ? previous : null,
+        profile: toUserProfile(updated),
+      };
+    });
   }
 }
 

@@ -1,13 +1,22 @@
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
 import { DeepMockProxy, mockDeep } from 'jest-mock-extended';
+import { HttpStatus } from '@nestjs/common';
+import { AppException, ErrorCode } from '../../common/errors/error-codes';
 import { PrismaService } from '../../prisma/prisma.service';
+import { CloudinaryService } from '../../upload/cloudinary.service';
 import { TokenService } from '../auth/token.service';
-import { MAX_ADDRESSES_PER_USER, UsersService } from './users.service';
+import {
+  AVATAR_FOLDER,
+  AVATAR_TRANSFORMATION,
+  MAX_ADDRESSES_PER_USER,
+  UsersService,
+} from './users.service';
 
 describe('UsersService (T-11)', () => {
   let prisma: DeepMockProxy<PrismaService>;
   let tokens: DeepMockProxy<TokenService>;
+  let cloudinary: DeepMockProxy<CloudinaryService>;
   let service: UsersService;
 
   const userRecord = {
@@ -44,7 +53,115 @@ describe('UsersService (T-11)', () => {
       get: (key: string, defaultValue?: unknown) =>
         key === 'BCRYPT_ROUNDS' ? 4 : defaultValue,
     } as unknown as ConfigService;
-    service = new UsersService(prisma, tokens, config);
+    cloudinary = mockDeep<CloudinaryService>();
+    cloudinary.deleteImage.mockResolvedValue(undefined);
+    service = new UsersService(prisma, tokens, cloudinary, config);
+  });
+
+  describe('avatar', () => {
+    const file = {
+      buffer: Buffer.from('fake'),
+      mimetype: 'image/png',
+      size: 4,
+    } as Express.Multer.File;
+
+    function lockedRow(avatarPublicId: string | null) {
+      (prisma.$queryRaw as unknown as jest.Mock).mockResolvedValue([
+        { avatar_public_id: avatarPublicId },
+      ]);
+    }
+
+    it('uploads a square avatar, saves it and deletes the previous one', async () => {
+      cloudinary.uploadImage.mockResolvedValue({
+        url: 'https://res.cloudinary.com/demo/new.png',
+        publicId: 'marketplace/avatars/new',
+      });
+      lockedRow('marketplace/avatars/old');
+      prisma.user.update.mockResolvedValue({
+        ...userRecord,
+        avatarUrl: 'https://res.cloudinary.com/demo/new.png',
+      } as never);
+
+      const profile = await service.uploadAvatar('user-1', file);
+
+      expect(cloudinary.uploadImage).toHaveBeenCalledWith(file, AVATAR_FOLDER, {
+        transformation: AVATAR_TRANSFORMATION,
+      });
+      expect(prisma.user.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'user-1' },
+          data: {
+            avatarUrl: 'https://res.cloudinary.com/demo/new.png',
+            avatarPublicId: 'marketplace/avatars/new',
+          },
+        }),
+      );
+      expect(cloudinary.deleteImage).toHaveBeenCalledWith(
+        'marketplace/avatars/old',
+      );
+      expect(profile.avatarUrl).toBe('https://res.cloudinary.com/demo/new.png');
+    });
+
+    it('does not delete anything when the user had no uploaded avatar', async () => {
+      cloudinary.uploadImage.mockResolvedValue({
+        url: 'https://res.cloudinary.com/demo/new.png',
+        publicId: 'marketplace/avatars/new',
+      });
+      lockedRow(null);
+      prisma.user.update.mockResolvedValue(userRecord as never);
+
+      await service.uploadAvatar('user-1', file);
+
+      expect(cloudinary.deleteImage).not.toHaveBeenCalled();
+    });
+
+    it('removes the freshly uploaded image when saving the profile fails', async () => {
+      cloudinary.uploadImage.mockResolvedValue({
+        url: 'https://res.cloudinary.com/demo/new.png',
+        publicId: 'marketplace/avatars/new',
+      });
+      (prisma.$queryRaw as unknown as jest.Mock).mockResolvedValue([]);
+
+      await expect(service.uploadAvatar('ghost', file)).rejects.toMatchObject({
+        code: ErrorCode.USER_NOT_FOUND,
+      });
+      expect(cloudinary.deleteImage).toHaveBeenCalledWith(
+        'marketplace/avatars/new',
+      );
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('propagates upload errors without touching the profile', async () => {
+      cloudinary.uploadImage.mockRejectedValue(
+        new AppException(
+          ErrorCode.INVALID_FILE,
+          'Vui lòng chọn tệp ảnh hợp lệ',
+          HttpStatus.BAD_REQUEST,
+        ),
+      );
+
+      await expect(
+        service.uploadAvatar('user-1', undefined),
+      ).rejects.toMatchObject({ code: ErrorCode.INVALID_FILE });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('removes the avatar and deletes the stored image', async () => {
+      lockedRow('marketplace/avatars/old');
+      prisma.user.update.mockResolvedValue(userRecord as never);
+
+      const profile = await service.removeAvatar('user-1');
+
+      expect(prisma.user.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { avatarUrl: null, avatarPublicId: null },
+        }),
+      );
+      expect(cloudinary.deleteImage).toHaveBeenCalledWith(
+        'marketplace/avatars/old',
+      );
+      expect(profile.avatarUrl).toBeNull();
+    });
   });
 
   describe('profile', () => {
