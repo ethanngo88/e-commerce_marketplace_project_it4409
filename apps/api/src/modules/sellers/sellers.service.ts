@@ -331,6 +331,7 @@ export class SellersService {
             products: {
               where: { status: 'ACTIVE', deletedAt: null },
             },
+            followers: true,
           },
         },
       },
@@ -348,6 +349,7 @@ export class SellersService {
     return {
       ...storeData,
       productCount: _count.products,
+      followerCount: _count.followers,
     };
   }
 
@@ -401,6 +403,7 @@ export class SellersService {
       pendingOrderCount,
       productCount,
       lowStockRows,
+      followerCount,
     ] = await Promise.all([
       this.prisma.sellerOrder.aggregate({
         where: {
@@ -432,6 +435,7 @@ export class SellersService {
           AND pv.is_active = true
           AND inv.quantity <= inv.low_stock_threshold
       `),
+      this.prisma.storeFollow.count({ where: { storeId } }),
     ]);
 
     return {
@@ -443,6 +447,7 @@ export class SellersService {
       pendingOrderCount,
       productCount,
       lowStockCount: Number(lowStockRows[0]?.count ?? 0),
+      followerCount,
     };
   }
 

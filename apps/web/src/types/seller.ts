@@ -69,6 +69,7 @@ export interface SellerStatsOverview {
   pendingOrderCount: number;
   productCount: number;
   lowStockCount: number;
+  followerCount: number;
 }
 
 export interface SellerTopProduct {

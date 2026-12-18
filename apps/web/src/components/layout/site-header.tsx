@@ -13,6 +13,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { ChatHeaderLink } from "@/components/chat/chat-unread";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -136,6 +137,8 @@ export function SiteHeader() {
               ) : null}
             </Link>
           </Button>
+
+          {canShop ? <ChatHeaderLink /> : null}
 
           {isAuthenticated ? <NotificationBell /> : null}
 

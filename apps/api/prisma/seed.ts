@@ -360,6 +360,8 @@ async function ensureProduct(
       .map((variant) => variant.price),
   );
 
+  const status = ProductStatus[product.status ?? 'ACTIVE'];
+
   // Một lệnh create lồng nhau chạy trong một transaction: sản phẩm, ảnh, variant
   // và tồn kho cùng được tạo hoặc cùng không.
   await prisma.product.create({
@@ -369,7 +371,9 @@ async function ensureProduct(
       name: product.name,
       slug: product.slug,
       description: product.description,
-      status: ProductStatus[product.status ?? 'ACTIVE'],
+      status,
+      // Sản phẩm mẫu đã bán coi như đã báo người theo dõi (doc 04, cột published_at).
+      publishedAt: status === ProductStatus.DRAFT ? null : new Date(),
       minPrice,
       images: {
         create: seedImages(product),

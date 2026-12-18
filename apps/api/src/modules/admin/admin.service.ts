@@ -465,7 +465,7 @@ export class AdminService {
   ): Promise<{ id: string; status: ProductStatus }> {
     const existing = await this.prisma.product.findFirst({
       where: { id: productId, deletedAt: null },
-      select: { id: true },
+      select: { id: true, publishedAt: true },
     });
     if (!existing) {
       throw new AppException(
@@ -475,9 +475,14 @@ export class AdminService {
       );
     }
 
+    const status = dto.status as ProductStatus;
+    // Admin gỡ cấm về ACTIVE: ghi mốc đăng bán nếu chưa có, nhưng không báo người
+    // theo dõi (thông báo "sản phẩm mới" chỉ gửi khi Seller tự đăng bán).
+    const markPublished =
+      status === ProductStatus.ACTIVE && existing.publishedAt === null;
     return this.prisma.product.update({
       where: { id: productId },
-      data: { status: dto.status as ProductStatus },
+      data: { status, ...(markPublished ? { publishedAt: new Date() } : {}) },
       select: { id: true, status: true },
     });
   }

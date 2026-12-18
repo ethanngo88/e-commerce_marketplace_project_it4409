@@ -54,6 +54,15 @@ erDiagram
     seller_orders ||--o{ voucher_redemptions : "discounted by"
     users ||--o{ voucher_redemptions : redeems
 
+    users ||--o{ store_follows : follows
+    stores ||--o{ store_follows : "followed by"
+    users ||--o{ conversations : "chats with"
+    stores ||--o{ conversations : "answers"
+    conversations ||--o{ messages : contains
+    users ||--o{ messages : sends
+    products |o--o{ messages : "attached to"
+    orders |o--o{ messages : "attached to"
+
     users {
         uuid id PK
         varchar email UK
@@ -130,6 +139,7 @@ erDiagram
         numeric rating_avg
         int rating_count
         int sold_count
+        timestamptz published_at
         timestamptz deleted_at
     }
     product_images {
@@ -272,6 +282,30 @@ erDiagram
         boolean is_read
         timestamptz created_at
     }
+    store_follows {
+        uuid user_id PK,FK
+        uuid store_id PK,FK
+        timestamptz created_at
+    }
+    conversations {
+        uuid id PK
+        uuid customer_id FK
+        uuid store_id FK
+        timestamptz last_message_at
+        varchar last_message_preview
+        timestamptz customer_last_read_at
+        timestamptz seller_last_read_at
+    }
+    messages {
+        uuid id PK
+        uuid conversation_id FK
+        uuid sender_id FK
+        chat_participant sender_role
+        text body
+        uuid product_id FK
+        uuid order_id FK
+        timestamptz created_at
+    }
 ```
 
 So với danh sách entity dự kiến ban đầu (17 bảng), thiết kế bổ sung 3 bảng:
@@ -313,6 +347,11 @@ So với danh sách entity dự kiến ban đầu (17 bảng), thiết kế bổ
 | `products` | `reviews` | RESTRICT | `product_id` lưu lặp trên `reviews` để truy vấn review theo sản phẩm không phải join 3 bảng |
 | `stores` | `vouchers` | RESTRICT | Mã của shop có `store_id`; mã của sàn để `NULL` |
 | `vouchers`, `orders`, `seller_orders`, `users` | `voucher_redemptions` | RESTRICT | Lịch sử dùng mã phải còn nguyên; mã đã được dùng chỉ tắt được, không xóa được |
+| `users`, `stores` | `store_follows` | CASCADE | Lượt theo dõi không có giá trị lịch sử |
+| `users`, `stores` | `conversations` | RESTRICT | Một cuộc trò chuyện cho mỗi cặp khách – cửa hàng |
+| `conversations` | `messages` | CASCADE | |
+| `users` | `messages` (`sender_id`) | RESTRICT | |
+| `products`, `orders` | `messages` | RESTRICT | Thẻ sản phẩm/đơn hàng trong tin nhắn; sản phẩm chỉ soft delete nên thẻ cũ vẫn mở được |
 
 ### 3.3 Quan hệ N-N
 
@@ -321,6 +360,7 @@ So với danh sách entity dự kiến ban đầu (17 bảng), thiết kế bổ
 | `users` – `roles` | `user_roles` | Một người có thể vừa là CUSTOMER vừa là SELLER. Dùng bảng thay vì một cột enum để thêm/bớt role không cần đổi cấu trúc |
 | `carts` – `product_variants` | `cart_items` (có thêm `quantity`) | |
 | `orders` – `product_variants` | `seller_orders` → `order_items` | Bảng trung gian mang dữ liệu snapshot |
+| `users` – `stores` (theo dõi) | `store_follows` | Khóa chính kép `(user_id, store_id)`: theo dõi lại không tạo dòng trùng |
 
 ## 4. Thiết kế đơn hàng nhiều Seller
 
@@ -421,6 +461,30 @@ mã shop của nó được trả lượt; mã sàn chỉ được trả khi c�
 hàng, nên Admin hay Seller sửa mã sau đó không làm thay đổi đơn cũ. Mã sàn có
 `seller_order_id = NULL`; mã shop gắn với seller order của cửa hàng đó.
 
+### 4.2 Theo dõi cửa hàng và chat
+
+**Theo dõi.** `store_follows` chỉ có khóa kép và thời điểm theo dõi. Số người theo dõi đếm
+trực tiếp bằng `COUNT(*)` theo index `(store_id, created_at)`, không lưu cột đếm trên `stores`.
+
+**Thông báo sản phẩm mới.** `products.published_at` là lần đầu sản phẩm sang ACTIVE. Seller
+đăng bán: câu `UPDATE ... WHERE published_at IS NULL` ghi mốc này, và chỉ request ghi được mới
+phát `product.published`. Vì vậy ẩn rồi đăng bán lại, hay hai request đăng bán cùng lúc, đều
+không gửi thông báo lần hai. Migration đặt `published_at = created_at` cho các sản phẩm đã từng
+đăng bán trước đó.
+
+**Chat.** Mỗi cặp khách – cửa hàng có đúng một `conversations` (unique
+`(customer_id, store_id)`); Seller trả lời thay cửa hàng. Tin chưa đọc là tin của bên kia có
+`created_at` sau `customer_last_read_at` (hoặc `seller_last_read_at`), nên không cần cột
+`is_read` trên từng tin. `last_message_at`, `last_message_preview` lưu sẵn để danh sách cuộc
+trò chuyện không phải đọc bảng `messages`.
+
+Frontend hỏi tin mới bằng `created_at` của tin cuối (polling). Để mốc này không bỏ sót tin:
+
+- Các cột thời gian của chat là `TIMESTAMPTZ(3)` (mili giây), khớp đúng `Date` của JavaScript.
+- Gửi tin chạy trong transaction, khóa dòng `conversations` (`SELECT ... FOR UPDATE`) rồi đặt
+  `created_at = max(now, last_message_at + 1ms)`. Tin trong một cuộc vì thế có thời điểm tăng
+  dần nghiêm ngặt và theo đúng thứ tự commit.
+
 ## 5. Trạng thái đơn hàng và thanh toán
 
 ### 5.1 `seller_order_status`
@@ -508,6 +572,7 @@ stateDiagram-v2
 | `payment_method` | COD, VNPAY |
 | `voucher_scope` | PLATFORM, SHOP |
 | `voucher_discount_type` | FIXED_AMOUNT, PERCENTAGE, FREE_SHIPPING |
+| `chat_participant` | CUSTOMER, SELLER (bên gửi tin) |
 | `roles.name` | CUSTOMER, SELLER, ADMIN |
 
 ## 6. Ràng buộc toàn vẹn
@@ -533,6 +598,8 @@ stateDiagram-v2
 | `reviews` | `order_item_id` | Mỗi lần mua một review |
 | `vouchers` | `code` | Mã nhập ở checkout, chung cho cả mã sàn và mã shop |
 | `voucher_redemptions` | `(order_id, voucher_id)` | Một mã chỉ áp một lần trong một đơn |
+| `store_follows` | `(user_id, store_id)` (khóa chính) | Mỗi người theo dõi một shop một lần |
+| `conversations` | `(customer_id, store_id)` | Mỗi cặp khách – cửa hàng một cuộc trò chuyện |
 
 Ngoài ra có hai partial unique index, viết bằng SQL trong migration vì Prisma schema chưa mô tả được:
 
@@ -563,6 +630,7 @@ Cũng thêm bằng SQL trong migration:
 | `vouchers` | Theo `discount_type`: FIXED_AMOUNT có `discount_value > 0` và không có `max_discount`; PERCENTAGE có `discount_value` 1–100; FREE_SHIPPING có `discount_value = 0` |
 | `vouchers` | `max_discount > 0`, `per_user_limit >= 1`, `usage_limit >= 1`, `0 <= used_count <= usage_limit`, `ends_at > starts_at` |
 | `voucher_redemptions` | `amount > 0`; mã sàn không gắn seller order, mã shop phải gắn |
+| `messages` | `char_length(body) <= 2000`; `body` không rỗng trừ khi kèm thẻ; tối đa một thẻ (`product_id` hoặc `order_id`) |
 
 `CHECK (quantity >= 0)` trên `inventory` là lớp bảo vệ cuối cùng: kể cả khi code có lỗi, database vẫn từ chối tồn kho âm.
 
@@ -609,6 +677,11 @@ PostgreSQL tự tạo index cho primary key và unique constraint, nhưng **khô
 | `vouchers` | `(store_id, created_at DESC)` | Seller xem mã của mình; mã shop còn dùng được |
 | `voucher_redemptions` | `(voucher_id, user_id)` | Đếm lượt dùng của một khách |
 | `voucher_redemptions` | `(seller_order_id)` | Trả lượt khi hủy seller order |
+| `store_follows` | `(store_id, created_at DESC)` | Người theo dõi của shop; đếm người theo dõi; gửi thông báo theo lô |
+| `store_follows` | `(user_id, created_at DESC)` | Shop khách đang theo dõi |
+| `conversations` | `(customer_id, last_message_at DESC)` | Hộp thư của khách |
+| `conversations` | `(store_id, last_message_at DESC)` | Hộp thư của cửa hàng |
+| `messages` | `(conversation_id, created_at DESC)` | Trang tin nhắn, polling tin mới, đếm chưa đọc |
 
 Index tìm kiếm cần migration SQL thủ công:
 
@@ -629,7 +702,8 @@ CREATE INDEX products_name_trgm_idx
 
 - **`product_variants.attributes`** là JSONB, ví dụ `{"Màu": "Đỏ", "Size": "L"}`. Dùng JSONB thay cho các bảng thuộc tính chuẩn hóa (`attributes`, `attribute_values`) vì MVP không lọc theo thuộc tính. Nếu sau này cần lọc theo màu hay size thì chuẩn hóa sau.
 - **`payments.provider_payload`** lưu dữ liệu thô từ cổng thanh toán để đối soát. Trường này không chứa dữ liệu thẻ, vì VNPay không gửi về.
-- **`notifications.data`** là JSONB chứa thông tin để frontend điều hướng, ví dụ `{"orderId": "..."}`.
+- **`notifications.data`** là JSONB chứa thông tin để frontend điều hướng, ví dụ `{"orderId": "..."}`. Thông báo `STORE_NEW_PRODUCT` có `productSlug` để mở trang sản phẩm.
+- **`products.published_at`** chỉ ghi một lần (mục 4.2); Admin gỡ cấm về ACTIVE cũng ghi mốc này nếu còn trống nhưng không gửi thông báo.
 - **`orders.code`** có dạng `ORD-YYYYMMDD-XXXXXX` (6 ký tự ngẫu nhiên). `seller_orders.code` là mã đơn kèm hậu tố `-1`, `-2`.
 - **`roles`** dùng khóa `INT` vì là bảng danh mục cố định 3 dòng, được seed sẵn.
 

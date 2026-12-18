@@ -52,6 +52,10 @@ flowchart TB
             Admin[Admin]
             Notifications[Notifications]
         end
+        subgraph Social["Social"]
+            Follows[Follows]
+            Chat[Chat]
+        end
         Shared["Shared: PrismaService · ConfigService<br/>EventEmitter · UploadService · CacheService"]
     end
 
@@ -69,9 +73,11 @@ flowchart TB
     Cross --> Core
     Cross --> Commerce
     Cross --> Platform
+    Cross --> Social
     Core --> Shared
     Commerce --> Shared
     Platform --> Shared
+    Social --> Shared
     Shared --> PG
     Shared --> Redis
     Shared --> Cloudinary
@@ -140,7 +146,12 @@ flowchart LR
     Reviews --> Products
     Sellers --> Users
     Admin --> Users & Sellers & Products & Orders & Vouchers
+    Follows --> Products
+    Follows --> Sellers
+    Chat --> Sellers
+    Notifications --> Follows
     Orders -. event .-> Notifications
+    Products -. event .-> Notifications
     Payments -. event .-> Orders
     Sellers -. event .-> Notifications
     Reviews -. event .-> Products
@@ -156,6 +167,7 @@ Domain event dùng trong MVP:
 | `payment.succeeded` | Payments | Orders, Notifications | Order → PROCESSING; báo Customer |
 | `payment.failed`, `payment.expired` | Payments | Orders, Notifications | Hủy đơn và hoàn kho (khi hết hạn) |
 | `review.created`, `review.updated` | Reviews | Products | Tính lại `rating_avg`, `rating_count` |
+| `product.published` | Products | Notifications | Báo mọi người theo dõi shop (đọc danh sách qua `FollowsService`, theo lô 500 người) |
 
 ## 5. Cấu trúc repository (monorepo)
 
@@ -190,6 +202,8 @@ marketplace/
 │   │   │       ├── orders/
 │   │   │       ├── payments/
 │   │   │       ├── vouchers/         # mã giảm giá của sàn và của shop
+│   │   │       ├── follows/          # theo dõi cửa hàng
+│   │   │       ├── chat/             # chat khách – cửa hàng
 │   │   │       ├── reviews/
 │   │   │       ├── notifications/
 │   │   │       └── admin/
@@ -359,12 +373,26 @@ Mỗi module dưới đây nêu mục tiêu, entity, business logic và lỗi ch
 - **Business logic:** chỉ lắng nghe event và ghi vào bảng. Lỗi khi tạo thông báo được log lại, không làm hỏng nghiệp vụ chính. Frontend polling số chưa đọc mỗi 30 giây.
 - **Lỗi chính:** `NOTIFICATION_NOT_FOUND` (404).
 
+### 6.14 Theo dõi cửa hàng (Follows)
+
+- **Mục tiêu:** khách theo dõi shop yêu thích và biết khi shop có sản phẩm mới.
+- **Entities:** `store_follows`.
+- **Business logic:** theo dõi và bỏ theo dõi đều gọi lại được nhiều lần mà không lỗi. Chỉ theo dõi được shop có Seller APPROVED và không phải shop của chính mình; bỏ theo dõi thì luôn được, kể cả khi shop đã ngừng hoạt động. Danh sách "Shop đang theo dõi" chỉ gồm shop còn hoạt động. `GET /follows/products` dùng lại `ProductsService.searchPublic` với điều kiện `EXISTS` trên `store_follows` (đọc, không ghi). Khi Seller đăng bán sản phẩm lần đầu, Products phát `product.published`; Notifications đọc người theo dõi theo lô qua `FollowsService` rồi tạo thông báo `STORE_NEW_PRODUCT`. Seller chỉ thấy tên và ảnh đại diện của người theo dõi, không thấy email.
+- **Lỗi chính:** `STORE_NOT_FOUND` (404), `CANNOT_FOLLOW_OWN_STORE` (400).
+
+### 6.15 Chat khách – cửa hàng (Chat)
+
+- **Mục tiêu:** khách hỏi shop về sản phẩm hoặc đơn hàng; Seller trả lời trong Seller Center.
+- **Entities:** `conversations`, `messages`.
+- **Business logic:** khách mở cuộc trò chuyện (đã có thì dùng lại), Seller chỉ trả lời. Tin nhắn chữ tối đa 2.000 ký tự, có thể kèm một thẻ: sản phẩm đang bán của chính cửa hàng đó, hoặc đơn hàng của khách có phần đơn của cửa hàng đó. Shop ngừng hoạt động thì khách vẫn đọc được nhưng không gửi thêm. Admin không có màn hình đọc chat. Không dùng WebSocket (stack ở doc 01 mục 4 giữ nguyên): khung chat đang mở hỏi tin mới mỗi 3 giây bằng `after=<createdAt của tin cuối>` (chỉ khi tab đang hiển thị), danh sách cuộc trò chuyện làm mới mỗi 15 giây, badge chưa đọc mỗi 30 giây như chuông thông báo. Cách ghi `created_at` để polling không bỏ sót tin: doc 04 mục 4.2.
+- **Lỗi chính:** `CONVERSATION_NOT_FOUND` (404), `CANNOT_CHAT_OWN_STORE` (400), `CHAT_STORE_UNAVAILABLE` (400), `CHAT_ATTACHMENT_INVALID` (400), `STORE_NOT_FOUND` (404).
+
 ## 7. Kiến trúc frontend
 
 | Khu vực | Route | Kỹ thuật render | Lý do |
 |---------|-------|-----------------|-------|
 | Trang chủ, listing, chi tiết sản phẩm, trang store | `/`, `/products`, `/products/[slug]`, `/stores/[slug]` | Server Components (SSR) | SEO, tải nhanh |
-| Giỏ hàng, checkout, tài khoản, đơn hàng | `/cart`, `/checkout`, `/account/*`, `/orders/*` | Client Components | Dữ liệu riêng tư, tương tác nhiều |
+| Giỏ hàng, checkout, tài khoản, đơn hàng, tin nhắn | `/cart`, `/checkout`, `/account/*`, `/orders/*`, `/messages` | Client Components | Dữ liệu riêng tư, tương tác nhiều |
 | Seller Center | `/seller/*` | Client Components | Ứng dụng quản trị |
 | Admin Dashboard | `/admin/*` | Client Components | Ứng dụng quản trị |
 

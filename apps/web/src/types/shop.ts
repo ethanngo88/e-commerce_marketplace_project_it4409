@@ -40,6 +40,7 @@ export interface CategoryDetail extends CategoryItem {
 }
 
 export interface ProductStoreSummary {
+  id: string;
   name: string;
   slug: string;
 }
@@ -92,6 +93,7 @@ export interface StorePublic {
   description: string | null;
   logoUrl: string | null;
   productCount: number;
+  followerCount: number;
   createdAt: string;
   updatedAt: string;
 }
