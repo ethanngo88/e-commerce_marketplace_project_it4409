@@ -37,6 +37,9 @@ import { UploadModule } from './upload/upload.module';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      // Test chỉ dùng biến do test tự đặt: khóa thật trong .env của máy (VNPay,
+      // Cloudinary) sẽ làm test gọi ra dịch vụ bên ngoài.
+      ignoreEnvFile: process.env.NODE_ENV === 'test',
       validate: validateEnv,
     }),
     EventEmitterModule.forRoot(),
