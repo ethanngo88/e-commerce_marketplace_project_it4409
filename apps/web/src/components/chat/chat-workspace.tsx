@@ -82,7 +82,7 @@ export function ChatWorkspace({ scope, className }: ChatWorkspaceProps) {
   return (
     <div
       className={cn(
-        "grid h-[calc(100dvh-12rem)] min-h-[480px] overflow-hidden rounded-xl border bg-card lg:grid-cols-[300px_1fr]",
+        "grid h-[calc(100dvh-12rem)] min-h-[480px] grid-cols-1 overflow-hidden rounded-xl border bg-card lg:grid-cols-[300px_1fr]",
         className,
       )}
       data-testid="chat-workspace"

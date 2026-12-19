@@ -11,6 +11,7 @@
 | `tests/e2e-05-admin.spec.ts` | E2E-05 Admin khóa user (không đăng nhập được) và cấm sản phẩm (biến mất khỏi tìm kiếm) |
 | `tests/e2e-06-voucher.spec.ts` | E2E-06 Admin tạo mã của sàn; khách áp mã shop (seed `BINHMINH5`) và mã sàn ở checkout, đặt COD, xem các khoản giảm trong đơn |
 | `tests/e2e-07-follow-chat.spec.ts` | E2E-07 Khách theo dõi An Fashion, hỏi shop từ trang sản phẩm (kèm thẻ sản phẩm); seller1 trả lời trong Seller Center; khách nhận tin qua polling rồi bỏ theo dõi |
+| `tests/e2e-09-mobile.spec.ts` | E2E-09 Khổ 360px: các trang chính không cuộn ngang, khung thông báo không bị cắt, khách mua hàng bằng thanh dính dưới màn hình; người bán thấy nút thao tác mà không phải vuốt ngang bảng |
 
 Mỗi lần chạy, test tạo tài khoản mới với email duy nhất, nên chạy lại nhiều lần trên cùng database vẫn được. E2E-05 cấm sản phẩm seed "Đèn ngủ gỗ để bàn", sau đó tự mở bán lại.
 
