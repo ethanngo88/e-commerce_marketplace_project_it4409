@@ -59,7 +59,7 @@ Nguyên tắc: MVP phải chạy được **trọn vẹn một vòng mua bán** 
 | Shopping Cart | Thêm/sửa/xóa item, kiểm tra tồn kho, nhóm theo Store | Giỏ hàng cho Guest (localStorage) rồi merge khi login |
 | Inventory | Tồn kho theo variant, trừ/hoàn kho theo đơn, Seller cập nhật | Cảnh báo sắp hết hàng, lịch sử biến động kho |
 | Order Management | Checkout, tách đơn theo Seller, luồng trạng thái, hủy đơn | Tự động hoàn tất sau N ngày, trả hàng/hoàn tiền |
-| Payment | COD và VNPay sandbox | Hoàn tiền tự động, thêm cổng MoMo/Stripe |
+| Payment | COD và VNPay sandbox, hoàn tiền qua API của VNPay | Thêm cổng MoMo/Stripe |
 | Voucher | Mã giảm giá của sàn (Admin tạo) và của shop (Seller tạo): giảm tiền cố định, theo %, miễn phí vận chuyển; giới hạn lượt dùng | Mã riêng cho từng khách, mã theo danh mục, tự động áp mã tốt nhất |
 | Review & Rating | Đánh giá 1–5 sao + bình luận cho sản phẩm đã nhận | Ảnh trong review, Seller phản hồi |
 | Admin Dashboard | Quản lý user/seller/product/category/order, thống kê tổng quan; banner trang chủ; thông báo hệ thống tới mọi người, khách hàng hoặc người bán; xuất CSV đơn hàng và doanh thu; nhật ký thao tác | Phân quyền nhiều cấp Admin, lên lịch gửi thông báo, báo cáo dạng Excel có biểu đồ |

@@ -160,7 +160,7 @@ Thực hiện cuối mỗi milestone, mỗi thành viên kiểm tra phần của
 - **Responsive:** 360px, 768px, 1280px cho mọi trang Customer.
 - **Trình duyệt:** Chrome, Edge, Firefox.
 - **Trạng thái giao diện:** loading, rỗng, lỗi mạng (tắt backend rồi thao tác).
-- **Thanh toán VNPay sandbox:** thành công, hủy giữa chừng, để hết hạn, thanh toán lại.
+- **Thanh toán VNPay sandbox** (cách làm ở doc 09 mục 4.1): thành công, hủy giữa chừng, để hết hạn, thanh toán lại, hoàn một phần và toàn phần.
 - **Phiên đăng nhập:** để quá 15 phút rồi thao tác tiếp (kiểm tra tự refresh); đăng xuất ở tab này rồi thao tác ở tab khác.
 - **Hai tab:** mở cùng một đơn ở hai tab, xử lý ở cả hai.
 
@@ -196,6 +196,8 @@ Vị trí các bộ test theo mục 4 và mục 6:
 | `apps/api/test/commerce.e2e-spec.ts` | IT-06 → IT-17 (giỏ hàng, đặt hàng, thanh toán, vòng đời đơn, review) |
 | `apps/api/test/commerce-challenger.e2e-spec.ts` | Các tình huống đồng thời, IDOR, mass assignment của luồng mua bán |
 | `apps/api/test/core-flows.e2e-spec.ts` | IT-01 → IT-05, IT-18 → IT-20 (T-29) |
+| `apps/api/test/vnpay-querydr.e2e-spec.ts` | Đối soát querydr với cổng VNPay giả có kiểm chữ ký: khách quay về trước IPN, trả tiền bằng link cũ, đơn quá hạn |
+| `apps/api/test/vnpay-refund.e2e-spec.ts` | Hoàn tiền với cổng VNPay giả: hoàn một phần rồi hoàn tiếp khi hủy kiện khác, hoàn toàn phần, VNPay từ chối, chưa rõ kết quả (HTTP 500, mã 94/99, chữ ký giả) thì chặn hoàn tiếp, hủy thêm kiện lúc đang chờ VNPay, hai Admin bấm cùng lúc, khách trả trùng, phân quyền |
 | `apps/api/test/vouchers.e2e-spec.ts` | Mã giảm giá: quyền quản lý, kiểm tra điều kiện, tính tiền, lượt dùng (kể cả hai đơn tranh lượt cuối), trả lượt khi hủy hoặc hết hạn thanh toán, doanh thu |
 | `apps/api/src/modules/vouchers/voucher-pricing.spec.ts` | Unit test cách tính giảm giá và chia mã sàn theo tỷ lệ |
 | `apps/api/test/admin-tools.e2e-spec.ts` | Công cụ Admin: nhật ký chỉ ghi thao tác thành công (kèm ID đối tượng, body, IP), lọc nhật ký; thông báo hệ thống tới đúng nhóm (bỏ qua tài khoản bị khóa và Admin), từ chối link ra ngoài; banner theo trạng thái, khung giờ và thứ tự, kiểm tra link, tải/thay/gỡ ảnh; CSV đơn hàng và doanh thu (BOM, header tải file, chống chèn công thức), giới hạn khoảng ngày, chặn role khác ADMIN |

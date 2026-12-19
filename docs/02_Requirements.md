@@ -137,7 +137,7 @@ Mức ưu tiên: **M** = MVP, **E** = mở rộng.
 | FR-PAY-05 | Xử lý callback idempotent. | M |
 | FR-PAY-06 | Hệ thống không lưu số thẻ, CVV hay bất kỳ dữ liệu thẻ nào. | M |
 | FR-PAY-07 | Customer thanh toán lại đơn còn hạn nếu lần trước thất bại. | M |
-| FR-PAY-08 | Đơn đã thanh toán online bị hủy được ghi nhận cần hoàn tiền; Admin xử lý thủ công. | M |
+| FR-PAY-08 | Đơn đã thanh toán online bị hủy được ghi nhận cần hoàn tiền; Admin hoàn qua API của VNPay hoặc xác nhận đã hoàn thủ công. | M |
 
 ### 2.9 Review (FR-REVIEW)
 

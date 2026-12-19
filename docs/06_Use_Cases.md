@@ -84,7 +84,7 @@ flowchart LR
         UC35([UC-35 Quản lý đơn hàng])
         UC36([UC-36 Kiểm duyệt review])
         UC37([UC-37 Xem thống kê và doanh thu])
-        UC38([UC-38 Xác nhận hoàn tiền])
+        UC38([UC-38 Hoàn tiền])
     end
 
     Admin --> UC30 & UC31 & UC32 & UC33 & UC34 & UC35 & UC36 & UC37 & UC38
@@ -125,7 +125,7 @@ flowchart LR
 | UC-35 | Quản lý đơn hàng | Admin | FR-ADMIN-03 | Trung bình |
 | UC-36 | Kiểm duyệt review | Admin | FR-REVIEW-05 | Thấp |
 | UC-37 | Xem thống kê và doanh thu | Admin | FR-ADMIN-01, 02 | Trung bình |
-| UC-38 | Xác nhận hoàn tiền | Admin | FR-PAY-08 | Thấp |
+| UC-38 | Hoàn tiền (qua VNPay hoặc xác nhận thủ công) | Admin | FR-PAY-08 | Thấp |
 
 ## 4. Đặc tả các use case chính
 
