@@ -105,15 +105,17 @@ enum ChatParticipant {
 // ============================================================================
 
 model User {
-  id           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  email        String     @unique @db.VarChar(255)
-  passwordHash String     @map("password_hash") @db.VarChar(255)
-  fullName     String     @map("full_name") @db.VarChar(100)
-  phone        String?    @db.VarChar(20)
-  avatarUrl    String?    @map("avatar_url") @db.VarChar(500)
-  status       UserStatus @default(ACTIVE)
-  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz()
-  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz()
+  id             String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email          String     @unique @db.VarChar(255)
+  passwordHash   String     @map("password_hash") @db.VarChar(255)
+  fullName       String     @map("full_name") @db.VarChar(100)
+  phone          String?    @db.VarChar(20)
+  avatarUrl      String?    @map("avatar_url") @db.VarChar(500)
+  /// public_id trên Cloudinary của avatar do người dùng tải lên; dùng để xóa ảnh cũ khi đổi hoặc gỡ avatar.
+  avatarPublicId String?    @map("avatar_public_id") @db.VarChar(255)
+  status         UserStatus @default(ACTIVE)
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz()
 
   userRoles          UserRole[]
   refreshTokens      RefreshToken[]

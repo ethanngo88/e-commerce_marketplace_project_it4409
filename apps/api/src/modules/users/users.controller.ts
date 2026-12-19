@@ -10,15 +10,22 @@ import {
   Patch,
   Post,
   Res,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
   ApiOperation,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import type { Response } from 'express';
+import { memoryStorage } from 'multer';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AppException, ErrorCode } from '../../common/errors/error-codes';
 import { UserProfileDto } from '../auth/dto/auth-response.dto';
@@ -43,6 +50,11 @@ const addressIdPipe = new ParseUUIDPipe({
       HttpStatus.BAD_REQUEST,
     ),
 });
+
+/** Multer giữ file trong bộ nhớ tối đa 6 MB; `validateImageFile` chặn ảnh quá 5 MB với lỗi rõ ràng. */
+const MULTER_MEMORY_LIMIT_BYTES = 6 * 1024 * 1024;
+/** Mỗi lần đổi avatar là một lần upload Cloudinary: giới hạn 10 lần mỗi phút. */
+const AVATAR_THROTTLE = { default: { limit: 10, ttl: 60_000 } };
 
 @ApiTags('Users')
 @ApiBearerAuth()
@@ -72,6 +84,47 @@ export class UsersController {
     @Body() dto: UpdateProfileDto,
   ): Promise<UserProfileDto> {
     return this.users.updateProfile(userId, dto);
+  }
+
+  @Post('me/avatar')
+  @HttpCode(HttpStatus.OK)
+  @Throttle(AVATAR_THROTTLE)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: { file: { type: 'string', format: 'binary' } },
+      required: ['file'],
+    },
+  })
+  @ApiOperation({
+    summary: 'Tải ảnh đại diện (JPEG/PNG/WebP, ≤ 5MB), cắt vuông 400x400',
+  })
+  @ApiResponse({ status: 200, type: UserProfileDto })
+  @ApiResponse({ status: 400, description: 'INVALID_FILE' })
+  @ApiResponse({
+    status: 503,
+    description: 'SERVICE_UNAVAILABLE (Cloudinary chưa cấu hình)',
+  })
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: MULTER_MEMORY_LIMIT_BYTES },
+    }),
+  )
+  uploadAvatar(
+    @CurrentUser('id') userId: string,
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ): Promise<UserProfileDto> {
+    return this.users.uploadAvatar(userId, file);
+  }
+
+  @Delete('me/avatar')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Gỡ ảnh đại diện, quay về ảnh mặc định' })
+  @ApiResponse({ status: 200, type: UserProfileDto })
+  removeAvatar(@CurrentUser('id') userId: string): Promise<UserProfileDto> {
+    return this.users.removeAvatar(userId);
   }
 
   @Patch('me/password')
