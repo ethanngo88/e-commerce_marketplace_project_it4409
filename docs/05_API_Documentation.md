@@ -73,6 +73,8 @@ Tham số phân trang chung: `page` (mặc định 1, tối đa 10.000), `limit`
 - `code`: hằng số để frontend xử lý theo logic.
 - `message`: tiếng Việt, hiển thị được cho người dùng.
 - `details`: tùy chọn; với lỗi validate là danh sách `{ field, message }`.
+- Mọi response, kể cả lỗi, có header `X-Request-Id`; kèm mã này khi báo lỗi để tìm được log (doc 09 mục 7.1).
+- Chuỗi chứa ký tự NUL hoặc JSON lồng quá 10 cấp bị từ chối với `VALIDATION_ERROR`.
 
 ### 1.6 HTTP status codes
 

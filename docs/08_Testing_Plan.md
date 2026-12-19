@@ -207,8 +207,15 @@ Vị trí các bộ test theo mục 4 và mục 6:
 | `apps/api/test/security.e2e-spec.ts` | Checklist bảo mật mục 6 (T-32 và lần rà soát 18/12, gồm mục 16 CSRF), xem `docs/19_T-32_Security_Review.md` |
 | `apps/api/src/common/guards/csrf.guard.spec.ts` | Unit test `CsrfGuard`: origin hợp lệ, site khác, subdomain, `Origin: null`, `Sec-Fetch-Site`, body dạng form/text |
 | `e2e/tests/e2e-08-security.spec.ts` | E2E-08: XSS, CSP, open redirect và CSRF trên trình duyệt thật |
+| `apps/api/test/authorization-matrix.e2e-spec.ts` | Đọc mọi route từ OpenAPI, gọi bằng khách, Customer, Seller: 401 khi chưa đăng nhập, 403 khi sai vai trò. Endpoint mới tự động được kiểm tra; endpoint công khai phải khai báo trong danh sách của file |
+| `apps/api/src/common/pipes/safe-input.pipe.spec.ts` | Unit test chặn ký tự NUL, surrogate lẻ và JSON lồng sâu |
+| `apps/api/src/common/logging/request-logger.spec.ts` | Unit test log theo request: không ghi query string và email, thay mã request lạ, mức log theo mã trạng thái |
+| `e2e/tests/e2e-10-accessibility.spec.ts` | E2E-10: quét 22 trang bằng axe theo WCAG 2.2 AA, khổ máy tính và điện thoại |
+| `perf/` | Kiểm thử tải và Lighthouse, chạy tay trên máy local ([perf/README.md](../perf/README.md)) |
 
-CI chạy cả ba loại trên mỗi PR vào `develop` và `main`: job Backend (unit + integration) và job E2E (Playwright).
+CI chạy cả ba loại trên mỗi PR vào `develop` và `main`: job Backend (unit + integration) và job E2E (Playwright). Hai workflow riêng chạy hằng tuần, chạy tay, hoặc khi PR sửa file liên quan: `browsers.yml` (E2E trên Firefox, Edge) và `security.yml` (`npm audit`, OWASP ZAP).
+
+Kết quả lần kiểm thử gần nhất: [20_Test_Report.md](20_Test_Report.md).
 
 ## 9. Quản lý lỗi
 
