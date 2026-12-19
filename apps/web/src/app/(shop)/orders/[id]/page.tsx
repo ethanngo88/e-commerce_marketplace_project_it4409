@@ -388,6 +388,29 @@ function OrderDetailContent() {
                 Hạn thanh toán: {formatDateTime(order.payment.expiresAt)}
               </p>
             ) : null}
+            {order.refund ? (
+              <div
+                className="space-y-0.5 rounded-lg bg-muted/50 px-3 py-2 text-xs"
+                data-testid="order-refund"
+              >
+                {order.refund.pendingAmount > 0 ? (
+                  <p className="flex justify-between gap-3">
+                    <span className="text-muted-foreground">Đang chờ hoàn</span>
+                    <span className="font-medium">
+                      {formatVnd(order.refund.pendingAmount)}
+                    </span>
+                  </p>
+                ) : null}
+                {order.refund.refundedAmount > 0 ? (
+                  <p className="flex justify-between gap-3">
+                    <span className="text-muted-foreground">Đã hoàn</span>
+                    <span className="font-medium">
+                      {formatVnd(order.refund.refundedAmount)}
+                    </span>
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         </CardContent>
       </Card>

@@ -371,6 +371,8 @@ Tồn kho công khai được trả qua field `stock` trong `ProductDetail.varia
 
 `paymentUrl` là `null` với COD; với VNPAY là URL để frontend chuyển hướng.
 
+`order.refund` là `{ pendingAmount, refundedAmount }` khi đơn có khoản chờ hoàn hoặc đã hoàn, ngược lại là `null`.
+
 Ví dụ checkout:
 
 ```http
@@ -389,7 +391,7 @@ Authorization: Bearer …
 {
   "success": true,
   "data": {
-    "paymentUrl": "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?…",
+    "paymentUrl": "https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html?…",
     "order": {
       "id": "…", "code": "ORD-20261110-K3P9ZQ",
       "status": "PENDING_PAYMENT", "paymentMethod": "VNPAY",
@@ -398,6 +400,7 @@ Authorization: Bearer …
       "subtotal": 800000, "shippingFee": 60000, "total": 860000,
       "note": "Giao giờ hành chính",
       "payment": { "id": "…", "status": "PENDING", "expiresAt": "2026-11-10T08:45:00.000Z" },
+      "refund": null,
       "sellerOrders": [
         {
           "id": "…", "code": "ORD-20261110-K3P9ZQ-1", "status": "PENDING",
@@ -464,7 +467,7 @@ Quy tắc khi gửi `voucherCodes` (chữ thường được đổi sang chữ h
 | GET | `/api/payments/order/:orderId` | Trạng thái thanh toán hiện tại của đơn | Customer | – | 200 `Payment` | 404 `ORDER_NOT_FOUND` |
 | POST | `/api/payments/order/:orderId/retry` | Tạo lần thanh toán mới cho đơn còn hạn | Customer | – | 201 `{ payment, paymentUrl }` | 404 `ORDER_NOT_FOUND`; 409 `ORDER_ALREADY_PAID`, `PAYMENT_EXPIRED`, `PAYMENT_METHOD_NOT_ONLINE` |
 | GET | `/api/payments/vnpay/ipn` | VNPay gọi để báo kết quả (server-to-server) | Public, xác thực bằng chữ ký | Query do VNPay gửi | 200 `{ RspCode, Message }` theo định dạng của VNPay | Mã lỗi trả trong `RspCode` |
-| GET | `/api/payments/vnpay/return` | Kiểm tra chữ ký tham số trên URL return để frontend hiển thị kết quả; payment còn PENDING thì đối soát bằng querydr | Public | Query do VNPay gửi | 200 `{ orderId, orderCode, success }` | 400 `INVALID_SIGNATURE` |
+| GET | `/api/payments/vnpay/return` | Kiểm tra chữ ký tham số trên URL return để frontend hiển thị kết quả; payment chưa ghi nhận tiền thì đối soát bằng querydr | Public | Query do VNPay gửi | 200 `{ orderId, orderCode, success, message }`; `message` là lý do thất bại theo mã lỗi VNPay | 400 `INVALID_SIGNATURE` |
 
 Luồng thanh toán online:
 
@@ -501,11 +504,12 @@ vẫn trả `RspCode 00` và vẫn được ghi nhận: đơn còn chờ thanh t
 chuyển PAID, đơn đã kết thúc thì chuyển REFUND_PENDING để Admin hoàn tiền. Mọi
 IPN trùng của một giao dịch đã thành công đều trả `RspCode 00` (idempotent).
 
-Endpoint `return` **không** dùng tham số trên URL return để thay đổi trạng thái đơn. Lý do: URL return đi qua trình duyệt nên khách có thể không quay lại, hoặc cố tình sửa tham số.
+Endpoint `return` không phải kênh xác nhận chính: khách có thể đóng trình duyệt và không quay lại. Tham số bị sửa thì chữ ký sai và trả 400.
 
-Nếu payment vẫn còn PENDING (IPN chưa tới), endpoint gọi API **querydr** của VNPay (server-to-server, có chữ ký hai chiều) để hỏi trạng thái thật của giao dịch, rồi ghi nhận kết quả như một IPN:
+Nếu payment vẫn còn PENDING (IPN chưa tới), hoặc URL return báo thành công mà lần thanh toán đó đã FAILED/EXPIRED/CANCELLED (khách trả tiền bằng link cũ), endpoint gọi API **querydr** của VNPay (server-to-server, có chữ ký hai chiều) để hỏi trạng thái thật của giao dịch, rồi ghi nhận kết quả như một IPN:
 - `vnp_TransactionStatus` `00` → PAID; `02` → FAILED.
 - Các trạng thái khác giữ nguyên.
+- Không hỏi được VNPay (lỗi mạng, VNPay trả mã lỗi như `99`) mà URL return có chữ ký đúng và báo thành công: ghi nhận PAID theo URL return, kiểm tra số tiền như IPN.
 
 Job hết hạn cũng hỏi querydr trước khi hủy đơn quá hạn: VNPay xác nhận đã trả tiền thì đơn được ghi nhận PAID thay vì bị hủy. querydr chỉ chạy khi đã cấu hình `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET`.
 
@@ -544,7 +548,7 @@ Tên người đánh giá được che bớt khi hiển thị công khai.
 | PATCH | `/api/notifications/:id/read` | Đánh dấu đã đọc | User | – | 200 `Notification` | 404 `NOTIFICATION_NOT_FOUND` |
 | PATCH | `/api/notifications/read-all` | Đánh dấu tất cả đã đọc | User | – | 200 `{ updated }` | – |
 
-Giá trị `type`: `SELLER_APPROVED`, `SELLER_REJECTED`, `ORDER_NEW`, `ORDER_STATUS_CHANGED`, `PAYMENT_SUCCEEDED`, `PAYMENT_FAILED`, `STORE_NEW_PRODUCT`, `SYSTEM_ANNOUNCEMENT`.
+Giá trị `type`: `SELLER_APPROVED`, `SELLER_REJECTED`, `ORDER_NEW`, `ORDER_STATUS_CHANGED`, `PAYMENT_SUCCEEDED`, `PAYMENT_FAILED`, `PAYMENT_REFUNDED`, `STORE_NEW_PRODUCT`, `SYSTEM_ANNOUNCEMENT`.
 
 `STORE_NEW_PRODUCT` gửi cho mọi người theo dõi khi Seller đăng bán (ACTIVE) một sản phẩm lần đầu; ẩn rồi đăng bán lại không gửi nữa. `data`: `{ productId, productSlug, storeId, storeSlug }`, frontend bấm vào thì mở `/products/:productSlug`.
 
@@ -591,8 +595,12 @@ Gỡ cấm đưa sản phẩm về HIDDEN để Seller tự bật lại.
 | GET | `/api/admin/orders/:id` | Chi tiết đơn, gồm mọi seller order và payment | – | 200 `Order` | 404 `ORDER_NOT_FOUND` |
 | POST | `/api/admin/seller-orders/:id/cancel` | Hủy một seller order (PENDING hoặc CONFIRMED) | `reason` | 200 `SellerOrder` | 404 `ORDER_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION`, `ORDER_NOT_PAID` |
 | POST | `/api/admin/seller-orders/:id/complete` | Hoàn tất thay khách (DELIVERED → COMPLETED) | – | 200 `SellerOrder` | 409 `INVALID_STATUS_TRANSITION` |
-| GET | `/api/admin/payments` | Danh sách thanh toán | Query: `status?`, `page`, `limit` | 200 danh sách + `meta`; mỗi phần tử có `refundableAmount` = tổng tiền các kiện hàng đã hủy (≤ `amount`) | – |
-| PATCH | `/api/admin/payments/:id/refund` | Xác nhận đã hoàn tiền thủ công (REFUND_PENDING → REFUNDED) | `note?` | 200 `Payment` | 404 `PAYMENT_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION` |
+| GET | `/api/admin/payments` | Danh sách thanh toán | Query: `status?`, `page`, `limit` | 200 danh sách + `meta`; mỗi phần tử có `refundableAmount` (tổng phải trả lại khách), `refundedAmount`, `outstandingAmount` (còn phải hoàn) và `refunds[]` mới nhất trước | – |
+| POST | `/api/admin/payments/:id/refund/vnpay` | Hoàn phần còn thiếu qua API refund của VNPay | `note?` | 200 `Payment`, kể cả khi VNPay từ chối hoặc chưa rõ kết quả: xem `refunds[0].status` và `message` | 404 `PAYMENT_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION`, `PAYMENT_METHOD_NOT_ONLINE`, `REFUND_IN_PROGRESS`; 503 `SERVICE_UNAVAILABLE` (chưa cấu hình VNPay) |
+| PATCH | `/api/admin/payments/:id/refund` | Xác nhận đã tự chuyển khoản phần còn thiếu | `note?` | 200 `Payment` | 404 `PAYMENT_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION`, `REFUND_IN_PROGRESS` |
+| PATCH | `/api/admin/payments/:id/refunds/:refundId` | Kết luận một yêu cầu hoàn VNPay còn PENDING sau khi tra cứu trên cổng VNPay. Chỉ dùng được sau khi gửi 30 giây | `succeeded`, `note?` | 200 `Payment` | 404 `REFUND_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION`, `REFUND_IN_PROGRESS` |
+
+Client không gửi số tiền hoàn: server tính từ các kiện đã hủy (doc 04 mục 5.4).
 
 ### 14.5 Thống kê
 
@@ -672,7 +680,7 @@ Mọi thao tác thay đổi dữ liệu của Admin (mục 6, 14.1–14.9) và m
 | `PRODUCT_STATUS_UPDATED` | `PRODUCT` |
 | `REVIEW_VISIBILITY_UPDATED` | `REVIEW` |
 | `SELLER_ORDER_CANCELLED`, `SELLER_ORDER_COMPLETED` | `SELLER_ORDER` |
-| `PAYMENT_REFUNDED` | `PAYMENT` |
+| `PAYMENT_REFUNDED` (hoàn thủ công), `PAYMENT_REFUND_REQUESTED`, `PAYMENT_REFUND_RESOLVED` | `PAYMENT` |
 | `CATEGORY_CREATED`, `CATEGORY_UPDATED`, `CATEGORY_DELETED` | `CATEGORY` |
 | `VOUCHER_CREATED`, `VOUCHER_UPDATED`, `VOUCHER_DELETED` | `VOUCHER` |
 | `BANNER_CREATED`, `BANNER_UPDATED`, `BANNER_DELETED`, `BANNER_REORDERED`, `BANNER_IMAGE_UPDATED`, `BANNER_IMAGE_REMOVED` | `BANNER` |
@@ -692,7 +700,7 @@ Mọi thao tác thay đổi dữ liệu của Admin (mục 6, 14.1–14.9) và m
 | Cart | `CART_ITEM_NOT_FOUND`, `VARIANT_NOT_AVAILABLE`, `CANNOT_BUY_OWN_PRODUCT`, `CART_LIMIT_REACHED` |
 | Inventory | `INSUFFICIENT_STOCK` |
 | Order | `ORDER_NOT_FOUND`, `ORDER_ITEM_NOT_FOUND`, `CART_EMPTY`, `ITEMS_NOT_AVAILABLE`, `ORDER_TOTAL_EXCEEDED`, `INVALID_STATUS_TRANSITION`, `ORDER_NOT_PAID` |
-| Payment | `PAYMENT_NOT_FOUND`, `PAYMENT_EXPIRED`, `ORDER_ALREADY_PAID`, `PAYMENT_METHOD_NOT_ONLINE`, `INVALID_SIGNATURE`, `PAYMENT_AMOUNT_TOO_LOW` |
+| Payment | `PAYMENT_NOT_FOUND`, `PAYMENT_EXPIRED`, `ORDER_ALREADY_PAID`, `PAYMENT_METHOD_NOT_ONLINE`, `INVALID_SIGNATURE`, `PAYMENT_AMOUNT_TOO_LOW`, `REFUND_NOT_FOUND`, `REFUND_IN_PROGRESS` |
 | Voucher | `VOUCHER_NOT_FOUND`, `VOUCHER_UNAVAILABLE`, `VOUCHER_USAGE_LIMIT_REACHED`, `VOUCHER_USER_LIMIT_REACHED`, `VOUCHER_MIN_ORDER_NOT_MET`, `VOUCHER_NOT_APPLICABLE`, `VOUCHER_CODE_TAKEN`, `VOUCHER_IN_USE` |
 | Review | `REVIEW_NOT_FOUND`, `REVIEW_NOT_ALLOWED`, `REVIEW_ALREADY_EXISTS`, `REVIEW_EDIT_EXPIRED` |
 | Notification | `NOTIFICATION_NOT_FOUND` |

@@ -65,6 +65,8 @@ interface FakeTransaction {
 function startFakeVnpay() {
   const transactions = new Map<string, FakeTransaction>();
   const requests: Record<string, string>[] = [];
+  /** `broken`: như sandbox thật từ 10/2026, trả mã 99 không chữ ký cho mọi yêu cầu. */
+  const state = { broken: false };
 
   const server: Server = createServer((req, res) => {
     let raw = '';
@@ -74,6 +76,16 @@ function startFakeVnpay() {
     req.on('end', () => {
       const body = JSON.parse(raw) as Record<string, string>;
       requests.push(body);
+      if (state.broken) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            vnp_ResponseCode: '99',
+            vnp_Message: 'Unexpected error',
+          }),
+        );
+        return;
+      }
 
       const expectedRequestHash = signVnpayPipeData(
         [
@@ -120,7 +132,7 @@ function startFakeVnpay() {
     });
   });
 
-  return { server, transactions, requests };
+  return { server, transactions, requests, state };
 }
 
 describe('VNPay querydr reconciliation (e2e, cổng VNPay giả)', () => {
@@ -183,6 +195,7 @@ describe('VNPay querydr reconciliation (e2e, cổng VNPay giả)', () => {
     await ensureRoles(prisma);
     fake.transactions.clear();
     fake.requests.length = 0;
+    fake.state.broken = false;
   });
 
   /** Khách đặt một đơn VNPay qua API, trả về đơn, payment và tồn kho ban đầu. */
@@ -265,6 +278,7 @@ describe('VNPay querydr reconciliation (e2e, cổng VNPay giả)', () => {
       orderId: order.id,
       orderCode: order.code,
       success: true,
+      message: null,
     });
 
     const payment = await prisma.payment.findUniqueOrThrow({
@@ -289,6 +303,121 @@ describe('VNPay querydr reconciliation (e2e, cổng VNPay giả)', () => {
       .query(signedReturnQuery(paymentId, order.total))
       .expect(200);
     expect(ipnRes.body).toEqual({ RspCode: '00', Message: 'Confirm Success' });
+  });
+
+  it('should record money paid through an old link after the customer asked to pay again', async () => {
+    const { order, paymentId } = await placeVnpayOrder();
+    // "Thanh toán lại" đóng lần đầu và mở một lần thanh toán mới.
+    await prisma.payment.update({
+      where: { id: paymentId },
+      data: { status: PaymentStatus.FAILED },
+    });
+    const newer = await prisma.payment.create({
+      data: {
+        orderId: order.id,
+        method: PaymentMethod.VNPAY,
+        amount: order.total,
+        status: PaymentStatus.PENDING,
+        expiresAt: new Date(Date.now() + 600_000),
+      },
+    });
+    // Nhưng khách lại trả tiền ở tab cũ, và IPN không tới được.
+    fake.transactions.set(paymentId, {
+      amount: order.total * 100,
+      status: '00',
+      transactionNo: '14999003',
+    });
+
+    await request(app.getHttpServer())
+      .get('/api/payments/vnpay/return')
+      .query(signedReturnQuery(paymentId, order.total))
+      .expect(200);
+
+    const payments = await prisma.payment.findMany({
+      where: { orderId: order.id },
+    });
+    const statusOf = (id: string) => payments.find((p) => p.id === id)?.status;
+    expect(statusOf(paymentId)).toBe(PaymentStatus.PAID);
+    expect(statusOf(newer.id)).toBe(PaymentStatus.FAILED);
+    const updatedOrder = await prisma.order.findUniqueOrThrow({
+      where: { id: order.id },
+    });
+    expect(updatedOrder.status).toBe(OrderStatus.PROCESSING);
+  });
+
+  describe('when the querydr API itself is down', () => {
+    const returnWith = (query: Record<string, string>) =>
+      request(app.getHttpServer())
+        .get('/api/payments/vnpay/return')
+        .query(query);
+    const paymentOf = (id: string) =>
+      prisma.payment.findUniqueOrThrow({
+        where: { id },
+        include: { order: true },
+      });
+
+    it('should record the payment from the signed return URL, once', async () => {
+      fake.state.broken = true;
+      const { order, paymentId } = await placeVnpayOrder();
+      const query = signedReturnQuery(paymentId, order.total);
+
+      await returnWith(query).expect(200);
+      const paid = await paymentOf(paymentId);
+      expect(paid.status).toBe(PaymentStatus.PAID);
+      expect(paid.providerTxnId).toBe('14999001');
+      expect(paid.order.status).toBe(OrderStatus.PROCESSING);
+
+      // Tải lại trang kết quả và IPN đến sau đều không ghi nhận thêm lần nào.
+      await returnWith(query).expect(200);
+      await request(app.getHttpServer())
+        .get('/api/payments/vnpay/ipn')
+        .query(query)
+        .expect(200, { RspCode: '00', Message: 'Confirm Success' });
+      expect((await paymentOf(paymentId)).paidAt).toEqual(paid.paidAt);
+    });
+
+    it('should not trust a tampered, failed or wrong-amount return URL', async () => {
+      fake.state.broken = true;
+      const { order, paymentId } = await placeVnpayOrder();
+
+      await returnWith({
+        ...signedReturnQuery(paymentId, order.total),
+        vnp_TransactionNo: '1',
+      }).expect(400);
+      await returnWith(signedReturnQuery(paymentId, 10_000)).expect(200);
+
+      const cancelled: Record<string, string> = {
+        vnp_TmnCode: TMN_CODE,
+        vnp_Amount: String(order.total * 100),
+        vnp_TxnRef: paymentId,
+        vnp_ResponseCode: '24',
+        vnp_TransactionStatus: '02',
+      };
+      const res = await returnWith({
+        ...cancelled,
+        vnp_SecureHash: signVnpayParams(cancelled, HASH_SECRET),
+      }).expect(200);
+      expect(res.body.data).toMatchObject({
+        success: false,
+        message: 'bạn đã hủy giao dịch',
+      });
+
+      const payment = await paymentOf(paymentId);
+      expect(payment.status).toBe(PaymentStatus.PENDING);
+      expect(payment.order.status).toBe(OrderStatus.PENDING_PAYMENT);
+    });
+
+    it('should not override an answer VNPay did give', async () => {
+      const { order, paymentId } = await placeVnpayOrder();
+      fake.transactions.set(paymentId, {
+        amount: order.total * 100,
+        status: '07',
+        transactionNo: '14999004',
+      });
+
+      await returnWith(signedReturnQuery(paymentId, order.total)).expect(200);
+      expect((await paymentOf(paymentId)).status).toBe(PaymentStatus.PENDING);
+    });
   });
 
   it('should record PAID instead of cancelling an overdue order that VNPay says is paid', async () => {

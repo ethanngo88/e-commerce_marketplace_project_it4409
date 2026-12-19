@@ -243,6 +243,8 @@ export interface OrderDetail {
     status: PaymentStatus;
     expiresAt: string | null;
   } | null;
+  /** null khi đơn không có khoản nào phải hoàn. */
+  refund: { pendingAmount: number; refundedAmount: number } | null;
   sellerOrders: OrderDetailSellerOrder[];
   createdAt: string;
 }
@@ -273,6 +275,8 @@ export interface VnpayReturnResult {
   orderId: string;
   orderCode: string;
   success: boolean;
+  /** Lý do thất bại theo mã lỗi VNPay; null khi thành công. */
+  message: string | null;
 }
 
 export interface ReviewItem {

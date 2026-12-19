@@ -21,6 +21,10 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { PaymentsService } from '../payments/payments.service';
+import {
+  findPaymentToRefund,
+  summarizeRefund,
+} from '../payments/refund.helpers';
 import { VNPAY_MIN_AMOUNT } from '../payments/vnpay.provider';
 import { UsersService } from '../users/users.service';
 import { AppliedVoucherDto } from '../vouchers/dto/voucher.dto';
@@ -43,6 +47,7 @@ import {
   OrderPreviewDto,
   OrderPreviewGroupDto,
   OrderPreviewItemDto,
+  OrderRefundDto,
   OrderSummaryDto,
   PreviewOrderDto,
   QueryOrdersDto,
@@ -124,11 +129,13 @@ const ORDER_DETAIL_SELECT = {
   },
   payments: {
     orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }],
-    take: 1,
     select: {
       id: true,
       status: true,
+      amount: true,
       expiresAt: true,
+      paidAt: true,
+      refunds: { select: { amount: true, status: true } },
     },
   },
   sellerOrders: {
@@ -608,7 +615,7 @@ export class OrdersService {
           id: true,
           customerId: true,
           status: true,
-          payments: { select: { id: true, status: true } },
+          payments: { select: { id: true, status: true, paidAt: true } },
           sellerOrders: {
             select: {
               id: true,
@@ -680,12 +687,10 @@ export class OrdersService {
       }
       await releaseVoucherRedemptions(tx, order.id, now);
 
-      const paidPayment = order.payments.find(
-        (p) => p.status === PaymentStatus.PAID,
-      );
+      const paidPayment = findPaymentToRefund(order.payments);
       if (paidPayment) {
         await tx.payment.updateMany({
-          where: { id: paidPayment.id, status: PaymentStatus.PAID },
+          where: { id: paidPayment.id, status: paidPayment.status },
           data: { status: PaymentStatus.REFUND_PENDING },
         });
       } else {
@@ -737,7 +742,7 @@ export class OrdersService {
           customerId: true,
           status: true,
           paymentMethod: true,
-          payments: { select: { id: true, status: true } },
+          payments: { select: { id: true, status: true, paidAt: true } },
           sellerOrders: {
             select: {
               id: true,
@@ -807,12 +812,10 @@ export class OrdersService {
       }
       await releaseVoucherRedemptions(tx, order.id, now);
 
-      const paidPayment = order.payments.find(
-        (p) => p.status === PaymentStatus.PAID,
-      );
+      const paidPayment = findPaymentToRefund(order.payments);
       if (paidPayment) {
         await tx.payment.updateMany({
-          where: { id: paidPayment.id, status: PaymentStatus.PAID },
+          where: { id: paidPayment.id, status: paidPayment.status },
           data: { status: PaymentStatus.REFUND_PENDING },
         });
       } else if (nextOrderStatus === OrderStatus.CANCELLED) {
@@ -867,7 +870,7 @@ export class OrdersService {
           customerId: true,
           status: true,
           paymentMethod: true,
-          payments: { select: { id: true, status: true } },
+          payments: { select: { id: true, status: true, paidAt: true } },
           sellerOrders: {
             select: {
               id: true,
@@ -1051,7 +1054,7 @@ export class OrdersService {
               status: true,
               paymentMethod: true,
               sellerOrders: { select: { id: true, status: true } },
-              payments: { select: { id: true, status: true } },
+              payments: { select: { id: true, status: true, paidAt: true } },
             },
           },
         },
@@ -1179,12 +1182,10 @@ export class OrdersService {
         }
         await releaseVoucherRedemptions(tx, existing.order.id, now);
 
-        const paidPayment = existing.order.payments.find(
-          (p) => p.status === PaymentStatus.PAID,
-        );
+        const paidPayment = findPaymentToRefund(existing.order.payments);
         if (paidPayment) {
           await tx.payment.updateMany({
-            where: { id: paidPayment.id, status: PaymentStatus.PAID },
+            where: { id: paidPayment.id, status: paidPayment.status },
             data: { status: PaymentStatus.REFUND_PENDING },
           });
         } else if (
@@ -1481,6 +1482,17 @@ function generateOrderCode(): string {
   return `ORD-${ymd}-${suffix}`;
 }
 
+/** Tổng tiền đã hoàn và đang chờ hoàn của đơn, cộng mọi lần thanh toán. */
+function toOrderRefundDto(order: OrderDetailRecord): OrderRefundDto | null {
+  const refund = { pendingAmount: 0, refundedAmount: 0 };
+  for (const payment of order.payments) {
+    const summary = summarizeRefund({ ...payment, order });
+    refund.pendingAmount += summary.outstandingAmount;
+    refund.refundedAmount += summary.refundedAmount;
+  }
+  return refund.pendingAmount > 0 || refund.refundedAmount > 0 ? refund : null;
+}
+
 function toOrderDetailDto(order: OrderDetailRecord): OrderDetailDto {
   const latestPayment = order.payments[0] ?? null;
   return {
@@ -1515,6 +1527,7 @@ function toOrderDetailDto(order: OrderDetailRecord): OrderDetailDto {
           expiresAt: latestPayment.expiresAt,
         }
       : null,
+    refund: toOrderRefundDto(order),
     sellerOrders: order.sellerOrders.map((so) => ({
       id: so.id,
       code: so.code,

@@ -15,6 +15,7 @@ export const DomainEvent = {
   PAYMENT_SUCCEEDED: 'payment.succeeded',
   PAYMENT_FAILED: 'payment.failed',
   PAYMENT_EXPIRED: 'payment.expired',
+  PAYMENT_REFUNDED: 'payment.refunded',
   REVIEW_CREATED: 'review.created',
   REVIEW_UPDATED: 'review.updated',
   PRODUCT_PUBLISHED: 'product.published',
@@ -30,6 +31,7 @@ export const NotificationType = {
   ORDER_STATUS_CHANGED: 'ORDER_STATUS_CHANGED',
   PAYMENT_SUCCEEDED: 'PAYMENT_SUCCEEDED',
   PAYMENT_FAILED: 'PAYMENT_FAILED',
+  PAYMENT_REFUNDED: 'PAYMENT_REFUNDED',
   STORE_NEW_PRODUCT: 'STORE_NEW_PRODUCT',
   SYSTEM_ANNOUNCEMENT: 'SYSTEM_ANNOUNCEMENT',
 } as const;
@@ -99,6 +101,18 @@ export interface PaymentExpiredEvent {
   orderId: string;
   orderCode: string;
   customerId: string;
+}
+
+/** Đã hoàn một khoản cho khách; đơn nhiều shop có thể hoàn nhiều lần. */
+export interface PaymentRefundedEvent {
+  paymentId: string;
+  orderId: string;
+  orderCode: string;
+  customerId: string;
+  /** Số tiền của lần hoàn này (VND). */
+  amount: number;
+  /** true: hoàn về thẻ/tài khoản qua VNPay; false: Admin hoàn thủ công. */
+  viaVnpay: boolean;
 }
 
 export interface ReviewChangedEvent {

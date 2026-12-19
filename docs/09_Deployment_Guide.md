@@ -84,9 +84,9 @@ Mỗi ứng dụng có file mẫu riêng liệt kê đủ tên biến với giá
 | `CLOUDINARY_API_SECRET` | api | | – |
 | `VNPAY_TMN_CODE` | api | Mã website do VNPay sandbox cấp | – |
 | `VNPAY_HASH_SECRET` | api | Khóa ký của VNPay | – |
-| `VNPAY_PAYMENT_URL` | api | URL cổng thanh toán | `https://sandbox.vnpayment.vn/paymentv2/vpcpay.html` |
+| `VNPAY_PAYMENT_URL` | api | URL cổng thanh toán | `https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html` |
 | `VNPAY_RETURN_URL` | api | Trang kết quả ở frontend | `http://localhost:3000/checkout/result` |
-| `VNPAY_API_URL` | api | API querydr để đối soát giao dịch khi IPN chưa tới. Chỉ dùng khi đã có `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET` | `https://sandbox.vnpayment.vn/merchant_webapi/api/transaction` |
+| `VNPAY_API_URL` | api | API đối soát (querydr) và hoàn tiền (refund), phải cùng môi trường với `VNPAY_PAYMENT_URL`. Chỉ dùng khi đã có `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET` | `https://sandbox.vnpaytest.vn/merchant_webapi/api/transaction` |
 | `PAYMENT_EXPIRES_MINUTES` | api | Hạn thanh toán online | `15` |
 | `SHIPPING_FEE_PER_SELLER_ORDER` | api | Phí vận chuyển cố định (VND) | `30000` |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | api (seed) | Tài khoản Admin ban đầu. Mật khẩu 8–72 ký tự, có chữ và số | `admin@example.com` |
@@ -150,7 +150,18 @@ docker compose up --build
 
 Container `api` cần file `apps/api/.env` với `JWT_ACCESS_SECRET` hợp lệ (tạo từ `.env.example` như bước 3 ở trên); thiếu biến này thì container dừng ngay khi khởi động.
 
-**Thử thanh toán VNPay ở local.** IPN là lời gọi từ máy chủ VNPay tới backend nên `localhost` không nhận được. Có hai cách: dùng công cụ tunnel (ví dụ ngrok hoặc Cloudflare Tunnel) để có URL công khai tạm thời và khai báo URL đó làm IPN URL trong trang quản trị VNPay sandbox; hoặc kiểm thử luồng IPN bằng integration test và chỉ thử VNPay thật trên môi trường đã triển khai.
+### 4.1 Thử thanh toán và hoàn tiền VNPay ở local
+
+1. Đăng ký tài khoản sandbox tại <https://sandbox.vnpayment.vn/devreg>, rồi điền `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET` trong email vào `apps/api/.env`. Không commit hai giá trị này.
+2. `VNPAY_PAYMENT_URL` phải đúng như `vnp_Url` trong email, và `VNPAY_API_URL` cùng tên miền với nó. Khóa cũ dùng `sandbox.vnpayment.vn`, khóa mới dùng `sandbox.vnpaytest.vn`.
+3. Khởi động lại API, đặt một đơn chọn VNPay, chọn ngân hàng NCB và nhập thẻ test trong email.
+4. Để thử hoàn tiền: hủy đơn (hoặc một kiện), đăng nhập Admin, vào **Thanh toán**, bấm **Hoàn tiền** → **Hoàn qua VNPay**.
+
+IPN là lời gọi từ máy chủ VNPay tới backend nên `localhost` không nhận được. Không cần IPN vẫn thử được: lúc khách quay về, backend tự hỏi VNPay bằng querydr, và nếu không hỏi được thì ghi nhận theo URL return đã ký.
+
+**Lỗi đã biết của sandbox (kiểm tra ngày 19/12/2026):** API `merchant_webapi/api/transaction` trả mã `99 Unexpected error`, không có chữ ký, cho mọi yêu cầu querydr và refund. Vì vậy **Hoàn qua VNPay** sẽ báo chưa rõ kết quả; đợi 30 giây, bấm **Kết luận** → **Chưa hoàn**, rồi **Đã hoàn thủ công**. Cần hỏi `kythuatctt@vnpay.vn` trước khi dựa vào hai API này. Đừng dùng chung cổng 4000 với container `marketplace_api`: chạy `docker stop marketplace_api marketplace_web` trước khi chạy API và web bằng `npm`. Muốn thử chính IPN thì dùng tunnel (ngrok, Cloudflare Tunnel) và khai báo URL công khai làm IPN URL trong trang quản trị VNPay sandbox.
+
+Integration test không đọc `.env`, nên khóa thật trong máy không ảnh hưởng tới test.
 
 ## 5. Làm việc với database
 

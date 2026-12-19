@@ -46,6 +46,8 @@ erDiagram
     product_variants ||--o{ order_items : "sold as"
     products ||--o{ order_items : "sold as"
     orders ||--o{ payments : "paid by"
+    payments ||--o{ refunds : "refunded by"
+    users |o--o{ refunds : "handles (admin)"
     order_items ||--o| reviews : "reviewed in"
 
     stores ||--o{ vouchers : issues
@@ -266,6 +268,21 @@ erDiagram
         timestamptz expires_at
         timestamptz paid_at
     }
+    refunds {
+        uuid id PK
+        uuid payment_id FK
+        uuid admin_id FK
+        refund_method method
+        int amount
+        refund_status status
+        varchar provider_txn_id
+        varchar response_code
+        varchar message
+        varchar note
+        jsonb provider_payload
+        timestamptz completed_at
+        timestamptz created_at
+    }
     reviews {
         uuid id PK
         uuid order_item_id FK,UK
@@ -382,6 +399,8 @@ So với danh sách entity dự kiến ban đầu (17 bảng), thiết kế bổ
 | `seller_orders` | `order_items` | RESTRICT | |
 | `product_variants`, `products` | `order_items` | RESTRICT | Lịch sử đơn hàng phải còn nguyên; đây là lý do sản phẩm chỉ soft delete và variant đã bán chỉ được tắt `is_active` |
 | `orders` | `payments` | RESTRICT | Một đơn có thể có nhiều lần thử thanh toán; tối đa một bản ghi PAID |
+| `payments` | `refunds` | RESTRICT | Đơn nhiều shop hủy từng kiện nên một payment có thể hoàn nhiều lần |
+| `users` | `refunds` (`admin_id`) | RESTRICT | Admin đã xử lý; null với các lần hoàn trước khi có bảng này |
 | `products` | `reviews` | RESTRICT | `product_id` lưu lặp trên `reviews` để truy vấn review theo sản phẩm không phải join 3 bảng |
 | `stores` | `vouchers` | RESTRICT | Mã của shop có `store_id`; mã của sàn để `NULL` |
 | `vouchers`, `orders`, `seller_orders`, `users` | `voucher_redemptions` | RESTRICT | Lịch sử dùng mã phải còn nguyên; mã đã được dùng chỉ tắt được, không xóa được |
@@ -603,7 +622,8 @@ stateDiagram-v2
     PENDING --> EXPIRED: Quá 15 phút (VNPay)
     PENDING --> CANCELLED: Đơn COD bị hủy
     PAID --> REFUND_PENDING: Hủy phần đơn đã trả tiền
-    REFUND_PENDING --> REFUNDED: Admin xác nhận đã hoàn
+    REFUND_PENDING --> REFUNDED: Đã hoàn đủ<br/>(API VNPay hoặc thủ công)
+    REFUNDED --> REFUND_PENDING: Hủy thêm kiện khác<br/>của cùng đơn
     FAILED --> PAID: IPN thành công đến muộn,<br/>đơn còn chờ thanh toán
     EXPIRED --> PAID: IPN thành công đến muộn,<br/>đơn còn chờ thanh toán
     FAILED --> REFUND_PENDING: IPN thành công đến muộn,<br/>đơn đã kết thúc
@@ -616,7 +636,7 @@ stateDiagram-v2
 ```
 
 - FAILED không hủy đơn ngay: khách được tạo lần thanh toán mới (bản ghi `payments` mới) khi đơn còn hạn.
-- Hoàn tiền trong MVP là thủ công: hệ thống chỉ đánh dấu và Admin xác nhận.
+- REFUND_PENDING nghĩa là còn tiền phải trả lại khách; cách hoàn ở mục 5.4.
 - Các nhánh "IPN thành công đến muộn" xử lý trường hợp khách bị trừ tiền sau khi
   lần thanh toán đó đã đóng (hết hạn, cổng báo lỗi, đơn COD bị hủy). Tiền thật
   đã rời tài khoản khách nên hệ thống luôn ghi nhận giao dịch: nếu đơn vẫn đang
@@ -624,7 +644,29 @@ stateDiagram-v2
   đóng lần thanh toán PENDING còn sót để khách không bị trừ tiền hai lần), ngược
   lại chuyển REFUND_PENDING để Admin hoàn tiền. Không bao giờ bỏ qua IPN đó.
 
-### 5.4 Các enum khác
+### 5.4 Hoàn tiền và `refund_status`
+
+Số tiền phải hoàn của một payment do server tính, không nhận từ client:
+
+- Payment trả tiền cho đơn: tổng `seller_orders.total` của các kiện đã hủy, không quá `payments.amount`.
+- Payment khách trả trùng (đơn đã được trả bằng lần thanh toán khác): toàn bộ `payments.amount`.
+- Còn phải hoàn = số trên trừ tổng các dòng `refunds` SUCCEEDED. Về 0 thì payment chuyển REFUNDED.
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: Gửi yêu cầu sang VNPay
+    [*] --> SUCCEEDED: Admin đã tự chuyển khoản (MANUAL)
+    PENDING --> SUCCEEDED: VNPay nhận hoàn,<br/>hoặc Admin tra cứu thấy đã hoàn
+    PENDING --> FAILED: VNPay từ chối,<br/>hoặc Admin tra cứu thấy chưa hoàn
+    SUCCEEDED --> [*]
+    FAILED --> [*]
+```
+
+- Dòng PENDING được commit trước khi gọi VNPay. Timeout hay phản hồi không rõ ràng thì giữ PENDING: không được coi là thất bại, vì hoàn lại lần nữa có thể trả tiền hai lần.
+- Mỗi payment có tối đa một dòng PENDING (partial unique index, mục 6.1), nên chưa kết luận yêu cầu trước thì không hoàn tiếp được, kể cả hoàn thủ công.
+- `id` bỏ dấu gạch ngang là `vnp_RequestId` gửi sang VNPay, dùng để tra cứu.
+
+### 5.5 Các enum khác
 
 | Enum | Giá trị |
 |------|---------|
@@ -632,6 +674,7 @@ stateDiagram-v2
 | `seller_status` | PENDING, APPROVED, REJECTED, SUSPENDED |
 | `product_status` | DRAFT, ACTIVE, HIDDEN, BANNED |
 | `payment_method` | COD, VNPAY |
+| `refund_method` | VNPAY, MANUAL |
 | `voucher_scope` | PLATFORM, SHOP |
 | `voucher_discount_type` | FIXED_AMOUNT, PERCENTAGE, FREE_SHIPPING |
 | `chat_participant` | CUSTOMER, SELLER (bên gửi tin) |
@@ -675,6 +718,10 @@ CREATE UNIQUE INDEX addresses_one_default_per_user
 -- Mỗi đơn chỉ có tối đa một payment thành công
 CREATE UNIQUE INDEX payments_one_paid_per_order
   ON payments (order_id) WHERE status = 'PAID';
+
+-- Chưa rõ kết quả yêu cầu hoàn trước thì không được gửi yêu cầu mới
+CREATE UNIQUE INDEX refunds_one_pending_per_payment_key
+  ON refunds (payment_id) WHERE status = 'PENDING';
 ```
 
 ### 6.2 Check constraints
@@ -689,6 +736,7 @@ Cũng thêm bằng SQL trong migration:
 | `order_items` | `quantity > 0`, `unit_price >= 0` |
 | `reviews` | `rating BETWEEN 1 AND 5` |
 | `orders`, `seller_orders`, `payments` | Các cột tiền `>= 0` |
+| `refunds` | `amount > 0` |
 | `orders`, `seller_orders` | `total = subtotal + shipping_fee - shop_discount - platform_discount` |
 | `vouchers` | Mã sàn không có `store_id`, mã shop phải có; `code` khớp `^[A-Z0-9]{4,20}$` |
 | `vouchers` | Theo `discount_type`: FIXED_AMOUNT có `discount_value > 0` và không có `max_discount`; PERCENTAGE có `discount_value` 1–100; FREE_SHIPPING có `discount_value = 0` |
@@ -743,6 +791,7 @@ PostgreSQL tự tạo index cho primary key và unique constraint, nhưng **khô
 | `order_items` | `(seller_order_id)`; `(product_id)` | Chi tiết đơn; sản phẩm bán chạy |
 | `payments` | `(order_id)` | Payment của đơn |
 | `payments` | `(status, expires_at)` | Cron tìm payment hết hạn |
+| `refunds` | `(payment_id, created_at DESC)` | Các lần hoàn của một payment, mới nhất trước |
 | `reviews` | `(product_id, created_at DESC)` | Review của sản phẩm |
 | `notifications` | `(user_id, is_read, created_at DESC)` | Danh sách và đếm chưa đọc |
 | `vouchers` | `(scope, is_active, ends_at)` | Danh sách mã sàn còn dùng được ở checkout |

@@ -209,6 +209,22 @@ function CheckoutResultContent() {
           </p>
         ) : null}
 
+        {!isConfirmedPaid && returnData.message ? (
+          <p
+            className="text-sm text-muted-foreground"
+            data-testid="checkout-result-reason"
+          >
+            Lý do: {returnData.message}.
+          </p>
+        ) : null}
+
+        {order?.refund && order.refund.pendingAmount > 0 ? (
+          <p className="text-sm text-amber-700">
+            Khoản {formatVnd(order.refund.pendingAmount)} bạn vừa trả sẽ được
+            hoàn lại, vì đơn hàng đã kết thúc hoặc đã được thanh toán trước đó.
+          </p>
+        ) : null}
+
         {retryError ? (
           <p className="text-xs text-destructive">{retryError}</p>
         ) : null}

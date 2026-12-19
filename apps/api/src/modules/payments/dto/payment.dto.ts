@@ -47,6 +47,13 @@ export class VnpayReturnResponseDto {
 
   @ApiProperty()
   success!: boolean;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    example: 'bạn đã hủy giao dịch',
+    description: 'Lý do thất bại theo mã lỗi VNPay; null khi thành công',
+  })
+  message!: string | null;
 }
 
 export class VnpayIpnResponseDto {

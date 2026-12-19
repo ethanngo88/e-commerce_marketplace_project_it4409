@@ -29,6 +29,8 @@ import {
   VnpayIpnResponseDto,
   VnpayReturnResponseDto,
 } from './dto/payment.dto';
+import type { VerifyCallbackResult } from './payment-provider.interface';
+import { describeVnpayFailure } from './vnpay-messages';
 import { VnpayProvider } from './vnpay.provider';
 
 const UUID_REGEX =
@@ -45,6 +47,13 @@ const STUCK_ORDER_GRACE_MS = 60_000;
 /** `vnp_TransactionStatus` của querydr mà hệ thống tự ghi nhận được. */
 const VNPAY_TXN_SUCCESS = '00';
 const VNPAY_TXN_FAILED = '02';
+
+/** Lần thanh toán đã đóng mà chưa ghi nhận tiền của khách. */
+const CLOSED_UNPAID_STATUSES: ReadonlySet<PaymentStatus> = new Set([
+  PaymentStatus.FAILED,
+  PaymentStatus.EXPIRED,
+  PaymentStatus.CANCELLED,
+]);
 
 const PAYMENT_SELECT = {
   id: true,
@@ -77,8 +86,12 @@ interface VnpaySettlement {
   payload: Prisma.InputJsonValue;
 }
 
-/** Kết quả đối soát một payment bằng querydr. */
-export type VnpaySyncResult = 'paid' | 'failed' | 'unchanged';
+/**
+ * Kết quả đối soát một payment bằng querydr. `unavailable`: không hỏi được VNPay (lỗi
+ * mạng, VNPay trả mã lỗi), khác với `unchanged` là VNPay có trả lời nhưng chưa có gì để
+ * ghi nhận.
+ */
+export type VnpaySyncResult = 'paid' | 'failed' | 'unchanged' | 'unavailable';
 
 export interface CreateInitialPaymentInput {
   orderId: string;
@@ -353,9 +366,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         amount: verified.amount,
         transactionNo: verified.transactionNo,
         responseCode: verified.responseCode,
-        failureReason: verified.responseCode
-          ? `Mã lỗi VNPay ${verified.responseCode}`
-          : null,
+        failureReason: describeVnpayFailure(verified.responseCode),
         payload: query as Prisma.InputJsonValue,
       });
       return outcome.rsp;
@@ -704,36 +715,77 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       );
     }
 
-    // Return URL chỉ để hiển thị, không được dùng để cập nhật đơn (đặc tả VNPay).
-    // IPN không tới được (chạy ở máy local, mạng chập chờn) thì hỏi thẳng VNPay
-    // bằng querydr, để trang kết quả thấy đơn đã thanh toán ngay.
-    if (payment.status === PaymentStatus.PENDING) {
-      await this.syncVnpayPayment(payment.id);
-    }
-
     const success =
       verified.responseCode === '00' &&
       (verified.transactionStatus === undefined ||
         verified.transactionStatus === '00');
 
+    // Kết quả chính thức đến qua IPN. IPN không tới được (chạy ở máy local, mạng chập
+    // chờn) thì hỏi thẳng VNPay bằng querydr, để trang kết quả thấy đơn đã thanh toán
+    // ngay. Khách trả tiền bằng
+    // link cũ sau khi đã bấm "Thanh toán lại", hoặc sau khi đơn hết hạn, thì lần thanh
+    // toán này đã đóng nhưng tiền vẫn bị trừ: cũng phải hỏi để ghi nhận.
+    if (
+      payment.status === PaymentStatus.PENDING ||
+      (success && CLOSED_UNPAID_STATUSES.has(payment.status))
+    ) {
+      const synced = await this.syncVnpayPayment(payment.id);
+      if (success && synced === 'unavailable') {
+        await this.settleFromSignedReturn(payment, verified, query);
+      }
+    }
+
     return {
       orderId: payment.orderId,
       orderCode: payment.order.code,
       success,
+      message: success ? null : describeVnpayFailure(verified.responseCode),
     };
   }
 
   /**
-   * Đối soát một payment VNPay còn PENDING bằng API querydr của VNPay, rồi ghi
+   * Ghi nhận thanh toán thành công theo chính URL return, khi IPN chưa tới và querydr
+   * cũng không trả lời được (API querydr của sandbox trả mã 99 cho mọi yêu cầu).
+   *
+   * An toàn ngang IPN: VNPay ký URL return bằng cùng khóa và cùng cách với IPN, chữ ký
+   * đã được kiểm ở trên, và `settleVnpayPayment` kiểm tra số tiền, khóa đơn, bỏ qua giao
+   * dịch đã ghi nhận. Chỉ nhận kết quả thành công; thất bại thì chờ khách thử lại.
+   */
+  private async settleFromSignedReturn(
+    payment: { id: string; orderId: string },
+    verified: VerifyCallbackResult,
+    query: Record<string, unknown>,
+  ): Promise<void> {
+    try {
+      const outcome = await this.settleVnpayPayment(payment, {
+        success: true,
+        amount: verified.amount,
+        transactionNo: verified.transactionNo,
+        responseCode: verified.responseCode,
+        failureReason: null,
+        payload: query as Prisma.InputJsonValue,
+      });
+      this.logger.warn(
+        `Payment ${payment.id}: querydr không dùng được, ghi nhận theo URL return có chữ ký (${outcome.rsp.Message})`,
+      );
+    } catch (error) {
+      this.logger.error(
+        `Ghi nhận payment ${payment.id} theo URL return lỗi: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  /**
+   * Đối soát một payment VNPay chưa ghi nhận tiền bằng API querydr của VNPay, rồi ghi
    * nhận kết quả y như khi nhận IPN. Dùng khi IPN chưa tới: lúc khách quay về
    * từ VNPay và trước khi job hết hạn hủy đơn.
    *
    * Chỉ ghi nhận giao dịch thành công (00) hoặc lỗi (02). Các trạng thái khác
    * (01 chưa xong, 04 giao dịch đảo, 07 nghi gian lận, ...) cần VNPay xử lý tiếp
-   * nên giữ nguyên. Không ném lỗi: lỗi nào cũng trả `unchanged`.
+   * nên giữ nguyên. Không ném lỗi: không hỏi được VNPay thì trả `unavailable`.
    */
   async syncVnpayPayment(paymentId: string): Promise<VnpaySyncResult> {
-    if (!this.vnpayProvider.isQueryEnabled()) {
+    if (!this.vnpayProvider.isApiEnabled()) {
       return 'unchanged';
     }
 
@@ -751,7 +803,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       if (
         !payment ||
         payment.method !== PaymentMethod.VNPAY ||
-        payment.status !== PaymentStatus.PENDING
+        (payment.status !== PaymentStatus.PENDING &&
+          !CLOSED_UNPAID_STATUSES.has(payment.status))
       ) {
         return 'unchanged';
       }
@@ -764,6 +817,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         this.logger.warn(
           `querydr cho payment ${payment.id} lỗi: ${result.reason}`,
         );
+        return 'unavailable';
       }
       if (result.kind !== 'found') {
         return 'unchanged';
@@ -807,7 +861,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
    * thể chưa tới. Đã trả thì payment được ghi nhận PAID và đơn không bị hủy.
    */
   private async paidAtVnpayBeforeExpiry(orderId: string): Promise<boolean> {
-    if (!this.vnpayProvider.isQueryEnabled()) {
+    if (!this.vnpayProvider.isApiEnabled()) {
       return false;
     }
 
