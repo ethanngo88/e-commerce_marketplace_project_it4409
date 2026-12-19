@@ -87,6 +87,7 @@ Tham số phân trang chung: `page` (mặc định 1, tối đa 10.000), `limit`
 | 404 | Không tìm thấy tài nguyên, hoặc tài nguyên không thuộc về người gọi |
 | 409 | Xung đột với trạng thái hiện tại (trùng, hết hàng, chuyển trạng thái sai) |
 | 413 | Body gửi lên vượt giới hạn kích thước |
+| 415 | Body không phải JSON (hoặc multipart khi tải ảnh) |
 | 422 | Không dùng; lỗi validate trả 400 |
 | 429 | Vượt rate limit |
 | 500 | Lỗi không lường trước |
@@ -99,10 +100,12 @@ Lỗi chung áp dụng cho mọi endpoint, không lặp lại trong các bảng 
 | 400 | `VALIDATION_ERROR` | Body, query hoặc param không hợp lệ |
 | 401 | `UNAUTHORIZED` | Endpoint cần đăng nhập nhưng thiếu token hoặc token không hợp lệ |
 | 403 | `FORBIDDEN` | Sai role |
+| 403 | `CROSS_SITE_REQUEST_REJECTED` | Request ghi dữ liệu (POST, PUT, PATCH, DELETE) gửi từ trang web khác: header `Origin` không phải frontend (`CORS_ORIGIN`) hay chính API, hoặc `Sec-Fetch-Site: cross-site`. Chống CSRF, xem doc 03 mục 8 |
 | 403 | `SELLER_NOT_APPROVED` | Gọi `/api/seller/*` khi seller chưa APPROVED |
 | 404 | `NOT_FOUND` | Đường dẫn không tồn tại. Tài nguyên cụ thể dùng mã riêng của module, ví dụ `PRODUCT_NOT_FOUND` |
 | 409 | `CONFLICT` | Xung đột chung, khi module chưa có mã riêng |
 | 413 | `PAYLOAD_TOO_LARGE` | Body vượt giới hạn kích thước (JSON tối đa 100 kB) |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | Request ghi dữ liệu có body `application/x-www-form-urlencoded` hoặc `text/plain` (kiểu mà form HTML của site khác gửi được) |
 | 4xx khác | `BAD_REQUEST` | Các lỗi phía client còn lại, ví dụ sai `Content-Type` |
 | 429 | `TOO_MANY_REQUESTS` | Vượt rate limit |
 | 500 | `INTERNAL_ERROR` | Lỗi server |

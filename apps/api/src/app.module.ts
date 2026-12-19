@@ -4,6 +4,7 @@ import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
+import { CsrfGuard } from './common/guards/csrf.guard';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
@@ -65,7 +66,11 @@ import { UploadModule } from './upload/upload.module';
   ],
   controllers: [HealthController],
   providers: [
-    // Guard toàn cục chạy theo thứ tự khai báo: rate limit → đăng nhập → role.
+    // Guard toàn cục chạy theo thứ tự khai báo: chống CSRF → rate limit → đăng nhập → role.
+    {
+      provide: APP_GUARD,
+      useClass: CsrfGuard,
+    },
     {
       provide: APP_GUARD,
       useClass: ThrottlerGuard,

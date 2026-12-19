@@ -125,6 +125,7 @@ Mật khẩu của các tài khoản này chỉ dùng cho môi trường develop
 | E2E-05 | Quản trị | Admin khóa một user → user đó không đăng nhập được; Admin cấm một sản phẩm → sản phẩm biến mất khỏi tìm kiếm |
 | E2E-06 | Mã giảm giá | Admin tạo mã của sàn → khách áp mã của shop và tự nhập mã của sàn ở checkout → tổng tiền đã trừ giảm giá → đặt COD → chi tiết đơn hiện các khoản giảm |
 | E2E-07 | Theo dõi và chat với shop | Khách theo dõi An Fashion → mở chat từ trang sản phẩm, tin đầu kèm thẻ sản phẩm → seller1 thấy tin chưa đọc trong hộp thư Seller Center và trả lời → khách nhận câu trả lời nhờ polling, không tải lại trang → khách bỏ theo dõi |
+| E2E-08 | Bảo mật trên trình duyệt | Tên người dùng chứa `<img onerror>` hiện dạng chữ, không chạy; `?redirect=//evil.example` và `javascript:` đưa về trang chủ; CSP chặn script từ site khác; form ẩn trên site khác gửi tới `/api/auth/login` nhận 403, không có cookie |
 | E2E-09 | Giao diện mobile | Khổ 360px: trang chủ, sản phẩm, tài khoản, đơn hàng, tin nhắn, giỏ hàng không cuộn ngang → khung thông báo nằm trọn trong màn hình → khách thêm vào giỏ, thanh toán COD bằng thanh dính dưới màn hình → seller1 thấy nút "Chi tiết" của đơn hàng ngay trong màn hình |
 
 Thanh toán VNPay không đưa vào E2E tự động vì phụ thuộc trang bên ngoài; phần này được bao phủ bởi integration test (IT-09 đến IT-11) và kiểm thử thủ công.
@@ -150,6 +151,7 @@ Kiểm tra thủ công theo checklist, thực hiện ở Phase 5 (task T-32).
 | 13 | Secret | Chạy `git log -p` tìm khóa; kiểm tra `.gitignore` | Không có secret trong lịch sử |
 | 14 | Dependency | `npm audit --omit=dev` | Không có lỗ hổng mức high hoặc critical chưa xử lý |
 | 15 | Header và CORS | Kiểm tra response header; gọi API từ origin lạ | Có header của Helmet; origin lạ bị chặn |
+| 16 | CSRF | Gửi POST tới API (đăng nhập, refresh, sửa hồ sơ) từ trang web khác: `Origin` lạ, `Origin: null`, form HTML | 403 (`CROSS_SITE_REQUEST_REJECTED`) hoặc 415 với body dạng form; dữ liệu và cookie không đổi |
 
 ## 7. Kiểm thử thủ công
 
@@ -198,7 +200,9 @@ Vị trí các bộ test theo mục 4 và mục 6:
 | `apps/api/src/modules/vouchers/voucher-pricing.spec.ts` | Unit test cách tính giảm giá và chia mã sàn theo tỷ lệ |
 | `apps/api/test/user-avatar.e2e-spec.ts` | Ảnh đại diện (Cloudinary giả): tải lên, đổi (xóa ảnh cũ), gỡ, file giả mạo/quá lớn/thiếu, cần đăng nhập, không đặt avatar bằng link ngoài, mỗi người một ảnh |
 | `apps/api/test/follows-chat.e2e-spec.ts` | Theo dõi shop: gọi lại không lỗi, các bộ đếm, shop của chính mình, shop chưa duyệt hoặc bị đình chỉ, lọc sản phẩm theo shop đang theo dõi, thông báo sản phẩm mới chỉ gửi một lần. Chat: trao đổi hai chiều và số chưa đọc, polling `after`, phân trang tin cũ, 10 tin gửi cùng lúc có thời điểm khác nhau, thẻ sản phẩm/đơn hàng hợp lệ và không hợp lệ, kiểm tra nội dung, quyền riêng tư giữa khách, shop và Admin |
-| `apps/api/test/security.e2e-spec.ts` | Checklist bảo mật mục 6 (T-32), xem `docs/19_T-32_Security_Review.md` |
+| `apps/api/test/security.e2e-spec.ts` | Checklist bảo mật mục 6 (T-32 và lần rà soát 18/12, gồm mục 16 CSRF), xem `docs/19_T-32_Security_Review.md` |
+| `apps/api/src/common/guards/csrf.guard.spec.ts` | Unit test `CsrfGuard`: origin hợp lệ, site khác, subdomain, `Origin: null`, `Sec-Fetch-Site`, body dạng form/text |
+| `e2e/tests/e2e-08-security.spec.ts` | E2E-08: XSS, CSP, open redirect và CSRF trên trình duyệt thật |
 
 CI chạy cả ba loại trên mỗi PR vào `develop` và `main`: job Backend (unit + integration) và job E2E (Playwright).
 

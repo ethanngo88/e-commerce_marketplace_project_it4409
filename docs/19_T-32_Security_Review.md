@@ -4,6 +4,7 @@
 - **Phạm vi:** nhánh `test/T-29-T-33-phase-5` (tách từ `develop` sau khi merge PR #5), gồm `apps/api`, `apps/web`, lịch sử git và dependency.
 - **Căn cứ:** checklist doc 08 mục 6 (15 mục).
 - **Kết luận:** cả 15 mục đạt. Không còn lỗ hổng mức cao. Hai vấn đề tìm thấy trong lúc kiểm tra đã được sửa ngay (mục 14 và header bảo mật của frontend ở mục 15).
+- **Rà soát lại 18/12/2026:** tập trung vào XSS, CSRF và injection trên code mới (voucher, theo dõi shop, chat). Thêm mục 16 (CSRF) và CSP đầy đủ cho frontend; xem mục 5.
 
 ## 1. Kết quả theo checklist
 
@@ -62,7 +63,7 @@ Header `x-powered-by` cũng đã được tắt. E2E-01 kiểm tra `X-Frame-Opti
 
 | Rủi ro | Mức | Lý do chấp nhận / hướng xử lý |
 |--------|-----|-------------------------------|
-| Frontend chưa có CSP đầy đủ (chỉ có `frame-ancestors`) | Thấp | Next.js cần nonce cho script inline; làm sai sẽ làm hỏng trang. Không có điểm chèn HTML nào (mục 8). Có thể bổ sung sau khi triển khai |
+| CSP của frontend vẫn cho script inline (`'unsafe-inline'`) | Thấp | Đã có CSP đầy đủ từ 18/12 (mục 5.2), nhưng Next.js cần script inline; dùng nonce thì mọi trang phải render động. Script từ site khác vẫn bị chặn, và không có điểm chèn HTML nào (mục 8) |
 | Danh sách user bị khóa chỉ nằm trong bộ nhớ khi không có Redis | Thấp | Restart API thì access token cũ của user bị khóa dùng lại được tối đa 15 phút. Production có Redis nên không bị |
 | Rate limit đếm theo IP | Thấp | Cả lớp dùng chung một mạng NAT khi demo có thể chạm giới hạn 100 request/phút. Nếu gặp, tăng `THROTTLE_LIMIT` cho buổi demo (doc 09 mục 3) |
 | Các lỗi logic VNPay (review T-16..T-28, mục 1, 2, 3, 5) | Trung bình | Thuộc phần mở rộng thanh toán sau Phase 5 (quyết định ngày 13/12). Không phải lỗ hổng bảo mật: chữ ký và số tiền IPN vẫn được kiểm tra (mục 11) |
@@ -71,7 +72,61 @@ Header `x-powered-by` cũng đã được tắt. E2E-01 kiểm tra `X-Frame-Opti
 
 ```bash
 cd apps/api
-npm run test:e2e -- security core-flows   # mục 1–12, 15 (cần database marketplace_test)
+npm run test:e2e -- security core-flows   # mục 1–12, 15, 16 (cần database marketplace_test)
+npx jest csrf.guard                        # mục 16, unit test
 npm audit --omit=dev                       # mục 14, làm tương tự ở apps/web
 git log --all --pretty=format: --name-only | grep -E '(^|/)\.env' | grep -v example   # mục 13
+cd ../../e2e && npx playwright test e2e-08 # XSS, CSP, open redirect, CSRF trên trình duyệt
 ```
+
+## 5. Rà soát lại ngày 18/12/2026
+
+Phạm vi: nhánh `main` sau PR #16 (thêm mã giảm giá, theo dõi shop, chat so với lần kiểm tra trước).
+
+### 5.1 Kết quả kiểm tra
+
+| Nhóm | Đã kiểm tra | Kết quả |
+|------|-------------|---------|
+| SQL injection | Mọi `$queryRaw`, `$executeRaw`, `Prisma.raw`, `Prisma.join` trong `apps/api/src` | Đạt. Không có `$queryRawUnsafe`/`$executeRawUnsafe`. Giá trị người dùng luôn đi qua tham số của tagged template; `Prisma.raw` chỉ nhận tên cột cố định; `ORDER BY` lấy từ danh sách cố định theo `sort` đã validate |
+| Injection khác | Object thay cho chuỗi (`{"$ne": null}`), key `__proto__`/`constructor` trong JSON, SQL trong path param, tham số query lặp lại | Đạt. Object bị `ValidationPipe` trả 400; `__proto__` và `constructor` bị class-transformer bỏ qua, prototype dùng chung không đổi; path param sai định dạng UUID trả 400. Không có `child_process`, đọc file theo tên người dùng gửi hay `fetch` tới URL người dùng gửi (SSRF); `fetch` duy nhất gọi URL VNPay cố định |
+| XSS | `dangerouslySetInnerHTML`, `innerHTML`, `eval`, `href`/`window.location` lấy từ dữ liệu | Đạt. Không có HTML thô. `?redirect` qua `getSafeRedirect`; `paymentUrl` do API tạo. Thiếu CSP đầy đủ ở frontend, đã bổ sung (5.2) |
+| CSRF | Cookie, route `@Public()` nhận POST, bộ parse body | **Thiếu**, đã bổ sung (5.2). Chỉ có `sameSite=lax`: không chặn được trang trên subdomain khác cùng domain, và NestJS mặc định parse cả body dạng form nên một form ẩn trên site khác gửi được `POST /api/auth/login` (login CSRF: đăng nhập nạn nhân vào tài khoản của kẻ tấn công) |
+| Xác thực | JWT, so sánh chữ ký VNPay, dò email qua thời gian phản hồi | Đạt. JWT chỉ nhận `HS256`; chữ ký VNPay so bằng `timingSafeEqual`; đăng nhập email không tồn tại vẫn chạy bcrypt với hash giả |
+| Lộ thông tin | Swagger | Đạt. `/api/docs` chỉ bật khi `NODE_ENV` khác `production` |
+| Dependency | `npm audit --omit=dev` ở `apps/api`, `apps/web` | Đạt, 0 lỗ hổng |
+
+### 5.2 Đã bổ sung
+
+**API – `CsrfGuard`** (`apps/api/src/common/guards/csrf.guard.ts`), guard toàn cục chạy trước rate limit:
+
+| Request ghi dữ liệu (POST, PUT, PATCH, DELETE) | Kết quả |
+|---|---|
+| `Origin` là frontend (`CORS_ORIGIN`) hoặc chính API (Swagger) | Cho qua |
+| `Origin` khác, kể cả subdomain hay cổng khác; `Origin: null` (iframe sandbox) | 403 `CROSS_SITE_REQUEST_REJECTED` |
+| Không có `Origin` nhưng `Sec-Fetch-Site: cross-site` | 403 |
+| Không có cả hai (server, curl, test) | Cho qua: không phải trình duyệt nên không mang cookie của ai |
+| Body `application/x-www-form-urlencoded` hoặc `text/plain` | 415 `UNSUPPORTED_MEDIA_TYPE` |
+
+GET, HEAD, OPTIONS không bị kiểm tra: không đổi dữ liệu, và CORS đã chặn site khác đọc kết quả.
+
+**Frontend – CSP đầy đủ** (`apps/web/next.config.ts`), thay cho `frame-ancestors 'none'`:
+
+| Directive | Giá trị | Chặn được |
+|---|---|---|
+| `script-src` | `'self' 'unsafe-inline'` (bản dev thêm `'unsafe-eval'`) | Nạp script từ site khác |
+| `connect-src` | `'self'` và origin của `NEXT_PUBLIC_API_URL` | Gửi dữ liệu đánh cắp ra ngoài bằng `fetch` |
+| `img-src` | `'self' data: blob:`, Cloudinary, Unsplash, placehold.co | Ảnh từ nguồn lạ (dùng để gửi dữ liệu qua URL) |
+| `object-src`, `base-uri`, `form-action`, `frame-ancestors` | `'none'`, `'self'`, `'self'`, `'none'` | Plugin, đổi `<base>`, form gửi ra ngoài, clickjacking |
+
+Thêm `Cross-Origin-Opener-Policy: same-origin` và `Strict-Transport-Security` (chỉ bản production; trình duyệt bỏ qua khi chạy HTTP).
+
+### 5.3 Kiểm thử
+
+| Test | Nội dung |
+|---|---|
+| `csrf.guard.spec.ts` (17 test) | Mọi nhánh của guard |
+| `security.e2e-spec.ts` #7 | Object thay chuỗi, `__proto__`/`constructor`, SQL trong path param, query lặp |
+| `security.e2e-spec.ts` #16 | Cookie refresh token bị gửi từ site khác, `Origin: null`, `Sec-Fetch-Site`: 403 và token không bị xoay vòng; login bằng form: 403 khi từ site khác, 415 khi body dạng form/text dù đúng origin; sửa hồ sơ, xóa địa chỉ từ site khác dù có token: 403 và dữ liệu không đổi; frontend thật vẫn ghi được |
+| E2E-08 (Playwright) | Trên Chromium: tên chứa `<img onerror>` hiện dạng chữ, `?redirect=//evil.example` và `javascript:` về trang chủ, CSP chặn script ngoài, form ẩn trên site khác gửi tới `/api/auth/login` nhận 403 và không có cookie |
+
+Ngoài ra đã chạy lại toàn bộ Playwright (E2E-01 → E2E-08) trên bản build production của frontend: CSP không chặn nhầm ảnh, đăng nhập, giỏ hàng, đặt đơn, Seller Center hay trang Admin.

@@ -407,10 +407,11 @@ Mỗi module dưới đây nêu mục tiêu, entity, business logic và lỗi ch
 | Mối nguy | Biện pháp |
 |----------|-----------|
 | Lộ mật khẩu | bcrypt; không log mật khẩu; không trả hash trong response |
+| XSS | React tự escape; không dùng `dangerouslySetInnerHTML`; link lấy từ dữ liệu đi qua `getSafeRedirect` hoặc phải là đường dẫn nội bộ; CSP của frontend chỉ cho chạy script của chính website và chỉ cho gọi API (`next.config.ts`) |
 | Token bị đánh cắp qua XSS | Access token ngắn hạn, giữ trong bộ nhớ; refresh token httpOnly |
-| CSRF trên `/auth/refresh` | Cookie `sameSite=lax`, CORS whitelist origin của frontend |
+| CSRF | API xác thực bằng Bearer token (trình duyệt không tự gửi). Cookie refresh token `sameSite=lax`, chỉ gửi tới `/api/auth`. `CsrfGuard` toàn cục: request ghi dữ liệu có `Origin` lạ, `Origin: null` hoặc `Sec-Fetch-Site: cross-site` trả 403; body dạng form/text trả 415 |
 | IDOR (xem/sửa dữ liệu người khác) | Mọi truy vấn theo id đều kèm điều kiện chủ sở hữu trong service |
-| SQL injection | Prisma; truy vấn raw dùng tham số hóa |
+| SQL injection | Prisma; truy vấn raw dùng tagged template của Prisma (tham số hóa), cột sắp xếp lấy từ danh sách cố định; `ValidationPipe` từ chối object thay cho chuỗi |
 | Brute force | `@nestjs/throttler` trên login, register |
 | Upload file độc hại | Kiểm tra MIME và kích thước; file lưu ở Cloudinary |
 | Giả mạo callback thanh toán | Kiểm tra chữ ký HMAC và số tiền |
