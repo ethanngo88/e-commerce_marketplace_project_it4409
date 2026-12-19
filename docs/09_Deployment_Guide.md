@@ -173,6 +173,31 @@ Các lệnh chạy trong thư mục `apps/api`.
 - Không chạy `migrate dev` hay `migrate reset` trên database production.
 - Không sửa file migration đã merge; muốn thay đổi thì tạo migration mới.
 
+### 5.1 Dùng database trên Supabase
+
+Backend vẫn truy cập qua Prisma; chỉ cần đổi `DATABASE_URL`. Project URL, publishable key và secret key của Supabase dành cho Data API nên ứng dụng không dùng tới, và không key nào trong số đó tạo được bảng.
+
+1. Trên Supabase Dashboard, bấm **Connect** và sao chép chuỗi **Session pooler** (cổng `5432`). Không dùng Transaction pooler (cổng `6543`) vì Prisma Migrate không chạy qua đó được.
+2. Trong `apps/api/.env`, đặt `DATABASE_URL` bằng chuỗi đó, thay mật khẩu database và thêm `?uselibpqcompat=true&sslmode=require` vào cuối để kết nối được mã hóa. Ký tự đặc biệt trong mật khẩu phải được mã hóa URL (ví dụ `@` thành `%40`).
+3. Đặt `SEED_ADMIN_PASSWORD` và `SEED_USER_PASSWORD` thành mật khẩu riêng, không dùng giá trị trong `.env.example` vì file đó công khai.
+4. Chạy:
+
+```bash
+cd apps/api
+npx prisma migrate deploy
+npx prisma db seed
+npm run start:dev
+```
+
+5. Mở `http://localhost:4000/api/health`, kết quả phải có `"db": "up"`.
+
+Lưu ý:
+
+- Khi `.env` trỏ tới Supabase, **không chạy** `prisma migrate reset` hay `prisma migrate dev`: `reset` xóa toàn bộ dữ liệu trên Supabase.
+- Container `api` trong `docker-compose.yml` luôn dùng PostgreSQL của Docker, không đọc `DATABASE_URL` trong `.env`. Muốn dùng Supabase thì chạy API trực tiếp bằng Node.js như trên.
+- Nên chọn khu vực gần Việt Nam (ví dụ Singapore). Đặt một đơn gửi khoảng 25 câu lệnh lần lượt, nên mỗi 100ms độ trễ làm bước đặt hàng chậm thêm khoảng 2,5 giây.
+- Mọi bảng đã bật RLS (doc 04 mục 6.4). Bảng mới phải tự bật RLS trong migration.
+
 ## 6. Triển khai production
 
 ### 6.1 Lựa chọn hạ tầng
