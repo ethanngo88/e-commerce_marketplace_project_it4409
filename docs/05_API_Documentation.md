@@ -544,9 +544,11 @@ Tên người đánh giá được che bớt khi hiển thị công khai.
 | PATCH | `/api/notifications/:id/read` | Đánh dấu đã đọc | User | – | 200 `Notification` | 404 `NOTIFICATION_NOT_FOUND` |
 | PATCH | `/api/notifications/read-all` | Đánh dấu tất cả đã đọc | User | – | 200 `{ updated }` | – |
 
-Giá trị `type`: `SELLER_APPROVED`, `SELLER_REJECTED`, `ORDER_NEW`, `ORDER_STATUS_CHANGED`, `PAYMENT_SUCCEEDED`, `PAYMENT_FAILED`, `STORE_NEW_PRODUCT`.
+Giá trị `type`: `SELLER_APPROVED`, `SELLER_REJECTED`, `ORDER_NEW`, `ORDER_STATUS_CHANGED`, `PAYMENT_SUCCEEDED`, `PAYMENT_FAILED`, `STORE_NEW_PRODUCT`, `SYSTEM_ANNOUNCEMENT`.
 
 `STORE_NEW_PRODUCT` gửi cho mọi người theo dõi khi Seller đăng bán (ACTIVE) một sản phẩm lần đầu; ẩn rồi đăng bán lại không gửi nữa. `data`: `{ productId, productSlug, storeId, storeSlug }`, frontend bấm vào thì mở `/products/:productSlug`.
+
+`SYSTEM_ANNOUNCEMENT` là thông báo hệ thống Admin gửi (mục 14.8). `data`: `{ announcementId, link }`; `link` là đường dẫn nội bộ hoặc `null`, frontend kiểm tra lại bằng `getSafeRedirect` trước khi mở.
 
 ## 14. Admin
 
@@ -613,6 +615,70 @@ Doanh thu tính `total + platformDiscount` của seller order COMPLETED, giống
 
 Mã của sàn và mã của shop dùng chung một không gian `code`. Chi tiết đơn của Admin (mục 14.4) có `shopDiscount`, `platformDiscount` và `vouchers` như đơn của khách.
 
+### 14.7 Banner trang chủ
+
+| Method | URL | Mục đích | Auth | Request | Thành công | Lỗi riêng |
+|--------|-----|----------|------|---------|------------|-----------|
+| GET | `/api/banners` | Banner đang hiển thị trên trang chủ: đang bật, đang trong khung giờ, theo `sortOrder`, tối đa 10 | Public | – | 200 `PublicBanner[]` | – |
+| GET | `/api/admin/banners` | Mọi banner (kể cả đang tắt) | Admin | – | 200 `Banner[]` | – |
+| POST | `/api/admin/banners` | Tạo banner, xếp cuối | Admin | `BannerInput` | 201 `Banner` | 400 `VALIDATION_ERROR`; 409 `BANNER_LIMIT_REACHED` (tối đa 20) |
+| PATCH | `/api/admin/banners/:id` | Sửa, bật/tắt, đổi khung giờ | Admin | Các field của `BannerInput`, tùy chọn; `eyebrow`, `description`, `startsAt`, `endsAt` gửi `null` để xóa | 200 `Banner` | 400 `VALIDATION_ERROR`; 404 `BANNER_NOT_FOUND` |
+| PUT | `/api/admin/banners/order` | Xếp lại thứ tự | Admin | `ids`: ID của **mọi** banner theo thứ tự mới | 200 `Banner[]` | 400 `VALIDATION_ERROR` (thiếu, thừa hoặc trùng ID) |
+| DELETE | `/api/admin/banners/:id` | Xóa banner và ảnh của nó | Admin | – | 204 | 404 `BANNER_NOT_FOUND` |
+| POST | `/api/admin/banners/:id/image` | Tải ảnh nền (multipart, field `file`; JPEG/PNG/WebP ≤ 5MB), thay ảnh cũ | Admin | `file` | 200 `Banner` | 400 `INVALID_FILE`; 404 `BANNER_NOT_FOUND` |
+| DELETE | `/api/admin/banners/:id/image` | Gỡ ảnh nền | Admin | – | 200 `Banner` | 404 `BANNER_NOT_FOUND` |
+
+`BannerInput`: `title` (≤ 120), `ctaLabel` (≤ 40), `linkUrl` (≤ 300), `eyebrow?` (≤ 60), `description?` (≤ 300), `theme?` (`TECH`, `FASHION`, `BOOKS`, `SELLER`, `PROMO`; mặc định `PROMO`), `isActive?` (mặc định `true`), `startsAt?`, `endsAt?` (ISO 8601, `endsAt` phải sau `startsAt`).
+
+`linkUrl` chỉ nhận đường dẫn nội bộ: bắt đầu bằng đúng một `/`, không phải `//` hay `/\`, không có khoảng trắng hay ký tự điều khiển. Database có ràng buộc CHECK tương ứng. `PublicBanner` gồm `id`, `eyebrow`, `title`, `description`, `ctaLabel`, `linkUrl`, `theme`, `imageUrl`; `Banner` thêm `sortOrder`, `isActive`, `startsAt`, `endsAt`, `createdAt`, `updatedAt`.
+
+Trang chủ không gọi được `GET /api/banners` thì dùng 4 banner mặc định có sẵn trong frontend; API trả danh sách rỗng thì ẩn khu vực banner.
+
+### 14.8 Thông báo hệ thống
+
+| Method | URL | Mục đích | Request | Thành công | Lỗi riêng |
+|--------|-----|----------|---------|------------|-----------|
+| POST | `/api/admin/announcements` | Gửi thông báo tới một nhóm người dùng | `title` (≤ 120), `body` (≤ 1000), `audience`, `link?` (đường dẫn nội bộ như `linkUrl` ở mục 14.7) | 201 `Announcement` (có `recipientCount`) | 400 `VALIDATION_ERROR`; 409 `NO_RECIPIENTS` |
+| GET | `/api/admin/announcements` | Lịch sử đã gửi, mới nhất trước | Query: `page`, `limit` | 200 `Announcement[]` + `meta` | – |
+
+`audience`: `ALL` (mọi người dùng), `CUSTOMERS` (chưa có hồ sơ seller đã duyệt), `SELLERS` (seller đã duyệt). Không gửi cho tài khoản BANNED và tài khoản có role ADMIN. Mỗi người nhận có một dòng `notifications` loại `SYSTEM_ANNOUNCEMENT` (mục 13), ghi bằng một câu `INSERT … SELECT` cùng transaction với lịch sử gửi. Endpoint giới hạn 10 lần gửi mỗi phút.
+
+### 14.9 Xuất báo cáo CSV
+
+| Method | URL | Mục đích | Query | Thành công | Lỗi riêng |
+|--------|-----|----------|-------|------------|-----------|
+| GET | `/api/admin/reports/orders.csv` | Mỗi dòng một seller order đặt trong khoảng ngày | `from?`, `to?`, `status?` (`SellerOrderStatus`) | 200 file CSV | 400 `VALIDATION_ERROR` |
+| GET | `/api/admin/reports/revenue.csv` | Doanh thu theo ngày, có cả ngày bằng 0, dòng cuối là tổng | `from?`, `to?` | 200 file CSV | 400 `VALIDATION_ERROR` |
+
+- Thiếu `from`/`to` thì lấy 30 ngày gần nhất; mỗi lần tối đa 366 ngày. Ngày tính theo UTC, doanh thu tính như mục 14.5.
+- Báo cáo đơn hàng tối đa 50.000 dòng; vượt thì trả 400 và yêu cầu thu hẹp khoảng ngày.
+- Response không bọc `{ success, data }`: `Content-Type: text/csv; charset=utf-8`, `Content-Disposition: attachment; filename="..."` (CORS cho frontend đọc header này), `Cache-Control: no-store`. Lỗi vẫn trả JSON như mục 1.5.
+- File có BOM UTF-8 để Excel đọc đúng tiếng Việt, xuống dòng CRLF, chuỗi luôn đặt trong ngoặc kép. Ô bắt đầu bằng `=`, `+`, `-`, `@`, tab hoặc CR được thêm `'` phía trước để Excel không chạy như công thức (chống CSV injection).
+
+### 14.10 Nhật ký thao tác
+
+| Method | URL | Mục đích | Query | Thành công |
+|--------|-----|----------|-------|------------|
+| GET | `/api/admin/audit-logs` | Nhật ký thao tác của Admin, mới nhất trước | `action?`, `targetType?`, `targetId?`, `adminId?`, `from?`, `to?`, `page`, `limit` | 200 `AuditLog[]` + `meta` |
+
+Mọi thao tác thay đổi dữ liệu của Admin (mục 6, 14.1–14.9) và mỗi lần xuất báo cáo được ghi một dòng **sau khi thành công**: `admin`, `action`, `targetType`, `targetId` (route param `:id`, hoặc `id` của bản ghi vừa tạo), `details` (body đã làm sạch, hoặc query với báo cáo; với file chỉ ghi loại và kích thước), `ip`, `createdAt`. Thao tác lỗi không được ghi.
+
+`details` không bao giờ chứa khóa có tên giống `password`, `secret`, `token`, `otp`, `signature`, `hash`; chuỗi dài quá 300 ký tự bị cắt, mảng quá 50 phần tử bị cắt, cả `details` lớn quá 4KB thì chỉ ghi `{ truncated: true, originalBytes }`.
+
+| `action` | `targetType` |
+|----------|--------------|
+| `USER_STATUS_UPDATED` | `USER` |
+| `SELLER_STATUS_UPDATED` | `SELLER` |
+| `PRODUCT_STATUS_UPDATED` | `PRODUCT` |
+| `REVIEW_VISIBILITY_UPDATED` | `REVIEW` |
+| `SELLER_ORDER_CANCELLED`, `SELLER_ORDER_COMPLETED` | `SELLER_ORDER` |
+| `PAYMENT_REFUNDED` | `PAYMENT` |
+| `CATEGORY_CREATED`, `CATEGORY_UPDATED`, `CATEGORY_DELETED` | `CATEGORY` |
+| `VOUCHER_CREATED`, `VOUCHER_UPDATED`, `VOUCHER_DELETED` | `VOUCHER` |
+| `BANNER_CREATED`, `BANNER_UPDATED`, `BANNER_DELETED`, `BANNER_REORDERED`, `BANNER_IMAGE_UPDATED`, `BANNER_IMAGE_REMOVED` | `BANNER` |
+| `ANNOUNCEMENT_SENT` | `ANNOUNCEMENT` |
+| `REPORT_EXPORTED` (`targetId` = `orders` hoặc `revenue`) | `REPORT` |
+
 ## 15. Tổng hợp mã lỗi theo module
 
 | Module | Mã lỗi |
@@ -632,6 +698,7 @@ Mã của sàn và mã của shop dùng chung một không gian `code`. Chi ti�
 | Notification | `NOTIFICATION_NOT_FOUND` |
 | Follow | `CANNOT_FOLLOW_OWN_STORE` (cùng `STORE_NOT_FOUND`) |
 | Chat | `CONVERSATION_NOT_FOUND`, `CANNOT_CHAT_OWN_STORE`, `CHAT_STORE_UNAVAILABLE`, `CHAT_ATTACHMENT_INVALID` |
+| Công cụ Admin | `BANNER_NOT_FOUND`, `BANNER_LIMIT_REACHED`, `NO_RECIPIENTS` |
 
 Các mã lỗi được định nghĩa một lần trong `apps/api/src/common/errors/error-codes.ts`; frontend dùng chung danh sách này.
 

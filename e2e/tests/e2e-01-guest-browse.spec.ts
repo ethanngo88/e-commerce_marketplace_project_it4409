@@ -18,8 +18,8 @@ test('E2E-01: guest searches, filters and opens a product', async ({ page }) => 
   await expect(main.getByTestId('home-categories')).toBeVisible();
   await expect(main.getByTestId('home-latest-products')).toBeVisible();
   await expect(page.getByTestId('header-login-link')).toBeVisible();
-  // Carousel banner: đợi hydrate, tạm dừng tự chuyển để kết quả không phụ thuộc
-  // thời gian, rồi chuyển slide bằng nút.
+  // Carousel banner (4 banner mặc định do migration admin_tools thêm): đợi hydrate,
+  // tạm dừng tự chuyển để kết quả không phụ thuộc thời gian, rồi chuyển slide bằng nút.
   const promo = main.getByTestId('home-promo-banner');
   await expect(promo).toHaveAttribute('data-ready', 'true');
   await main.getByTestId('home-promo-toggle').click();
@@ -28,14 +28,14 @@ test('E2E-01: guest searches, filters and opens a product', async ({ page }) => 
     'Tiếp tục tự chuyển banner',
   );
   await main.getByTestId('home-promo-dot-0').click();
-  await expect(main.getByTestId('home-promo-slide-tech')).toHaveAttribute('data-active', 'true');
-  await expect(main.getByTestId('home-promo-cta-tech')).toHaveAttribute(
+  await expect(main.getByTestId('home-promo-slide-0')).toHaveAttribute('data-active', 'true');
+  await expect(main.getByTestId('home-promo-cta-0')).toHaveAttribute(
     'href',
     '/products?categorySlug=dien-thoai-phu-kien',
   );
   await main.getByTestId('home-promo-next').click();
-  await expect(main.getByTestId('home-promo-slide-fashion')).toHaveAttribute('data-active', 'true');
-  await expect(main.getByTestId('home-promo-slide-tech')).toHaveAttribute('aria-hidden', 'true');
+  await expect(main.getByTestId('home-promo-slide-1')).toHaveAttribute('data-active', 'true');
+  await expect(main.getByTestId('home-promo-slide-0')).toHaveAttribute('aria-hidden', 'true');
 
   // Tìm không dấu.
   await page.getByTestId('header-search-input').fill('ao thun');

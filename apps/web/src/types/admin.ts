@@ -218,3 +218,53 @@ export interface AdminTopStore {
   revenue: number;
   orderCount: number;
 }
+
+// ---------------------------------------------------------------------------
+// Công cụ quản trị: nhật ký thao tác, thông báo hệ thống, banner
+// ---------------------------------------------------------------------------
+
+export interface AuditLogItem {
+  id: string;
+  action: string;
+  targetType: string;
+  targetId: string | null;
+  details: Record<string, unknown> | null;
+  ip: string | null;
+  admin: { id: string; fullName: string; email: string };
+  createdAt: string;
+}
+
+export type AnnouncementAudience = "ALL" | "CUSTOMERS" | "SELLERS";
+
+export interface AnnouncementItem {
+  id: string;
+  title: string;
+  body: string;
+  audience: AnnouncementAudience;
+  link: string | null;
+  recipientCount: number;
+  admin: { id: string; fullName: string };
+  createdAt: string;
+}
+
+export type BannerTheme = "TECH" | "FASHION" | "BOOKS" | "SELLER" | "PROMO";
+
+export interface PublicBanner {
+  id: string;
+  eyebrow: string | null;
+  title: string;
+  description: string | null;
+  ctaLabel: string;
+  linkUrl: string;
+  theme: BannerTheme;
+  imageUrl: string | null;
+}
+
+export interface AdminBanner extends PublicBanner {
+  sortOrder: number;
+  isActive: boolean;
+  startsAt: string | null;
+  endsAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}

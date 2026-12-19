@@ -16,6 +16,11 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import {
+  AuditAction,
+  AuditLog,
+  AuditTarget,
+} from '../../common/audit/audit-log.decorator';
 import { Role } from '../../common/auth/auth-user';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { AppException, ErrorCode } from '../../common/errors/error-codes';
@@ -51,6 +56,10 @@ export class AdminCategoriesController {
   }
 
   @Post()
+  @AuditLog({
+    action: AuditAction.CATEGORY_CREATED,
+    targetType: AuditTarget.CATEGORY,
+  })
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Tạo danh mục mới (tối đa 2 cấp)' })
   @ApiResponse({ status: 201, type: CategoryItemDto })
@@ -61,6 +70,10 @@ export class AdminCategoriesController {
   }
 
   @Patch(':id')
+  @AuditLog({
+    action: AuditAction.CATEGORY_UPDATED,
+    targetType: AuditTarget.CATEGORY,
+  })
   @ApiOperation({ summary: 'Sửa thông tin hoặc bật/tắt danh mục' })
   @ApiResponse({ status: 200, type: CategoryItemDto })
   @ApiResponse({ status: 404, description: 'CATEGORY_NOT_FOUND' })
@@ -72,6 +85,10 @@ export class AdminCategoriesController {
   }
 
   @Delete(':id')
+  @AuditLog({
+    action: AuditAction.CATEGORY_DELETED,
+    targetType: AuditTarget.CATEGORY,
+  })
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Xóa danh mục chưa có con và chưa có sản phẩm' })
   @ApiResponse({ status: 204 })

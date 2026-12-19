@@ -11,7 +11,11 @@ import { ResponseInterceptor } from './common/interceptors/response.interceptor'
 import { validateEnv } from './config/env.validation';
 import { HealthController } from './health/health.controller';
 import { AdminModule } from './modules/admin/admin.module';
+import { AdminAuditInterceptor } from './modules/audit/admin-audit.interceptor';
+import { AnnouncementsModule } from './modules/announcements/announcements.module';
+import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { BannersModule } from './modules/banners/banners.module';
 import { CartModule } from './modules/cart/cart.module';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { ChatModule } from './modules/chat/chat.module';
@@ -47,6 +51,7 @@ import { UploadModule } from './upload/upload.module';
     }),
     PrismaModule,
     RedisModule,
+    AuditModule,
     UploadModule,
     AuthModule,
     UsersModule,
@@ -62,6 +67,8 @@ import { UploadModule } from './upload/upload.module';
     PaymentsModule,
     ReviewsModule,
     NotificationsModule,
+    AnnouncementsModule,
+    BannersModule,
     AdminModule,
   ],
   controllers: [HealthController],
@@ -90,6 +97,11 @@ import { UploadModule } from './upload/upload.module';
     {
       provide: APP_INTERCEPTOR,
       useClass: ResponseInterceptor,
+    },
+    // Khai báo sau ResponseInterceptor để chạy bên trong nó: nhận kết quả chưa bọc.
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: AdminAuditInterceptor,
     },
   ],
 })

@@ -95,6 +95,10 @@ describe('Notifications (T-21) & Admin (T-22) API (e2e)', () => {
       update: jest.fn(),
       updateMany: jest.fn(),
     },
+    // Nhật ký thao tác Admin (AdminAuditInterceptor) ghi sau mỗi thao tác thành công.
+    adminAuditLog: {
+      create: jest.fn(),
+    },
   };
 
   const redisMock = {

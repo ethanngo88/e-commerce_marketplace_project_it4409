@@ -21,6 +21,8 @@ export function configureApp(app: NestExpressApplication): void {
   app.enableCors({
     origin: config.get<string>('CORS_ORIGIN', 'http://localhost:3000'),
     credentials: true,
+    // Cho frontend đọc tên file của báo cáo CSV tải về.
+    exposedHeaders: ['Content-Disposition'],
   });
 
   app.useGlobalPipes(createValidationPipe());

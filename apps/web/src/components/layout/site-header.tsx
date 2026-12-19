@@ -6,6 +6,7 @@ import {
   LogOut,
   Package,
   Search,
+  ShieldCheck,
   ShoppingCart,
   Store,
   User,
@@ -33,6 +34,9 @@ export function SiteHeader() {
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   const canShop = isAuthenticated && hasRole("CUSTOMER");
+  const isAdmin = isAuthenticated && hasRole("ADMIN");
+  // Tài khoản chỉ có role ADMIN không mua hàng, không mở shop: thay lối vào kênh người bán.
+  const showShopperLinks = !isAdmin || canShop;
 
   const cartQuery = useQuery({
     queryKey: ["cart"],
@@ -107,17 +111,28 @@ export function SiteHeader() {
         </form>
 
         <nav className="order-2 flex items-center sm:gap-1 md:order-3 md:gap-1.5">
-          <Button
-            asChild
-            variant="ghost"
-            size="sm"
-            className="hidden lg:inline-flex"
-          >
-            <Link href="/seller" data-testid="header-seller-link">
-              <Store className="size-4" />
-              Kênh người bán
-            </Link>
-          </Button>
+          {isAdmin ? (
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/admin" data-testid="header-admin-link">
+                <ShieldCheck className="size-4" />
+                <span className="hidden sm:inline">Trang quản trị</span>
+              </Link>
+            </Button>
+          ) : null}
+
+          {showShopperLinks ? (
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              className="hidden lg:inline-flex"
+            >
+              <Link href="/seller" data-testid="header-seller-link">
+                <Store className="size-4" />
+                Kênh người bán
+              </Link>
+            </Button>
+          ) : null}
 
           <Button
             asChild
@@ -182,6 +197,17 @@ export function SiteHeader() {
                     </p>
                   </div>
                   <div className="mt-1 flex flex-col gap-0.5">
+                    {isAdmin ? (
+                      <Link
+                        href="/admin"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium hover:bg-muted"
+                        data-testid="header-menu-admin-link"
+                      >
+                        <ShieldCheck className="size-4 text-muted-foreground" />
+                        Trang quản trị
+                      </Link>
+                    ) : null}
                     <Link
                       href="/account"
                       onClick={() => setMenuOpen(false)}
@@ -190,22 +216,26 @@ export function SiteHeader() {
                       <User className="size-4 text-muted-foreground" />
                       Tài khoản
                     </Link>
-                    <Link
-                      href="/orders"
-                      onClick={() => setMenuOpen(false)}
-                      className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-muted"
-                    >
-                      <Package className="size-4 text-muted-foreground" />
-                      Đơn hàng của tôi
-                    </Link>
-                    <Link
-                      href="/seller"
-                      onClick={() => setMenuOpen(false)}
-                      className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-muted"
-                    >
-                      <Store className="size-4 text-muted-foreground" />
-                      Kênh người bán
-                    </Link>
+                    {showShopperLinks ? (
+                      <>
+                        <Link
+                          href="/orders"
+                          onClick={() => setMenuOpen(false)}
+                          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-muted"
+                        >
+                          <Package className="size-4 text-muted-foreground" />
+                          Đơn hàng của tôi
+                        </Link>
+                        <Link
+                          href="/seller"
+                          onClick={() => setMenuOpen(false)}
+                          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-muted"
+                        >
+                          <Store className="size-4 text-muted-foreground" />
+                          Kênh người bán
+                        </Link>
+                      </>
+                    ) : null}
                   </div>
                   <div className="mt-1 border-t pt-1">
                     <button

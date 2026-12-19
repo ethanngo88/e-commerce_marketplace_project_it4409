@@ -6,9 +6,13 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import {
   CreditCard,
+  FileSpreadsheet,
   FolderTree,
+  GalleryHorizontal,
+  History,
   LayoutDashboard,
   LogOut,
+  Megaphone,
   MessageSquareWarning,
   Package,
   ShoppingBag,
@@ -68,6 +72,10 @@ function AdminWorkspaceGate({ children }: { children: ReactNode }) {
     { label: "Thanh toán", href: "/admin/payments", icon: CreditCard },
     { label: "Mã giảm giá", href: "/admin/vouchers", icon: Ticket },
     { label: "Đánh giá", href: "/admin/reviews", icon: MessageSquareWarning },
+    { label: "Banner trang chủ", href: "/admin/banners", icon: GalleryHorizontal },
+    { label: "Thông báo hệ thống", href: "/admin/announcements", icon: Megaphone },
+    { label: "Xuất báo cáo", href: "/admin/reports", icon: FileSpreadsheet },
+    { label: "Nhật ký thao tác", href: "/admin/audit-logs", icon: History },
   ];
 
   return (

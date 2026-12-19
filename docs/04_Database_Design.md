@@ -62,6 +62,8 @@ erDiagram
     users ||--o{ messages : sends
     products |o--o{ messages : "attached to"
     orders |o--o{ messages : "attached to"
+    users ||--o{ admin_audit_logs : "performs (admin)"
+    users ||--o{ announcements : "sends (admin)"
 
     users {
         uuid id PK
@@ -307,6 +309,41 @@ erDiagram
         uuid order_id FK
         timestamptz created_at
     }
+    admin_audit_logs {
+        uuid id PK
+        uuid admin_id FK
+        varchar action
+        varchar target_type
+        varchar target_id
+        jsonb details
+        varchar ip
+        timestamptz created_at
+    }
+    announcements {
+        uuid id PK
+        uuid admin_id FK
+        varchar title
+        text body
+        announcement_audience audience
+        varchar link
+        int recipient_count
+        timestamptz created_at
+    }
+    banners {
+        uuid id PK
+        varchar eyebrow
+        varchar title
+        varchar description
+        varchar cta_label
+        varchar link_url
+        banner_theme theme
+        varchar image_url
+        varchar image_public_id
+        int sort_order
+        boolean is_active
+        timestamptz starts_at
+        timestamptz ends_at
+    }
 ```
 
 So với danh sách entity dự kiến ban đầu (17 bảng), thiết kế bổ sung 3 bảng:
@@ -353,6 +390,7 @@ So với danh sách entity dự kiến ban đầu (17 bảng), thiết kế bổ
 | `conversations` | `messages` | CASCADE | |
 | `users` | `messages` (`sender_id`) | RESTRICT | |
 | `products`, `orders` | `messages` | RESTRICT | Thẻ sản phẩm/đơn hàng trong tin nhắn; sản phẩm chỉ soft delete nên thẻ cũ vẫn mở được |
+| `users` | `admin_audit_logs`, `announcements` (`admin_id`) | RESTRICT | Nhật ký và lịch sử gửi thông báo phải còn nguyên |
 
 ### 3.3 Quan hệ N-N
 
@@ -486,6 +524,29 @@ Frontend hỏi tin mới bằng `created_at` của tin cuối (polling). Để m
   `created_at = max(now, last_message_at + 1ms)`. Tin trong một cuộc vì thế có thời điểm tăng
   dần nghiêm ngặt và theo đúng thứ tự commit.
 
+### 4.3 Công cụ quản trị
+
+**Nhật ký thao tác.** `admin_audit_logs` có một dòng cho mỗi thao tác thay đổi dữ liệu thành
+công của Admin (doc 05 mục 14.10). Dòng được ghi sau khi thao tác đã commit, bởi một
+interceptor chung, nên lỗi ghi nhật ký không làm hỏng thao tác; đổi lại, nhật ký không nằm
+trong cùng transaction. `action`, `target_type` là chuỗi (không phải enum) để thêm loại thao
+tác mới không cần migration. `details` là body đã làm sạch: không có mật khẩu, token hay chữ
+ký, tối đa 4KB.
+
+**Thông báo hệ thống.** Gửi một thông báo ghi một dòng `announcements` và một dòng
+`notifications` cho mỗi người nhận, bằng một câu `INSERT … SELECT` trong cùng transaction,
+nên số người nhận (`recipient_count`) luôn khớp với số thông báo đã ghi.
+
+**Banner trang chủ.** `banners` thay cho danh sách banner cố định trong code frontend;
+migration `admin_tools` thêm sẵn 4 banner đang dùng. Trang chủ lấy banner `is_active`, trong
+khung `starts_at`–`ends_at`, theo `sort_order`. `link_url` và `announcements.link` chỉ là
+đường dẫn nội bộ (CHECK `^/([^/\\].*)?$`), để banner hay thông báo không đưa người dùng sang
+website khác.
+
+**Row Level Security.** Migration `admin_tools_rls` bật RLS cho cả ba bảng, không tạo policy, và
+thu hồi quyền của role `anon`, `authenticated` nếu có. Nhờ vậy nhật ký không đọc được qua Data API
+khi database chạy trên Supabase; backend kết nối bằng role sở hữu bảng nên không bị ảnh hưởng.
+
 ## 5. Trạng thái đơn hàng và thanh toán
 
 ### 5.1 `seller_order_status`
@@ -574,6 +635,8 @@ stateDiagram-v2
 | `voucher_scope` | PLATFORM, SHOP |
 | `voucher_discount_type` | FIXED_AMOUNT, PERCENTAGE, FREE_SHIPPING |
 | `chat_participant` | CUSTOMER, SELLER (bên gửi tin) |
+| `announcement_audience` | ALL, CUSTOMERS, SELLERS |
+| `banner_theme` | TECH, FASHION, BOOKS, SELLER, PROMO (nền và icon khi banner không có ảnh) |
 | `roles.name` | CUSTOMER, SELLER, ADMIN |
 
 ## 6. Ràng buộc toàn vẹn
@@ -632,6 +695,8 @@ Cũng thêm bằng SQL trong migration:
 | `vouchers` | `max_discount > 0`, `per_user_limit >= 1`, `usage_limit >= 1`, `0 <= used_count <= usage_limit`, `ends_at > starts_at` |
 | `voucher_redemptions` | `amount > 0`; mã sàn không gắn seller order, mã shop phải gắn |
 | `messages` | `char_length(body) <= 2000`; `body` không rỗng trừ khi kèm thẻ; tối đa một thẻ (`product_id` hoặc `order_id`) |
+| `announcements` | `title`, `body` không rỗng; `char_length(body) <= 1000`; `link` là đường dẫn nội bộ; `recipient_count >= 0` |
+| `banners` | `title`, `cta_label` không rỗng; `link_url` là đường dẫn nội bộ; `ends_at > starts_at`; `sort_order >= 0` |
 
 `CHECK (quantity >= 0)` trên `inventory` là lớp bảo vệ cuối cùng: kể cả khi code có lỗi, database vẫn từ chối tồn kho âm.
 
@@ -689,6 +754,10 @@ PostgreSQL tự tạo index cho primary key và unique constraint, nhưng **khô
 | `conversations` | `(customer_id, last_message_at DESC)` | Hộp thư của khách |
 | `conversations` | `(store_id, last_message_at DESC)` | Hộp thư của cửa hàng |
 | `messages` | `(conversation_id, created_at DESC)` | Trang tin nhắn, polling tin mới, đếm chưa đọc |
+| `admin_audit_logs` | `(created_at DESC)`; `(admin_id, created_at DESC)`; `(action, created_at DESC)` | Nhật ký mới nhất, lọc theo Admin, theo thao tác |
+| `admin_audit_logs` | `(target_type, target_id)` | Lịch sử thao tác trên một đối tượng |
+| `announcements` | `(created_at DESC)` | Lịch sử gửi thông báo |
+| `banners` | `(is_active, sort_order)` | Banner đang hiển thị trên trang chủ |
 
 Index tìm kiếm cần migration SQL thủ công:
 
@@ -709,7 +778,7 @@ CREATE INDEX products_name_trgm_idx
 
 - **`product_variants.attributes`** là JSONB, ví dụ `{"Màu": "Đỏ", "Size": "L"}`. Dùng JSONB thay cho các bảng thuộc tính chuẩn hóa (`attributes`, `attribute_values`) vì MVP không lọc theo thuộc tính. Nếu sau này cần lọc theo màu hay size thì chuẩn hóa sau.
 - **`payments.provider_payload`** lưu dữ liệu thô từ cổng thanh toán để đối soát. Trường này không chứa dữ liệu thẻ, vì VNPay không gửi về.
-- **`notifications.data`** là JSONB chứa thông tin để frontend điều hướng, ví dụ `{"orderId": "..."}`. Thông báo `STORE_NEW_PRODUCT` có `productSlug` để mở trang sản phẩm.
+- **`notifications.data`** là JSONB chứa thông tin để frontend điều hướng, ví dụ `{"orderId": "..."}`. Thông báo `STORE_NEW_PRODUCT` có `productSlug` để mở trang sản phẩm; `SYSTEM_ANNOUNCEMENT` có `announcementId` và `link`.
 - **`users.avatar_public_id`** là `public_id` trên Cloudinary của avatar do người dùng tải lên, dùng để xóa ảnh cũ khi đổi hoặc gỡ. Hai lần đổi avatar cùng lúc chạy lần lượt (`SELECT ... FOR UPDATE` trên dòng user), nên không bỏ sót ảnh cũ nào.
 - **`products.published_at`** chỉ ghi một lần (mục 4.2); Admin gỡ cấm về ACTIVE cũng ghi mốc này nếu còn trống nhưng không gửi thông báo.
 - **`orders.code`** có dạng `ORD-YYYYMMDD-XXXXXX` (6 ký tự ngẫu nhiên). `seller_orders.code` là mã đơn kèm hậu tố `-1`, `-2`.
