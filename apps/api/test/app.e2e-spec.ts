@@ -168,6 +168,22 @@ describe('App (e2e)', () => {
     });
   });
 
+  it('should return an X-Request-Id on success, on errors and from a trusted format only', async () => {
+    const ok = await request(app.getHttpServer()).get('/api/health');
+    expect(ok.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
+
+    const kept = await request(app.getHttpServer())
+      .get('/api/unknown-route')
+      .set('X-Request-Id', 'proxy-request-0001');
+    expect(kept.status).toBe(404);
+    expect(kept.headers['x-request-id']).toBe('proxy-request-0001');
+
+    const replaced = await request(app.getHttpServer())
+      .get('/api/health')
+      .set('X-Request-Id', 'bad id {"level":"error"}');
+    expect(replaced.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
   it('should apply security headers from helmet', async () => {
     const res = await request(app.getHttpServer())
       .get('/api/health')

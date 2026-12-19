@@ -9,6 +9,7 @@ import {
 import { Response } from 'express';
 import { Prisma } from '../../generated/prisma/client';
 import { AppException, ErrorCode, ErrorCodeType } from '../errors/error-codes';
+import { RequestWithId } from '../logging/request-logger';
 
 /**
  * Message tiếng Việt cho các lỗi chung (doc 05 mục 1.5 và 1.6). Message gốc của
@@ -40,13 +41,16 @@ export class HttpExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(HttpExceptionFilter.name);
 
   catch(exception: unknown, host: ArgumentsHost) {
-    const response = host.switchToHttp().getResponse<Response>();
+    const http = host.switchToHttp();
+    const response = http.getResponse<Response>();
     const { status, code, message, details } = this.toErrorBody(exception);
 
     // Lỗi phía server luôn được ghi log kèm stack; client chỉ nhận message chung.
+    // Mã request nối stack này với dòng log HTTP và header X-Request-Id client nhận được.
     if (status >= 500) {
+      const { requestId } = http.getRequest<RequestWithId>();
       this.logger.error(
-        `${status} ${code}: ${exception instanceof Error ? exception.message : String(exception)}`,
+        `${status} ${code}: ${exception instanceof Error ? exception.message : String(exception)}${requestId ? ` (requestId ${requestId})` : ''}`,
         exception instanceof Error ? exception.stack : undefined,
       );
     }

@@ -26,6 +26,7 @@ describe('HttpExceptionFilter', () => {
       .mockImplementation(() => {});
     host = {
       switchToHttp: () => ({
+        getRequest: () => ({ requestId: 'req-12345678' }),
         getResponse: () => ({ status: statusMock }),
       }),
     } as unknown as ArgumentsHost;

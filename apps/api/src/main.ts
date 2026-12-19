@@ -1,4 +1,4 @@
-import { Logger } from '@nestjs/common';
+import { ConsoleLogger, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
@@ -8,13 +8,25 @@ import { configureApp } from './setup-app';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bufferLogs: true,
+  });
   const configService = app.get(ConfigService);
+  const nodeEnv = configService.get<string>('NODE_ENV', 'development');
+
+  // Production ghi mỗi dòng log là một object JSON để tra cứu được theo requestId,
+  // status (NFR-14); development giữ dạng chữ, cũng một dòng mỗi bản ghi, cho dễ đọc.
+  app.useLogger(
+    new ConsoleLogger({
+      json: nodeEnv === 'production',
+      compact: true,
+      breakLength: Infinity,
+    }),
+  );
 
   app.enableShutdownHooks();
   configureApp(app);
 
-  const nodeEnv = configService.get<string>('NODE_ENV', 'development');
   if (nodeEnv !== 'production') {
     const swaggerConfig = new DocumentBuilder()
       .setTitle('E-commerce Marketplace API')
