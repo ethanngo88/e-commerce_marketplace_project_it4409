@@ -1,0 +1,160 @@
+# Triển khai production trên một VPS (docs/09_Deployment_Guide.md mục 6).
+#
+#   cp deploy/.env.example .env      # điền giá trị thật, không commit
+#   docker compose -f docker-compose.prod.yml up -d --build --wait
+#   docker compose -f docker-compose.prod.yml run --rm seed   # chỉ lần đầu
+#
+# Khác docker-compose.yml: chỉ Caddy mở cổng ra ngoài; PostgreSQL, Redis, API và web chỉ
+# truy cập được trong mạng nội bộ của Docker; migration tự chạy trước khi API khởi động.
+
+name: marketplace-prod
+
+x-service: &service
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+x-database-url: &database-url postgresql://${POSTGRES_USER:-marketplace}:${POSTGRES_PASSWORD:?Thiếu POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-marketplace}
+
+services:
+  caddy:
+    <<: *service
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?Thiếu SITE_DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+
+  postgres:
+    <<: *service
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-marketplace}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Thiếu POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-marketplace}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    <<: *service
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    build:
+      context: ./apps/api
+    environment:
+      DATABASE_URL: *database-url
+    command: ["npx", "prisma", "migrate", "deploy"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *service
+    build:
+      context: ./apps/api
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: *database-url
+      REDIS_URL: redis://redis:6379
+      CORS_ORIGIN: https://${SITE_DOMAIN}
+      # Request của trình duyệt qua Caddy, request của Server Components do web chuyển kèm
+      # IP của khách: cả hai đều có đúng một tầng trung gian.
+      TRUST_PROXY_HOPS: "1"
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Thiếu JWT_ACCESS_SECRET}
+      VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:?Thiếu VNPAY_TMN_CODE}
+      VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:?Thiếu VNPAY_HASH_SECRET}
+      VNPAY_PAYMENT_URL: ${VNPAY_PAYMENT_URL:?Thiếu VNPAY_PAYMENT_URL}
+      VNPAY_API_URL: ${VNPAY_API_URL:?Thiếu VNPAY_API_URL}
+      VNPAY_RETURN_URL: https://${SITE_DOMAIN}/checkout/result
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      THROTTLE_LIMIT: ${THROTTLE_LIMIT:-100}
+      AUTH_THROTTLE_LIMIT: ${AUTH_THROTTLE_LIMIT:-10}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  web:
+    <<: *service
+    build:
+      context: ./apps/web
+      args:
+        NEXT_PUBLIC_API_URL: https://${SITE_DOMAIN}/api
+        NEXT_PUBLIC_SITE_URL: https://${SITE_DOMAIN}
+    environment:
+      API_INTERNAL_URL: http://api:4000/api
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:3000/robots.txt').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Chạy tay một lần: tạo role, tài khoản Admin và danh mục.
+  seed:
+    build:
+      context: ./apps/api
+      target: seed
+    profiles: [tools]
+    environment:
+      DATABASE_URL: *database-url
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+    restart: "no"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:
