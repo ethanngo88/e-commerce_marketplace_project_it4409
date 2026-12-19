@@ -1,5 +1,10 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AppException, ErrorCode } from '../../common/errors/error-codes';
+import {
+  DomainEvent,
+  ProductPublishedEvent,
+} from '../../common/events/domain-events';
 import { Paginated } from '../../common/pagination/paginated';
 import { appendSlugSuffix, slugify } from '../../common/utils/slugify';
 import { Prisma, ProductStatus } from '../../generated/prisma/client';
@@ -42,7 +47,7 @@ const SELLER_PRODUCT_DETAIL_SELECT = {
   soldCount: true,
   createdAt: true,
   updatedAt: true,
-  store: { select: { name: true, slug: true } },
+  store: { select: { id: true, name: true, slug: true } },
   category: { select: { id: true, name: true, slug: true } },
   images: {
     orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
@@ -72,6 +77,7 @@ export class SellerProductsService {
     private readonly prisma: PrismaService,
     private readonly categories: CategoriesService,
     private readonly cloudinary: CloudinaryService,
+    private readonly events: EventEmitter2,
   ) {}
 
   async list(
@@ -111,7 +117,7 @@ export class SellerProductsService {
           soldCount: true,
           createdAt: true,
           updatedAt: true,
-          store: { select: { name: true, slug: true } },
+          store: { select: { id: true, name: true, slug: true } },
           images: {
             orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
             take: 1,
@@ -246,6 +252,8 @@ export class SellerProductsService {
    * Đổi trạng thái sản phẩm (DRAFT / ACTIVE / HIDDEN).
    * - Sản phẩm BANNED chỉ Admin mới đổi được (403 PRODUCT_BANNED).
    * - Chuyển sang ACTIVE yêu cầu ≥ 1 ảnh và ≥ 1 variant đang bật (400 PRODUCT_NOT_PUBLISHABLE).
+   * - Lần đầu sang ACTIVE: ghi `publishedAt` và phát `product.published` để báo cho
+   *   người theo dõi shop. Ẩn rồi đăng bán lại không báo lần nữa.
    */
   async updateStatus(
     storeId: string,
@@ -256,12 +264,16 @@ export class SellerProductsService {
       where: { id: productId, storeId, deletedAt: null },
       select: {
         id: true,
+        name: true,
+        slug: true,
         status: true,
+        publishedAt: true,
         _count: { select: { images: true } },
         variants: {
           where: { isActive: true },
           select: { id: true },
         },
+        store: { select: { id: true, name: true, slug: true } },
       },
     });
     if (!owned) {
@@ -281,11 +293,39 @@ export class SellerProductsService {
       }
     }
 
-    const updated = await this.prisma.product.update({
-      where: { id: productId },
-      data: { status: targetStatus },
-      select: { id: true, status: true },
-    });
+    if (targetStatus !== ProductStatus.ACTIVE || owned.publishedAt !== null) {
+      return this.prisma.product.update({
+        where: { id: productId },
+        data: { status: targetStatus },
+        select: { id: true, status: true },
+      });
+    }
+
+    // Điều kiện `publishedAt: null` trong cùng câu UPDATE: hai request đăng bán cùng
+    // lúc thì chỉ một request ghi được mốc này, nên người theo dõi chỉ nhận một thông báo.
+    const [updated, firstPublish] = await this.prisma.$transaction([
+      this.prisma.product.update({
+        where: { id: productId },
+        data: { status: targetStatus },
+        select: { id: true, status: true },
+      }),
+      this.prisma.product.updateMany({
+        where: { id: productId, publishedAt: null },
+        data: { publishedAt: new Date() },
+      }),
+    ]);
+
+    if (firstPublish.count === 1) {
+      const payload: ProductPublishedEvent = {
+        productId: owned.id,
+        productName: owned.name,
+        productSlug: owned.slug,
+        storeId: owned.store.id,
+        storeName: owned.store.name,
+        storeSlug: owned.store.slug,
+      };
+      this.events.emit(DomainEvent.PRODUCT_PUBLISHED, payload);
+    }
 
     return updated;
   }

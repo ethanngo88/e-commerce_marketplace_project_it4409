@@ -1,6 +1,8 @@
 import { HttpStatus } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DeepMockProxy, mockDeep } from 'jest-mock-extended';
 import { AppException, ErrorCode } from '../../common/errors/error-codes';
+import { DomainEvent } from '../../common/events/domain-events';
 import { ProductStatus } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CloudinaryService } from '../../upload/cloudinary.service';
@@ -15,6 +17,7 @@ describe('SellerProductsService (T-14)', () => {
   let prisma: DeepMockProxy<PrismaService>;
   let categories: DeepMockProxy<CategoriesService>;
   let cloudinary: DeepMockProxy<CloudinaryService>;
+  let events: DeepMockProxy<EventEmitter2>;
   let service: SellerProductsService;
 
   const validPng = Buffer.from([
@@ -72,12 +75,14 @@ describe('SellerProductsService (T-14)', () => {
   beforeEach(() => {
     prisma = mockDeep<PrismaService>();
     (prisma.$transaction as unknown as jest.Mock).mockImplementation(
-      (fn: (tx: PrismaService) => unknown) => fn(prisma),
+      (arg: ((tx: PrismaService) => unknown) | Promise<unknown>[]) =>
+        Array.isArray(arg) ? Promise.all(arg) : arg(prisma),
     );
     categories = mockDeep<CategoriesService>();
     categories.assertLeafCategory.mockResolvedValue(undefined);
     cloudinary = mockDeep<CloudinaryService>();
-    service = new SellerProductsService(prisma, categories, cloudinary);
+    events = mockDeep<EventEmitter2>();
+    service = new SellerProductsService(prisma, categories, cloudinary, events);
   });
 
   describe('create', () => {
@@ -185,23 +190,111 @@ describe('SellerProductsService (T-14)', () => {
       });
     });
 
+    const publishable = (publishedAt: Date | null) => ({
+      id: 'prod-1',
+      name: 'Áo thun',
+      slug: 'ao-thun',
+      status: ProductStatus.DRAFT,
+      publishedAt,
+      _count: { images: 2 },
+      variants: [{ id: 'var-1' }],
+      store: { id: 'store-1', name: 'An Fashion', slug: 'an-fashion' },
+    });
+
     it('should publish to ACTIVE when product has >= 1 image and >= 1 active variant', async () => {
-      prisma.product.findFirst.mockResolvedValue({
-        id: 'prod-1',
-        status: ProductStatus.DRAFT,
-        _count: { images: 2 },
-        variants: [{ id: 'var-1' }],
-      } as never);
+      prisma.product.findFirst.mockResolvedValue(publishable(null) as never);
       prisma.product.update.mockResolvedValue({
         id: 'prod-1',
         status: ProductStatus.ACTIVE,
       } as never);
+      prisma.product.updateMany.mockResolvedValue({ count: 1 } as never);
 
       const res = await service.updateStatus('store-1', 'prod-1', {
         status: SellerProductStatusTarget.ACTIVE,
       });
 
       expect(res).toEqual({ id: 'prod-1', status: ProductStatus.ACTIVE });
+    });
+
+    it('should stamp publishedAt and emit product.published on the first publish', async () => {
+      prisma.product.findFirst.mockResolvedValue(publishable(null) as never);
+      prisma.product.update.mockResolvedValue({
+        id: 'prod-1',
+        status: ProductStatus.ACTIVE,
+      } as never);
+      prisma.product.updateMany.mockResolvedValue({ count: 1 } as never);
+
+      await service.updateStatus('store-1', 'prod-1', {
+        status: SellerProductStatusTarget.ACTIVE,
+      });
+
+      expect(prisma.product.updateMany).toHaveBeenCalledWith({
+        where: { id: 'prod-1', publishedAt: null },
+        data: { publishedAt: expect.any(Date) as Date },
+      });
+      expect(events.emit).toHaveBeenCalledWith(DomainEvent.PRODUCT_PUBLISHED, {
+        productId: 'prod-1',
+        productName: 'Áo thun',
+        productSlug: 'ao-thun',
+        storeId: 'store-1',
+        storeName: 'An Fashion',
+        storeSlug: 'an-fashion',
+      });
+    });
+
+    it('should not emit product.published when the product was published before', async () => {
+      prisma.product.findFirst.mockResolvedValue({
+        ...publishable(new Date('2026-12-01T00:00:00Z')),
+        status: ProductStatus.HIDDEN,
+      } as never);
+      prisma.product.update.mockResolvedValue({
+        id: 'prod-1',
+        status: ProductStatus.ACTIVE,
+      } as never);
+
+      await service.updateStatus('store-1', 'prod-1', {
+        status: SellerProductStatusTarget.ACTIVE,
+      });
+
+      expect(prisma.product.updateMany).not.toHaveBeenCalled();
+      expect(events.emit).not.toHaveBeenCalled();
+    });
+
+    it('should not emit twice when a concurrent request stamped publishedAt first', async () => {
+      prisma.product.findFirst.mockResolvedValue(publishable(null) as never);
+      prisma.product.update.mockResolvedValue({
+        id: 'prod-1',
+        status: ProductStatus.ACTIVE,
+      } as never);
+      prisma.product.updateMany.mockResolvedValue({ count: 0 } as never);
+
+      await service.updateStatus('store-1', 'prod-1', {
+        status: SellerProductStatusTarget.ACTIVE,
+      });
+
+      expect(events.emit).not.toHaveBeenCalled();
+    });
+
+    it('should not emit when hiding a product', async () => {
+      prisma.product.findFirst.mockResolvedValue({
+        ...publishable(new Date('2026-12-01T00:00:00Z')),
+        status: ProductStatus.ACTIVE,
+      } as never);
+      prisma.product.update.mockResolvedValue({
+        id: 'prod-1',
+        status: ProductStatus.HIDDEN,
+      } as never);
+
+      await service.updateStatus('store-1', 'prod-1', {
+        status: SellerProductStatusTarget.HIDDEN,
+      });
+
+      expect(prisma.product.update).toHaveBeenCalledWith({
+        where: { id: 'prod-1' },
+        data: { status: ProductStatus.HIDDEN },
+        select: { id: true, status: true },
+      });
+      expect(events.emit).not.toHaveBeenCalled();
     });
   });
 

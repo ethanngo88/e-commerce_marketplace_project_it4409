@@ -22,6 +22,7 @@ const PUBLIC_PRODUCT_SUMMARY_SELECT = {
   soldCount: true,
   store: {
     select: {
+      id: true,
       name: true,
       slug: true,
     },
@@ -53,6 +54,11 @@ export function tokenizeSearchQuery(query: string): string[] {
     .slice(0, MAX_SEARCH_TOKENS);
 }
 
+export interface PublicProductSearchOptions {
+  /** Chỉ lấy sản phẩm của các shop mà user này đang theo dõi. */
+  followerId?: string;
+}
+
 @Injectable()
 export class ProductsService {
   constructor(
@@ -63,9 +69,12 @@ export class ProductsService {
   /**
    * Tìm kiếm, lọc, sắp xếp và phân trang sản phẩm công khai (doc 05 mục 7.1, doc 03 mục 6.6).
    * Chỉ trả sản phẩm ACTIVE, chưa xóa mềm, thuộc store của Seller APPROVED.
+   * `options.followerId`: chỉ lấy sản phẩm của các shop người này đang theo dõi
+   * (`GET /follows/products`); đọc bảng `store_follows`, không ghi.
    */
   async searchPublic(
     query: QueryProductsDto,
+    options: PublicProductSearchOptions = {},
   ): Promise<Paginated<ProductSummaryDto>> {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
@@ -109,10 +118,18 @@ export class ProductsService {
         page,
         limit,
         sort,
+        options,
       );
     }
 
-    return this.listWithoutTextSearch(query, categoryIds, page, limit, sort);
+    return this.listWithoutTextSearch(
+      query,
+      categoryIds,
+      page,
+      limit,
+      sort,
+      options,
+    );
   }
 
   /**
@@ -141,6 +158,7 @@ export class ProductsService {
         soldCount: true,
         store: {
           select: {
+            id: true,
             name: true,
             slug: true,
           },
@@ -215,8 +233,9 @@ export class ProductsService {
     page: number,
     limit: number,
     sort: ProductSort,
+    options: PublicProductSearchOptions,
   ): Promise<Paginated<ProductSummaryDto>> {
-    const where = buildPublicProductWhere(query, categoryIds);
+    const where = buildPublicProductWhere(query, categoryIds, options);
     const orderBy = buildPrismaOrderBy(sort);
     const skip = (page - 1) * limit;
 
@@ -246,6 +265,7 @@ export class ProductsService {
     page: number,
     limit: number,
     sort: ProductSort,
+    options: PublicProductSearchOptions,
   ): Promise<Paginated<ProductSummaryDto>> {
     const conditions: Prisma.Sql[] = [
       Prisma.sql`p.status = 'ACTIVE'::"product_status"`,
@@ -269,6 +289,17 @@ export class ProductsService {
 
     if (query.storeSlug) {
       conditions.push(Prisma.sql`st.slug = ${query.storeSlug}`);
+    }
+
+    if (options.followerId) {
+      conditions.push(
+        Prisma.sql`EXISTS (
+          SELECT 1
+          FROM store_follows sf
+          WHERE sf.store_id = p.store_id
+            AND sf.user_id = ${options.followerId}::uuid
+        )`,
+      );
     }
 
     if (query.minPrice !== undefined) {
@@ -346,10 +377,14 @@ export class ProductsService {
 function buildPublicProductWhere(
   query: QueryProductsDto,
   categoryIds: string[] | undefined,
+  options: PublicProductSearchOptions,
 ): Prisma.ProductWhereInput {
   const storeFilter: Prisma.StoreWhereInput = {
     seller: { status: 'APPROVED' },
     ...(query.storeSlug ? { slug: query.storeSlug } : {}),
+    ...(options.followerId
+      ? { followers: { some: { userId: options.followerId } } }
+      : {}),
   };
 
   const minPriceFilter: Prisma.IntFilter = {};

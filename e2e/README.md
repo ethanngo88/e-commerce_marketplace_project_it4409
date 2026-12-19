@@ -10,6 +10,7 @@
 | `tests/e2e-04-fulfil-review.spec.ts` | E2E-04 Seller xác nhận → giao → đã giao, khách nhận hàng và viết review |
 | `tests/e2e-05-admin.spec.ts` | E2E-05 Admin khóa user (không đăng nhập được) và cấm sản phẩm (biến mất khỏi tìm kiếm) |
 | `tests/e2e-06-voucher.spec.ts` | E2E-06 Admin tạo mã của sàn; khách áp mã shop (seed `BINHMINH5`) và mã sàn ở checkout, đặt COD, xem các khoản giảm trong đơn |
+| `tests/e2e-07-follow-chat.spec.ts` | E2E-07 Khách theo dõi An Fashion, hỏi shop từ trang sản phẩm (kèm thẻ sản phẩm); seller1 trả lời trong Seller Center; khách nhận tin qua polling rồi bỏ theo dõi |
 
 Mỗi lần chạy, test tạo tài khoản mới với email duy nhất, nên chạy lại nhiều lần trên cùng database vẫn được. E2E-05 cấm sản phẩm seed "Đèn ngủ gỗ để bàn", sau đó tự mở bán lại.
 
@@ -52,6 +53,10 @@ Không có mật khẩu nào được ghi trong code. Test đọc theo thứ t�
 | `SEED_ADMIN_EMAIL` | `admin@example.com` | Tài khoản admin của seed |
 | `SEED_ADMIN_PASSWORD` | (bắt buộc) | |
 | `SEED_USER_PASSWORD` | (bắt buộc) | Mật khẩu chung của seller1, seller2, customer@example.com |
+
+## Tìm phần tử trên trang có stream
+
+Trang chủ, danh sách sản phẩm, chi tiết sản phẩm và trang cửa hàng được server stream nội dung. Khi mở các trang này bằng `page.goto`, React đôi khi để lại một bản HTML cũ của nội dung trong `<div hidden id="S:n">` ở cuối `<body>`. Người dùng không thấy bản này, nhưng `page.getByTestId(...)` vẫn khớp cả nó nên báo lỗi strict mode. Lỗi này từng làm E2E-02 và E2E-07 hỏng ở CI. Vì vậy, tìm nội dung trang qua `mainContent(page)` trong `support/helpers.ts`, tức thẻ `<main>`. Phần tử ở header thì vẫn dùng `page`.
 
 ## Cloudinary và E2E-03
 

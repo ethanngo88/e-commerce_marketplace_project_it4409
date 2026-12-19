@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import {
   DomainEvent,
@@ -7,10 +7,12 @@ import {
   PaymentExpiredEvent,
   PaymentFailedEvent,
   PaymentSucceededEvent,
+  ProductPublishedEvent,
   SellerApprovedEvent,
   SellerOrderStatusChangedEvent,
   SellerRejectedEvent,
 } from '../../common/events/domain-events';
+import { FollowsService } from '../follows/follows.service';
 import { NotificationsService } from './notifications.service';
 
 const SELLER_ORDER_STATUS_LABELS: Record<string, string> = {
@@ -24,7 +26,43 @@ const SELLER_ORDER_STATUS_LABELS: Record<string, string> = {
 
 @Injectable()
 export class NotificationsListener {
-  constructor(private readonly notifications: NotificationsService) {}
+  private readonly logger = new Logger(NotificationsListener.name);
+
+  constructor(
+    private readonly notifications: NotificationsService,
+    private readonly follows: FollowsService,
+  ) {}
+
+  /** Báo cho mọi người theo dõi shop khi shop đăng bán sản phẩm mới, theo từng lô. */
+  @OnEvent(DomainEvent.PRODUCT_PUBLISHED)
+  async handleProductPublished(payload: ProductPublishedEvent): Promise<void> {
+    try {
+      for await (const userIds of this.follows.followerIdBatches(
+        payload.storeId,
+      )) {
+        await this.notifications.createManySafe(
+          userIds.map((userId) => ({
+            userId,
+            type: NotificationType.STORE_NEW_PRODUCT,
+            title: `${payload.storeName} vừa đăng sản phẩm mới`,
+            body: `Cửa hàng bạn theo dõi vừa mở bán "${payload.productName}".`,
+            data: {
+              productId: payload.productId,
+              productSlug: payload.productSlug,
+              storeId: payload.storeId,
+              storeSlug: payload.storeSlug,
+            },
+          })),
+        );
+      }
+    } catch (error) {
+      this.logger.error(
+        `Failed to notify followers of store ${payload.storeId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+  }
 
   @OnEvent(DomainEvent.SELLER_APPROVED)
   async handleSellerApproved(payload: SellerApprovedEvent): Promise<void> {

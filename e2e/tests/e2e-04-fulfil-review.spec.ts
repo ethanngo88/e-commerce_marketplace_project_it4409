@@ -1,6 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { SEED, env } from '../support/env';
-import { apiLogin, loginViaUi, placeCodOrder, uniqueSuffix } from '../support/helpers';
+import {
+  apiLogin,
+  loginViaUi,
+  mainContent,
+  placeCodOrder,
+  uniqueSuffix,
+} from '../support/helpers';
 
 /**
  * E2E-04 – Xử lý đơn và đánh giá:
@@ -51,6 +57,6 @@ test('E2E-04: seller fulfils an order, customer confirms and reviews it', async 
   await expect(customer.getByRole('dialog')).toBeHidden();
 
   await customer.goto(`/products/${PRODUCT_SLUG}`);
-  await expect(customer.getByTestId('product-reviews-list')).toContainText(comment);
+  await expect(mainContent(customer).getByTestId('product-reviews-list')).toContainText(comment);
   await customerContext.close();
 });

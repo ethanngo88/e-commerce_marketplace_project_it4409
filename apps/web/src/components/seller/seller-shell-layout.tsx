@@ -6,11 +6,13 @@ import {
   ExternalLink,
   LayoutDashboard,
   LogOut,
+  MessageCircle,
   Package,
   RefreshCw,
   ShoppingBag,
   Store,
   Ticket,
+  Users,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -24,6 +26,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useChatUnreadCount } from "@/components/chat/chat-unread";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import {
   DashboardShell,
@@ -191,6 +194,13 @@ function SellerShellContent({ children }: { children: ReactNode }) {
       gateState === "approved",
   });
 
+  const chatUnreadQuery = useChatUnreadCount(
+    "seller",
+    authStatus === "authenticated" &&
+      !isRegisterRoute &&
+      gateState === "approved",
+  );
+
   if (authStatus === "loading" || authStatus === "unauthenticated") {
     return (
       <div
@@ -284,7 +294,14 @@ function SellerShellContent({ children }: { children: ReactNode }) {
       icon: ShoppingBag,
       badge: overviewQuery.data?.pendingOrderCount,
     },
+    {
+      label: "Tin nhắn",
+      href: "/seller/messages",
+      icon: MessageCircle,
+      badge: chatUnreadQuery.data?.conversations,
+    },
     { label: "Mã giảm giá", href: "/seller/vouchers", icon: Ticket },
+    { label: "Người theo dõi", href: "/seller/followers", icon: Users },
     { label: "Cửa hàng", href: "/seller/store", icon: Store },
   ];
 

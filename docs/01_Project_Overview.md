@@ -64,8 +64,10 @@ Nguyên tắc: MVP phải chạy được **trọn vẹn một vòng mua bán** 
 | Review & Rating | Đánh giá 1–5 sao + bình luận cho sản phẩm đã nhận | Ảnh trong review, Seller phản hồi |
 | Admin Dashboard | Quản lý user/seller/product/category/order, thống kê tổng quan | Export báo cáo |
 | Notification | Thông báo in-app (lưu DB, polling) | Email, realtime bằng WebSocket |
+| Theo dõi cửa hàng | Theo dõi/bỏ theo dõi shop, số người theo dõi, danh sách shop đang theo dõi, lọc sản phẩm theo shop đang theo dõi, báo người theo dõi khi shop đăng sản phẩm mới; Seller xem người theo dõi | Gợi ý shop nên theo dõi |
+| Chat khách – cửa hàng | Tin nhắn chữ, kèm thẻ sản phẩm hoặc đơn hàng; hộp thư của khách và của Seller Center; đếm tin chưa đọc; cập nhật bằng polling | Gửi ảnh, trạng thái "đang gõ", realtime bằng WebSocket, Admin xem chat để xử lý khiếu nại |
 
-**Không thuộc phạm vi dự án:** vận chuyển thật (tích hợp hãng ship), chương trình khuyến mãi ngoài mã giảm giá (flash sale, combo), chat người mua – người bán, đa ngôn ngữ, ứng dụng mobile, microservices.
+**Không thuộc phạm vi dự án:** vận chuyển thật (tích hợp hãng ship), chương trình khuyến mãi ngoài mã giảm giá (flash sale, combo), đa ngôn ngữ, ứng dụng mobile, microservices.
 
 ## 4. Technology Stack (đã thống nhất, không thay đổi)
 

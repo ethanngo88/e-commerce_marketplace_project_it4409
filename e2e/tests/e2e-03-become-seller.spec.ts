@@ -2,6 +2,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import {
   PNG_1X1,
   loginAdminViaUi,
+  mainContent,
   randomPassword,
   uniqueEmail,
   uniqueSuffix,
@@ -122,7 +123,7 @@ test.describe('E2E-03: become a seller', () => {
 
     const guest = await (await page.context().browser()!.newContext()).newPage();
     await guest.goto(`/products?q=${encodeURIComponent(productName)}`);
-    const grid = guest.getByTestId('catalog-product-grid');
+    const grid = mainContent(guest).getByTestId('catalog-product-grid');
     await expect(grid.getByText(productName)).toBeVisible();
     await guest.context().close();
   });

@@ -14,6 +14,7 @@ import {
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
+import { StartChatButton } from "@/components/chat/start-chat-button";
 import { ActionDialog } from "@/components/dashboard/action-dialog";
 import { StatusBadge } from "@/components/dashboard/status-badge";
 import { AccountShell } from "@/components/shop/account-shell";
@@ -418,7 +419,15 @@ function OrderDetailContent() {
                       ({so.code})
                     </span>
                   </div>
-                  <StatusBadge status={so.status} />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StartChatButton
+                      storeId={so.store.id}
+                      orderId={order.id}
+                      label="Chat với shop"
+                      size="sm"
+                    />
+                    <StatusBadge status={so.status} />
+                  </div>
                 </div>
 
                 <SellerOrderStepper status={so.status} />

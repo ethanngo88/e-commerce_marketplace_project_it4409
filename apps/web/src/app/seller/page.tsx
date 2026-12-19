@@ -7,6 +7,7 @@ import {
   DollarSign,
   Package,
   ShoppingBag,
+  Users,
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -108,7 +109,7 @@ export default function SellerOverviewPage() {
       ) : null}
 
       {/* KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <StatCard
           title="Doanh thu (COMPLETED)"
           value={overview ? formatVnd(overview.revenue) : "—"}
@@ -144,6 +145,13 @@ export default function SellerOverviewPage() {
           description="Biến thể dưới ngưỡng cảnh báo"
           icon={AlertTriangle}
           highlight={(overview?.lowStockCount ?? 0) > 0}
+          isLoading={overviewQuery.isLoading}
+        />
+        <StatCard
+          title="Người theo dõi"
+          value={overview ? formatNumber(overview.followerCount) : "—"}
+          description="Nhận thông báo khi có sản phẩm mới"
+          icon={Users}
           isLoading={overviewQuery.isLoading}
         />
       </div>

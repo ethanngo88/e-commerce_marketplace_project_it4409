@@ -1,6 +1,14 @@
 "use client";
 
-import { Bell, MapPin, Package, Star, User } from "lucide-react";
+import {
+  Bell,
+  Heart,
+  MapPin,
+  MessageCircle,
+  Package,
+  Star,
+  User,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, type ReactNode } from "react";
@@ -12,6 +20,8 @@ const ACCOUNT_NAV = [
   { href: "/account", label: "Hồ sơ cá nhân", icon: User, exact: true },
   { href: "/account/addresses", label: "Sổ địa chỉ", icon: MapPin },
   { href: "/orders", label: "Đơn hàng của tôi", icon: Package },
+  { href: "/messages", label: "Tin nhắn", icon: MessageCircle },
+  { href: "/account/following", label: "Shop đang theo dõi", icon: Heart },
   { href: "/account/notifications", label: "Thông báo", icon: Bell },
   { href: "/account/reviews", label: "Đánh giá của tôi", icon: Star },
 ];

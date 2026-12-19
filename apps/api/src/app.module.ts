@@ -13,6 +13,8 @@ import { AdminModule } from './modules/admin/admin.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CartModule } from './modules/cart/cart.module';
 import { CategoriesModule } from './modules/categories/categories.module';
+import { ChatModule } from './modules/chat/chat.module';
+import { FollowsModule } from './modules/follows/follows.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { OrdersModule } from './modules/orders/orders.module';
@@ -53,6 +55,8 @@ import { UploadModule } from './upload/upload.module';
     InventoryModule,
     CartModule,
     VouchersModule,
+    FollowsModule,
+    ChatModule,
     OrdersModule,
     PaymentsModule,
     ReviewsModule,

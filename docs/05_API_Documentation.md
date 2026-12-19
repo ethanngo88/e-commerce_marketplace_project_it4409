@@ -198,17 +198,17 @@ Validation: `phone` là số điện thoại Việt Nam (10 chữ số, bắt đ
 
 | Method | URL | Mục đích | Auth | Request | Thành công | Lỗi riêng |
 |--------|-----|----------|------|---------|------------|-----------|
-| GET | `/api/stores/:slug` | Trang store công khai | Public | – | 200 `Store` kèm `productCount` | 404 `STORE_NOT_FOUND` |
+| GET | `/api/stores/:slug` | Trang store công khai | Public | – | 200 `Store` kèm `productCount`, `followerCount` | 404 `STORE_NOT_FOUND` |
 | PATCH | `/api/seller/store` | Sửa tên, mô tả | Seller | `name?`, `description?` | 200 `Store` | – |
 | POST | `/api/seller/store/logo` | Upload logo | Seller | `multipart/form-data`, field `file` | 200 `{ logoUrl }` | 400 `INVALID_FILE` |
 
-Sản phẩm của store lấy qua `GET /api/products?storeSlug=…`.
+Sản phẩm của store lấy qua `GET /api/products?storeSlug=…`. Theo dõi store và chat với store: mục 16 và 17.
 
 ### 5.3 Thống kê của Seller
 
 | Method | URL | Mục đích | Auth | Query | Thành công |
 |--------|-----|----------|------|-------|------------|
-| GET | `/api/seller/stats/overview` | Tổng quan doanh thu | Seller | `from?`, `to?` (ngày, mặc định 30 ngày gần nhất) | 200 `{ revenue, orderCount, pendingOrderCount, productCount, lowStockCount }` |
+| GET | `/api/seller/stats/overview` | Tổng quan doanh thu | Seller | `from?`, `to?` (ngày, mặc định 30 ngày gần nhất) | 200 `{ revenue, orderCount, pendingOrderCount, productCount, lowStockCount, followerCount }` (`followerCount` là số hiện tại, không theo khoảng ngày) |
 | GET | `/api/seller/stats/revenue` | Doanh thu theo ngày | Seller | `from`, `to` (tối đa 90 ngày) | 200 `[{ date, revenue, orderCount }]` |
 | GET | `/api/seller/stats/top-products` | Sản phẩm bán chạy | Seller | `from?`, `to?`, `limit?` (mặc định 5) | 200 `[{ productId, name, quantitySold, revenue }]` |
 
@@ -267,7 +267,7 @@ Query của `GET /api/products`:
   "id": "…", "name": "Áo thun cotton", "slug": "ao-thun-cotton-x8k2",
   "thumbnailUrl": "https://res.cloudinary.com/…",
   "minPrice": 150000, "ratingAvg": 4.6, "ratingCount": 23, "soldCount": 120,
-  "store": { "name": "Shop An", "slug": "shop-an" }
+  "store": { "id": "…", "name": "Shop An", "slug": "shop-an" }
 }
 ```
 
@@ -537,7 +537,9 @@ Tên người đánh giá được che bớt khi hiển thị công khai.
 | PATCH | `/api/notifications/:id/read` | Đánh dấu đã đọc | User | – | 200 `Notification` | 404 `NOTIFICATION_NOT_FOUND` |
 | PATCH | `/api/notifications/read-all` | Đánh dấu tất cả đã đọc | User | – | 200 `{ updated }` | – |
 
-Giá trị `type`: `SELLER_APPROVED`, `SELLER_REJECTED`, `ORDER_NEW`, `ORDER_STATUS_CHANGED`, `PAYMENT_SUCCEEDED`, `PAYMENT_FAILED`.
+Giá trị `type`: `SELLER_APPROVED`, `SELLER_REJECTED`, `ORDER_NEW`, `ORDER_STATUS_CHANGED`, `PAYMENT_SUCCEEDED`, `PAYMENT_FAILED`, `STORE_NEW_PRODUCT`.
+
+`STORE_NEW_PRODUCT` gửi cho mọi người theo dõi khi Seller đăng bán (ACTIVE) một sản phẩm lần đầu; ẩn rồi đăng bán lại không gửi nữa. `data`: `{ productId, productSlug, storeId, storeSlug }`, frontend bấm vào thì mở `/products/:productSlug`.
 
 ## 14. Admin
 
@@ -621,5 +623,84 @@ Mã của sàn và mã của shop dùng chung một không gian `code`. Chi ti�
 | Voucher | `VOUCHER_NOT_FOUND`, `VOUCHER_UNAVAILABLE`, `VOUCHER_USAGE_LIMIT_REACHED`, `VOUCHER_USER_LIMIT_REACHED`, `VOUCHER_MIN_ORDER_NOT_MET`, `VOUCHER_NOT_APPLICABLE`, `VOUCHER_CODE_TAKEN`, `VOUCHER_IN_USE` |
 | Review | `REVIEW_NOT_FOUND`, `REVIEW_NOT_ALLOWED`, `REVIEW_ALREADY_EXISTS`, `REVIEW_EDIT_EXPIRED` |
 | Notification | `NOTIFICATION_NOT_FOUND` |
+| Follow | `CANNOT_FOLLOW_OWN_STORE` (cùng `STORE_NOT_FOUND`) |
+| Chat | `CONVERSATION_NOT_FOUND`, `CANNOT_CHAT_OWN_STORE`, `CHAT_STORE_UNAVAILABLE`, `CHAT_ATTACHMENT_INVALID` |
 
 Các mã lỗi được định nghĩa một lần trong `apps/api/src/common/errors/error-codes.ts`; frontend dùng chung danh sách này.
+
+## 16. Theo dõi cửa hàng
+
+| Method | URL | Mục đích | Auth | Request | Thành công | Lỗi riêng |
+|--------|-----|----------|------|---------|------------|-----------|
+| GET | `/api/follows/stores` | Shop tôi đang theo dõi (chỉ shop còn hoạt động), mới theo dõi trước | Customer | Query: `page`, `limit` | 200 `FollowedStore[]` + `meta` | – |
+| GET | `/api/follows/stores/:slug` | Tôi có đang theo dõi shop này không | Customer | – | 200 `FollowStatus` | 404 `STORE_NOT_FOUND` |
+| PUT | `/api/follows/stores/:slug` | Theo dõi; gọi lại khi đã theo dõi vẫn 200 | Customer | – | 200 `FollowStatus` | 400 `CANNOT_FOLLOW_OWN_STORE`; 404 `STORE_NOT_FOUND` (không có, hoặc Seller chưa APPROVED) |
+| DELETE | `/api/follows/stores/:slug` | Bỏ theo dõi; được cả khi shop đã ngừng hoạt động; gọi lại vẫn 200 | Customer | – | 200 `FollowStatus` | 404 `STORE_NOT_FOUND` |
+| GET | `/api/follows/products` | Sản phẩm của các shop tôi đang theo dõi | Customer | Query như `GET /api/products` (mục 7.1) | 200 `ProductSummary[]` + `meta` | – |
+| GET | `/api/seller/followers` | Người theo dõi store mình, mới nhất trước | Seller | Query: `page`, `limit` | 200 `StoreFollower[]` + `meta` | – |
+
+`FollowStatus`: `{ storeId, following, followerCount, isOwnStore }`. `isOwnStore = true` khi người gọi là Seller của chính store đó; frontend ẩn nút theo dõi và nút chat.
+
+`FollowedStore`: `{ id, name, slug, description, logoUrl, productCount, followerCount, followedAt }`.
+
+`StoreFollower`: `{ userId, fullName, avatarUrl, followedAt }`. Không trả email của người theo dõi.
+
+## 17. Chat khách – cửa hàng
+
+Khách dùng `/api/conversations`, Seller dùng `/api/seller/conversations` (chỉ thấy cuộc trò chuyện của store mình). Hai bên có cùng các endpoint đọc, gửi, đánh dấu đã đọc; chỉ khách mở được cuộc mới. Admin không có endpoint đọc chat.
+
+| Method | URL | Mục đích | Auth | Request | Thành công | Lỗi riêng |
+|--------|-----|----------|------|---------|------------|-----------|
+| POST | `/api/conversations` | Mở cuộc trò chuyện với store; đã có thì trả lại cuộc cũ | Customer | `storeId` | 200 `Conversation` | 400 `CANNOT_CHAT_OWN_STORE`; 404 `STORE_NOT_FOUND` |
+| GET | `/api/conversations`, `/api/seller/conversations` | Các cuộc đã có tin nhắn, tin mới nhất trước | Customer / Seller | Query: `page`, `limit` | 200 `Conversation[]` + `meta` | – |
+| GET | `…/conversations/unread-count` | Số tin chưa đọc (badge) | Customer / Seller | – | 200 `{ conversations, messages }` | – |
+| GET | `…/conversations/:id` | Thông tin một cuộc (kể cả cuộc chưa có tin) | Customer / Seller | – | 200 `Conversation` | 404 `CONVERSATION_NOT_FOUND` |
+| GET | `…/conversations/:id/messages` | Tin nhắn, cũ trước mới sau | Customer / Seller | Query: `limit` (mặc định 30, tối đa 100) và một trong `before`, `after` (ISO 8601) | 200 `{ messages: Message[], hasMore }` | 400 `VALIDATION_ERROR` (gửi cả `before` và `after`); 404 `CONVERSATION_NOT_FOUND` |
+| POST | `…/conversations/:id/messages` | Gửi tin | Customer / Seller | `body?` (≤ 2.000 ký tự, cắt khoảng trắng hai đầu), `productId?` hoặc `orderId?` | 201 `Message` | 400 `VALIDATION_ERROR` (tin rỗng không kèm thẻ, kèm cả hai thẻ), `CHAT_ATTACHMENT_INVALID`, `CHAT_STORE_UNAVAILABLE` (khách gửi tới shop đã ngừng hoạt động); 404 `CONVERSATION_NOT_FOUND` |
+| POST | `…/conversations/:id/read` | Đánh dấu đã đọc tới tin mới nhất | Customer / Seller | – | 200 `{ lastReadAt }` | 404 `CONVERSATION_NOT_FOUND` |
+
+Đọc tin nhắn:
+
+- Không có `after`: trang tin mới nhất, hoặc các tin cũ hơn `before` (cuộn lên). `hasMore` = còn tin cũ hơn.
+- Có `after`: các tin mới hơn mốc đó, dùng cho polling với `createdAt` của tin cuối client đang có. `hasMore` = còn tin mới hơn chưa trả, client hỏi tiếp ngay. Tin trong một cuộc có `createdAt` tăng dần nghiêm ngặt (doc 04 mục 4.2), nên mốc này không bỏ sót tin.
+
+Thẻ đính kèm (mỗi tin tối đa một):
+
+- `productId`: sản phẩm ACTIVE, chưa xóa, của chính store trong cuộc trò chuyện.
+- `orderId`: id đơn tổng của khách trong cuộc trò chuyện, có phần đơn của store đó. Seller cũng gắn lại được đơn này khi trả lời.
+
+`Conversation`:
+
+```json
+{
+  "id": "…",
+  "store": { "id": "…", "name": "Shop An", "slug": "shop-an", "logoUrl": null, "isActive": true },
+  "customer": { "id": "…", "fullName": "Trần Thị Bình", "avatarUrl": null },
+  "lastMessageAt": "2026-12-18T02:57:10.123Z",
+  "lastMessagePreview": "Shop ơi, túi này còn màu nâu không ạ?",
+  "unreadCount": 1,
+  "createdAt": "2026-12-18T02:56:58.000Z"
+}
+```
+
+`store.isActive = false` khi Seller không còn APPROVED. `unreadCount` đếm tin của bên kia mà người gọi chưa đọc. Gửi tin cũng đánh dấu người gửi đã đọc tới tin đó.
+
+`Message`:
+
+```json
+{
+  "id": "…", "conversationId": "…", "senderRole": "CUSTOMER",
+  "body": "Đơn này khi nào giao ạ?",
+  "product": null,
+  "order": {
+    "orderId": "…", "orderCode": "ORD-20261218-4SBZTP",
+    "sellerOrderId": "…", "sellerOrderCode": "ORD-20261218-4SBZTP-1",
+    "status": "PENDING", "total": 279000, "createdAt": "…"
+  },
+  "createdAt": "2026-12-18T02:59:01.456Z"
+}
+```
+
+`product` (khi có): `{ id, name, slug, thumbnailUrl, minPrice, isAvailable }`; `isAvailable = false` khi sản phẩm đã ẩn, bị cấm hoặc bị xóa sau khi gửi. `order` chỉ chứa phần đơn của store trong cuộc trò chuyện: khách mở `/orders/:orderId`, Seller mở `/seller/orders/:sellerOrderId`.
+
+Nhịp polling của frontend: khung chat đang mở 3 giây (chỉ khi tab hiển thị), danh sách cuộc trò chuyện 15 giây, badge chưa đọc 30 giây.
