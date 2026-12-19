@@ -7,6 +7,13 @@ import { PrismaClient } from '../generated/prisma/client';
 /** Thời gian tối đa chờ mở một kết nối tới PostgreSQL. */
 export const DB_CONNECTION_TIMEOUT_MS = 5_000;
 
+/**
+ * Giới hạn của transaction tương tác. Mặc định của Prisma là chờ kết nối 2 giây và chạy
+ * tối đa 5 giây. Đặt hàng gửi khoảng 25 câu lệnh lần lượt, nên khi database ở xa
+ * (Supabase khác khu vực, mỗi câu lệnh trễ 250ms) nó vượt 5 giây và trả về lỗi 500.
+ */
+export const DB_TRANSACTION_OPTIONS = { maxWait: 5_000, timeout: 20_000 };
+
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleDestroy {
   private readonly logger = new Logger(PrismaService.name);
@@ -24,7 +31,7 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
       idleTimeoutMillis: 30_000,
     });
     const adapter = new PrismaPg(pool);
-    super({ adapter });
+    super({ adapter, transactionOptions: DB_TRANSACTION_OPTIONS });
     this.pool = pool;
   }
 

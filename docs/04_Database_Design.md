@@ -647,6 +647,12 @@ Một số cột lưu sẵn giá trị tính được, để listing không ph�
 
 Chỉ module sở hữu (Products) được cập nhật các cột này, thông qua event.
 
+### 6.4 Row Level Security
+
+Migration `enable_rls` bật RLS cho mọi bảng và không tạo policy nào. Lý do: khi database chạy trên Supabase, bảng trong schema `public` có thể được truy cập qua Data API bằng publishable key, là key công khai. Ứng dụng không dùng Data API; backend kết nối bằng role sở hữu bảng nên không bị RLS chặn. Migration cũng thu hồi quyền trên các bảng này của role `anon` và `authenticated` nếu chúng tồn tại.
+
+Bảng mới phải có `ALTER TABLE "<tên_bảng>" ENABLE ROW LEVEL SECURITY;` trong chính migration tạo bảng, vì Prisma schema không mô tả được RLS.
+
 ## 7. Indexes
 
 PostgreSQL tự tạo index cho primary key và unique constraint, nhưng **không** tự tạo cho foreign key. Các index cần khai báo thêm:
