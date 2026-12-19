@@ -11,6 +11,7 @@ import {
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState, type FormEvent } from "react";
+import { MobileActionBar } from "@/components/shop/mobile-action-bar";
 import { SafeImage } from "@/components/shop/safe-image";
 import { VoucherPicker } from "@/components/shop/voucher-picker";
 import { Button } from "@/components/ui/button";
@@ -398,7 +399,7 @@ function CheckoutContent() {
         </div>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_360px]">
         <div className="space-y-6">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between gap-2">
@@ -789,7 +790,7 @@ function CheckoutContent() {
               <Button
                 type="button"
                 size="lg"
-                className="w-full"
+                className="hidden w-full lg:inline-flex"
                 disabled={
                   !selectedAddressId || createOrderMutation.isPending
                 }
@@ -802,6 +803,31 @@ function CheckoutContent() {
           </Card>
         </aside>
       </div>
+
+      <MobileActionBar className="space-y-2">
+        {/* Thông báo lỗi ở đầu trang có thể nằm ngoài màn hình khi bấm từ đây. */}
+        {submitError ? (
+          <p className="text-sm text-destructive">{submitError}</p>
+        ) : null}
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-xs text-muted-foreground">Tổng thanh toán</p>
+            <p className="truncate text-lg font-bold text-primary">
+              {formatVnd(preview.total)}
+            </p>
+          </div>
+          <Button
+            type="button"
+            size="lg"
+            className="h-11 px-6"
+            disabled={!selectedAddressId || createOrderMutation.isPending}
+            onClick={handlePlaceOrder}
+            data-testid="checkout-mobile-submit-button"
+          >
+            {createOrderMutation.isPending ? "Đang xử lý..." : "Đặt hàng"}
+          </Button>
+        </div>
+      </MobileActionBar>
     </div>
   );
 }

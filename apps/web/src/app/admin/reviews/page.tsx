@@ -83,7 +83,7 @@ export default function AdminReviewsPage() {
       header: "Đánh giá",
       cell: (row) => (
         <div className="space-y-1">
-          <div className="flex items-center gap-1 font-medium">
+          <div className="flex items-center gap-1 font-medium max-md:justify-end">
             <Star className="size-3.5 fill-amber-400 text-amber-400" />
             <span>{row.rating} / 5</span>
           </div>

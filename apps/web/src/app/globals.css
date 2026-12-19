@@ -128,3 +128,15 @@
     @apply font-sans;
   }
 }
+
+/*
+ * iOS Safari tự phóng to trang khi chạm vào ô nhập có cỡ chữ dưới 16px.
+ * Đặt ngoài @layer để thắng các lớp tiện ích như `text-sm`.
+ */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}

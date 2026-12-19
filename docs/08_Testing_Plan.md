@@ -125,6 +125,7 @@ Mật khẩu của các tài khoản này chỉ dùng cho môi trường develop
 | E2E-05 | Quản trị | Admin khóa một user → user đó không đăng nhập được; Admin cấm một sản phẩm → sản phẩm biến mất khỏi tìm kiếm |
 | E2E-06 | Mã giảm giá | Admin tạo mã của sàn → khách áp mã của shop và tự nhập mã của sàn ở checkout → tổng tiền đã trừ giảm giá → đặt COD → chi tiết đơn hiện các khoản giảm |
 | E2E-07 | Theo dõi và chat với shop | Khách theo dõi An Fashion → mở chat từ trang sản phẩm, tin đầu kèm thẻ sản phẩm → seller1 thấy tin chưa đọc trong hộp thư Seller Center và trả lời → khách nhận câu trả lời nhờ polling, không tải lại trang → khách bỏ theo dõi |
+| E2E-09 | Giao diện mobile | Khổ 360px: trang chủ, sản phẩm, tài khoản, đơn hàng, tin nhắn, giỏ hàng không cuộn ngang → khung thông báo nằm trọn trong màn hình → khách thêm vào giỏ, thanh toán COD bằng thanh dính dưới màn hình → seller1 thấy nút "Chi tiết" của đơn hàng ngay trong màn hình |
 
 Thanh toán VNPay không đưa vào E2E tự động vì phụ thuộc trang bên ngoài; phần này được bao phủ bởi integration test (IT-09 đến IT-11) và kiểm thử thủ công.
 
