@@ -1,0 +1,90 @@
+name: security
+
+# Quét bảo mật (doc 19 mục 6): lỗ hổng thư viện và OWASP ZAP trên bản production chạy thử.
+# Tách khỏi ci.yml vì kết quả phụ thuộc cơ sở dữ liệu lỗ hổng, có thể đổi dù code không đổi.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 2 * * 1"
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - ".github/workflows/security.yml"
+      - "docker-compose.prod.yml"
+      - "deploy/**"
+      - "**/package-lock.json"
+
+permissions:
+  contents: read
+
+jobs:
+  dependencies:
+    name: npm audit (${{ matrix.dir }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: [apps/api, apps/web]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+      - name: Audit production dependencies
+        working-directory: ${{ matrix.dir }}
+        run: npm audit --omit=dev --audit-level=high
+
+  zap:
+    name: OWASP ZAP baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # Secret chỉ dùng cho lần chạy này. Khóa VNPay là giá trị giả: lần quét này không
+      # thanh toán và không gọi ra VNPay.
+      - name: Create throwaway production .env
+        run: |
+          {
+            echo "SITE_DOMAIN=localhost"
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+            echo "JWT_ACCESS_SECRET=$(openssl rand -hex 32)"
+            echo "VNPAY_TMN_CODE=CITEST00"
+            echo "VNPAY_HASH_SECRET=$(openssl rand -hex 16)"
+            echo "VNPAY_PAYMENT_URL=https://localhost/fake-vnpay"
+            echo "VNPAY_API_URL=https://localhost/fake-vnpay-api"
+            echo "SEED_ADMIN_EMAIL=admin@example.com"
+            echo "SEED_ADMIN_PASSWORD=Admin$(openssl rand -hex 10)9"
+            echo "THROTTLE_LIMIT=10000"
+          } > .env
+
+      - name: Start production stack
+        run: |
+          docker compose -f docker-compose.prod.yml up -d --build --wait
+          docker compose -f docker-compose.prod.yml run --rm seed
+
+      # Caddy cấp chứng chỉ tự ký cho localhost, nên bỏ kiểm tra chứng chỉ khi gọi thử.
+      - name: Smoke test
+        run: |
+          curl -fsk https://localhost/api/health
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/)" = 308
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/api/docs)" = 404
+
+      - name: ZAP baseline scan
+        run: |
+          mkdir -p zap && chmod 777 zap
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk" ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t https://localhost -m 3 -I -r report.html -J report.json -w report.md
+          cat zap/report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload ZAP report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-report
+          path: zap
+          retention-days: 30
+
+      - name: Container logs
+        if: failure()
+        run: docker compose -f docker-compose.prod.yml logs --no-color --tail=200

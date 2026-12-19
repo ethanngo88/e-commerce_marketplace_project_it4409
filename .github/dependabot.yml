@@ -1,0 +1,16 @@
+# Chỉ mở PR khi một thư viện đang dùng có lỗ hổng đã công bố (Dependabot security updates,
+# bật trong Settings → Advanced Security). `limit: 0` tắt PR nâng phiên bản thông thường.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories: ["/apps/api", "/apps/web", "/e2e", "/perf"]
+    target-branch: develop
+    open-pull-requests-limit: 0
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: "/"
+    target-branch: develop
+    open-pull-requests-limit: 0
+    schedule:
+      interval: weekly
