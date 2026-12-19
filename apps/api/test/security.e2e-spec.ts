@@ -363,6 +363,40 @@ describe('Security checklist (T-32, doc 08 section 6) Real-DB (e2e)', () => {
         .expect(400);
       await http().get('/api/products?sort=newest&sort=price_asc').expect(400);
     });
+
+    it('should answer 400, not 500, to text PostgreSQL cannot store and to very deep JSON', async () => {
+      const m = await seedMarket();
+      const expectInvalid = async (req: request.Test) => {
+        const res = await req.expect(400);
+        expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      };
+
+      for (const path of [
+        '/api/products?q=%00',
+        '/api/products?categorySlug=%00',
+        '/api/products/%00',
+        '/api/stores/%00',
+        '/api/categories/%00',
+      ]) {
+        await expectInvalid(http().get(path));
+      }
+      for (const fullName of ['A\0B', 'A\ud800B']) {
+        await expectInvalid(
+          http()
+            .patch('/api/users/me')
+            .set('Authorization', `Bearer ${m.aliceToken}`)
+            .send({ fullName }),
+        );
+      }
+
+      // 40 KB, dưới giới hạn 100 KB của body, nhưng lồng 20.000 cấp.
+      await expectInvalid(
+        http()
+          .post('/api/auth/login')
+          .set('Content-Type', 'application/json')
+          .send(`{"email":${'['.repeat(20_000)}${']'.repeat(20_000)}}`),
+      );
+    });
   });
 
   describe('#8 XSS', () => {

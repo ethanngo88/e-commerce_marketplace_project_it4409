@@ -6,6 +6,7 @@ import {
   createRequestLogger,
   REQUEST_ID_HEADER,
 } from './common/logging/request-logger';
+import { SafeInputPipe } from './common/pipes/safe-input.pipe';
 import { createValidationPipe } from './common/pipes/validation.pipe';
 
 /**
@@ -31,5 +32,5 @@ export function configureApp(app: NestExpressApplication): void {
     exposedHeaders: ['Content-Disposition', REQUEST_ID_HEADER],
   });
 
-  app.useGlobalPipes(createValidationPipe());
+  app.useGlobalPipes(new SafeInputPipe(), createValidationPipe());
 }
