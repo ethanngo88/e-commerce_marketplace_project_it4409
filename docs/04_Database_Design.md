@@ -543,6 +543,10 @@ khung `starts_at`–`ends_at`, theo `sort_order`. `link_url` và `announcements.
 đường dẫn nội bộ (CHECK `^/([^/\\].*)?$`), để banner hay thông báo không đưa người dùng sang
 website khác.
 
+**Row Level Security.** Migration `admin_tools_rls` bật RLS cho cả ba bảng, không tạo policy, và
+thu hồi quyền của role `anon`, `authenticated` nếu có. Nhờ vậy nhật ký không đọc được qua Data API
+khi database chạy trên Supabase; backend kết nối bằng role sở hữu bảng nên không bị ảnh hưởng.
+
 ## 5. Trạng thái đơn hàng và thanh toán
 
 ### 5.1 `seller_order_status`
