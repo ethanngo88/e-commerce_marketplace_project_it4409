@@ -6,6 +6,7 @@ import {
   OrderCreatedEvent,
   PaymentExpiredEvent,
   PaymentFailedEvent,
+  PaymentRefundedEvent,
   PaymentSucceededEvent,
   ProductPublishedEvent,
   SellerApprovedEvent,
@@ -191,6 +192,25 @@ export class NotificationsListener {
         orderId: payload.orderId,
         orderCode: payload.orderCode,
         expired: true,
+      },
+    });
+  }
+
+  @OnEvent(DomainEvent.PAYMENT_REFUNDED)
+  async handlePaymentRefunded(payload: PaymentRefundedEvent): Promise<void> {
+    const amount = formatVnd(payload.amount);
+    await this.notifications.createSafe({
+      userId: payload.customerId,
+      type: NotificationType.PAYMENT_REFUNDED,
+      title: `Đã hoàn ${amount} cho đơn #${payload.orderCode}`,
+      body: payload.viaVnpay
+        ? `Khoản ${amount} của đơn hàng #${payload.orderCode} đã được hoàn qua VNPay. Tiền về thẻ hoặc tài khoản bạn đã dùng để thanh toán sau vài ngày làm việc, tùy ngân hàng.`
+        : `Khoản ${amount} của đơn hàng #${payload.orderCode} đã được hoàn lại cho bạn.`,
+      data: {
+        paymentId: payload.paymentId,
+        orderId: payload.orderId,
+        orderCode: payload.orderCode,
+        amount: payload.amount,
       },
     });
   }

@@ -76,6 +76,23 @@ enum PaymentStatus {
   @@map("payment_status")
 }
 
+/// Cách hoàn tiền: gọi API refund của VNPay, hay Admin tự chuyển khoản rồi xác nhận.
+enum RefundMethod {
+  VNPAY
+  MANUAL
+
+  @@map("refund_method")
+}
+
+/// PENDING: đã gửi sang VNPay nhưng chưa biết kết quả (timeout, VNPay đang xử lý).
+enum RefundStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+
+  @@map("refund_status")
+}
+
 /// Ai phát hành voucher: sàn (Admin) hay một cửa hàng (Seller).
 enum VoucherScope {
   PLATFORM
@@ -150,6 +167,7 @@ model User {
   conversations      Conversation[]
   messagesSent       Message[]
   adminAuditLogs     AdminAuditLog[]
+  refunds            Refund[]
   announcements      Announcement[]
 
   @@map("users")
@@ -493,11 +511,41 @@ model Payment {
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz()
 
-  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  refunds Refund[]
 
   @@index([orderId])
   @@index([status, expiresAt])
   @@map("payments")
+}
+
+/// Một lần hoàn tiền cho khách. Đơn nhiều shop có thể hủy từng kiện nên một payment có
+/// thể được hoàn nhiều lần; tổng các lần SUCCEEDED không vượt quá `payments.amount`.
+/// `id` bỏ dấu gạch ngang chính là `vnp_RequestId` gửi sang VNPay.
+model Refund {
+  id              String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  paymentId       String       @map("payment_id") @db.Uuid
+  /// Admin thực hiện; null với các lần hoàn ghi nhận trước khi có bảng này.
+  adminId         String?      @map("admin_id") @db.Uuid
+  method          RefundMethod
+  amount          Int
+  status          RefundStatus @default(PENDING)
+  /// `vnp_TransactionNo` của giao dịch hoàn tiền tại VNPay.
+  providerTxnId   String?      @map("provider_txn_id") @db.VarChar(255)
+  responseCode    String?      @map("response_code") @db.VarChar(10)
+  /// Giải thích kết quả cho Admin: lý do bị từ chối hoặc vì sao chưa rõ kết quả.
+  message         String?      @db.VarChar(500)
+  note            String?      @db.VarChar(500)
+  providerPayload Json?        @map("provider_payload") @db.JsonB
+  completedAt     DateTime?    @map("completed_at") @db.Timestamptz()
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz()
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  admin   User?   @relation(fields: [adminId], references: [id], onDelete: Restrict)
+
+  @@index([paymentId, createdAt(sort: Desc)])
+  @@map("refunds")
 }
 
 // ============================================================================

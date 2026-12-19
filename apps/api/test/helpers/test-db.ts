@@ -18,6 +18,7 @@ export async function cleanCommerceDatabase(
       notifications,
       reviews,
       order_items,
+      refunds,
       payments,
       seller_orders,
       orders,

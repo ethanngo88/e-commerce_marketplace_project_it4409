@@ -529,6 +529,7 @@ describe('Commerce API (T-16 .. T-20) Real-DB Integration (e2e)', () => {
         orderId: order.id,
         orderCode: order.code,
         success: true,
+        message: null,
       });
 
       // IT-09: Valid IPN transitions Payment -> PAID & Order -> PROCESSING

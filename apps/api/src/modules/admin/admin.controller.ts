@@ -31,6 +31,7 @@ import { AdminService } from './admin.service';
 import {
   AdminCancelSellerOrderDto,
   AdminRefundPaymentDto,
+  AdminResolveRefundDto,
   UpdateAdminProductStatusDto,
   UpdateReviewVisibilityDto,
   UpdateUserStatusDto,
@@ -78,6 +79,7 @@ const reviewIdPipe = uuidPipe('ID đánh giá');
 const orderIdPipe = uuidPipe('ID đơn hàng');
 const sellerOrderIdPipe = uuidPipe('ID kiện hàng');
 const paymentIdPipe = uuidPipe('ID thanh toán');
+const refundIdPipe = uuidPipe('ID yêu cầu hoàn tiền');
 
 @ApiTags('Admin')
 @ApiBearerAuth()
@@ -284,12 +286,70 @@ export class AdminController {
   })
   @ApiResponse({ status: 200, type: AdminPaymentItemDto })
   @ApiResponse({ status: 404, description: 'PAYMENT_NOT_FOUND' })
-  @ApiResponse({ status: 409, description: 'INVALID_STATUS_TRANSITION' })
+  @ApiResponse({
+    status: 409,
+    description: 'INVALID_STATUS_TRANSITION, REFUND_IN_PROGRESS',
+  })
   refundPayment(
+    @CurrentUser('id') adminId: string,
     @Param('id', paymentIdPipe) paymentId: string,
     @Body() dto: AdminRefundPaymentDto,
   ): Promise<AdminPaymentItemDto> {
-    return this.admin.refundPayment(paymentId, dto);
+    return this.admin.refundPayment(adminId, paymentId, dto);
+  }
+
+  @Post('payments/:id/refund/vnpay')
+  @HttpCode(HttpStatus.OK)
+  @AuditLog({
+    action: AuditAction.PAYMENT_REFUND_REQUESTED,
+    targetType: AuditTarget.PAYMENT,
+  })
+  @ApiOperation({
+    summary: 'Hoàn phần còn thiếu cho khách qua API hoàn tiền của VNPay',
+    description:
+      'Trả 200 cả khi VNPay từ chối hoặc chưa rõ kết quả: xem `status` và `message` ' +
+      'của phần tử đầu trong `refunds`.',
+  })
+  @ApiResponse({ status: 200, type: AdminPaymentItemDto })
+  @ApiResponse({ status: 404, description: 'PAYMENT_NOT_FOUND' })
+  @ApiResponse({
+    status: 409,
+    description:
+      'INVALID_STATUS_TRANSITION, PAYMENT_METHOD_NOT_ONLINE, REFUND_IN_PROGRESS',
+  })
+  @ApiResponse({
+    status: 503,
+    description: 'SERVICE_UNAVAILABLE (VNPay chưa cấu hình)',
+  })
+  refundPaymentViaVnpay(
+    @CurrentUser('id') adminId: string,
+    @Param('id', paymentIdPipe) paymentId: string,
+    @Body() dto: AdminRefundPaymentDto,
+  ): Promise<AdminPaymentItemDto> {
+    return this.admin.refundPaymentViaVnpay(adminId, paymentId, dto);
+  }
+
+  @Patch('payments/:id/refunds/:refundId')
+  @AuditLog({
+    action: AuditAction.PAYMENT_REFUND_RESOLVED,
+    targetType: AuditTarget.PAYMENT,
+  })
+  @ApiOperation({
+    summary:
+      'Kết luận một yêu cầu hoàn VNPay chưa rõ kết quả, sau khi tra cứu trên cổng VNPay',
+  })
+  @ApiResponse({ status: 200, type: AdminPaymentItemDto })
+  @ApiResponse({ status: 404, description: 'REFUND_NOT_FOUND' })
+  @ApiResponse({
+    status: 409,
+    description: 'INVALID_STATUS_TRANSITION, REFUND_IN_PROGRESS',
+  })
+  resolveRefund(
+    @Param('id', paymentIdPipe) paymentId: string,
+    @Param('refundId', refundIdPipe) refundId: string,
+    @Body() dto: AdminResolveRefundDto,
+  ): Promise<AdminPaymentItemDto> {
+    return this.admin.resolveRefund(paymentId, refundId, dto);
   }
 
   // ===========================================================================

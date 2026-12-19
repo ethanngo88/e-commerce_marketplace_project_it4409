@@ -265,6 +265,7 @@ describe('VNPay querydr reconciliation (e2e, cổng VNPay giả)', () => {
       orderId: order.id,
       orderCode: order.code,
       success: true,
+      message: null,
     });
 
     const payment = await prisma.payment.findUniqueOrThrow({
@@ -289,6 +290,46 @@ describe('VNPay querydr reconciliation (e2e, cổng VNPay giả)', () => {
       .query(signedReturnQuery(paymentId, order.total))
       .expect(200);
     expect(ipnRes.body).toEqual({ RspCode: '00', Message: 'Confirm Success' });
+  });
+
+  it('should record money paid through an old link after the customer asked to pay again', async () => {
+    const { order, paymentId } = await placeVnpayOrder();
+    // "Thanh toán lại" đóng lần đầu và mở một lần thanh toán mới.
+    await prisma.payment.update({
+      where: { id: paymentId },
+      data: { status: PaymentStatus.FAILED },
+    });
+    const newer = await prisma.payment.create({
+      data: {
+        orderId: order.id,
+        method: PaymentMethod.VNPAY,
+        amount: order.total,
+        status: PaymentStatus.PENDING,
+        expiresAt: new Date(Date.now() + 600_000),
+      },
+    });
+    // Nhưng khách lại trả tiền ở tab cũ, và IPN không tới được.
+    fake.transactions.set(paymentId, {
+      amount: order.total * 100,
+      status: '00',
+      transactionNo: '14999003',
+    });
+
+    await request(app.getHttpServer())
+      .get('/api/payments/vnpay/return')
+      .query(signedReturnQuery(paymentId, order.total))
+      .expect(200);
+
+    const payments = await prisma.payment.findMany({
+      where: { orderId: order.id },
+    });
+    const statusOf = (id: string) => payments.find((p) => p.id === id)?.status;
+    expect(statusOf(paymentId)).toBe(PaymentStatus.PAID);
+    expect(statusOf(newer.id)).toBe(PaymentStatus.FAILED);
+    const updatedOrder = await prisma.order.findUniqueOrThrow({
+      where: { id: order.id },
+    });
+    expect(updatedOrder.status).toBe(OrderStatus.PROCESSING);
   });
 
   it('should record PAID instead of cancelling an overdue order that VNPay says is paid', async () => {

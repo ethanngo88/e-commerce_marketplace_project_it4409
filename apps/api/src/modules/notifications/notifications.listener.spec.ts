@@ -246,4 +246,32 @@ describe('NotificationsListener', () => {
       }),
     );
   });
+
+  it('should tell the customer how much was refunded and where the money goes', async () => {
+    const payload = {
+      paymentId: 'pay-4',
+      orderId: 'order-4',
+      orderCode: 'ORD-004',
+      customerId: 'cust-1',
+      amount: 130000,
+    };
+
+    await listener.handlePaymentRefunded({ ...payload, viaVnpay: true });
+    expect(notifications.createSafe).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        userId: 'cust-1',
+        type: NotificationType.PAYMENT_REFUNDED,
+        title: 'Đã hoàn 130.000đ cho đơn #ORD-004',
+        body: expect.stringContaining('hoàn qua VNPay'),
+        data: expect.objectContaining({ orderId: 'order-4', amount: 130000 }),
+      }),
+    );
+
+    await listener.handlePaymentRefunded({ ...payload, viaVnpay: false });
+    expect(notifications.createSafe).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        body: expect.not.stringContaining('VNPay'),
+      }),
+    );
+  });
 });

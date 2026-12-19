@@ -737,6 +737,7 @@ describe('PaymentsService & VnpayProvider', () => {
         orderId,
         orderCode: 'ORD-1',
         success: true,
+        message: null,
       });
       expect(prisma.payment.updateMany).not.toHaveBeenCalled();
 
@@ -1016,7 +1017,7 @@ describe('PaymentsService & VnpayProvider', () => {
     });
 
     it('should stay disabled without real VNPay credentials', async () => {
-      expect(vnpayProvider.isQueryEnabled()).toBe(false);
+      expect(vnpayProvider.isApiEnabled()).toBe(false);
       await expect(
         vnpayProvider.queryTransaction({
           paymentId,
@@ -1146,7 +1147,12 @@ describe('PaymentsService & VnpayProvider', () => {
         vnp_SecureHash: signVnpayParams(vnpayReturn, QUERY_HASH_SECRET),
       });
 
-      expect(res).toEqual({ orderId, orderCode: 'ORD-1', success: true });
+      expect(res).toEqual({
+        orderId,
+        orderCode: 'ORD-1',
+        success: true,
+        message: null,
+      });
       expect(prisma.payment.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: paymentId, status: PaymentStatus.PENDING },
