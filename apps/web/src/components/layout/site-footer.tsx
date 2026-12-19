@@ -8,17 +8,17 @@ export function SiteFooter() {
           <p className="font-semibold text-foreground">Marketplace</p>
           <p>© 2026 Marketplace · Đồ án IT4409 – Công nghệ Web và dịch vụ trực tuyến</p>
         </div>
-        <nav className="flex flex-wrap gap-4">
-          <Link href="/products" className="hover:text-foreground">
+        <nav className="flex flex-wrap gap-x-4 gap-y-2">
+          <Link href="/products" className="py-1 hover:text-foreground">
             Sản phẩm
           </Link>
-          <Link href="/cart" className="hover:text-foreground">
+          <Link href="/cart" className="py-1 hover:text-foreground">
             Giỏ hàng
           </Link>
-          <Link href="/orders" className="hover:text-foreground">
+          <Link href="/orders" className="py-1 hover:text-foreground">
             Đơn hàng
           </Link>
-          <Link href="/seller" className="hover:text-foreground">
+          <Link href="/seller" className="py-1 hover:text-foreground">
             Bán hàng cùng Marketplace
           </Link>
         </nav>

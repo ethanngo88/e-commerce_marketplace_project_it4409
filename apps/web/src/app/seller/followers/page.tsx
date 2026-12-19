@@ -1,13 +1,12 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { User } from "lucide-react";
 import { useState } from "react";
 import {
   DataTable,
   type DataTableColumn,
 } from "@/components/dashboard/data-table";
-import { SafeImage } from "@/components/shop/safe-image";
+import { UserAvatar } from "@/components/user/user-avatar";
 import { api, ApiError } from "@/lib/api";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import type { StoreFollower } from "@/types/social";
@@ -18,13 +17,7 @@ const columns: DataTableColumn<StoreFollower>[] = [
     header: "Người theo dõi",
     cell: (row) => (
       <div className="flex items-center gap-3">
-        <div className="relative flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full border bg-muted">
-          {row.avatarUrl ? (
-            <SafeImage src={row.avatarUrl} alt={row.fullName} />
-          ) : (
-            <User className="size-4 text-muted-foreground" />
-          )}
-        </div>
+        <UserAvatar src={row.avatarUrl} name={row.fullName} size={32} />
         <span className="font-medium">{row.fullName}</span>
       </div>
     ),

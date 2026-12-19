@@ -3,6 +3,7 @@ import { env, SEED } from '../support/env';
 import {
   apiCall,
   loginViaUi,
+  mainContent,
   randomPassword,
   uniqueEmail,
   uniqueSuffix,
@@ -30,7 +31,7 @@ test('E2E-07: a customer follows a shop and chats with it about a product', asyn
 
   // 1. Theo dõi shop từ trang cửa hàng.
   await loginViaUi(page, email, password, '/stores/an-fashion');
-  const followButton = page.getByTestId('follow-store-button');
+  const followButton = mainContent(page).getByTestId('follow-store-button');
   await expect(followButton).toHaveText('Theo dõi');
   await followButton.click();
   await expect(followButton).toHaveText('Đang theo dõi');
@@ -38,8 +39,8 @@ test('E2E-07: a customer follows a shop and chats with it about a product', asyn
 
   // 2. Hỏi shop từ trang sản phẩm: tin đầu tiên kèm thẻ sản phẩm.
   await page.goto('/products/ao-thun-cotton-basic');
-  await expect(page.getByTestId('follow-store-button')).toHaveText('Đang theo dõi');
-  await page.getByTestId('start-chat-button').click();
+  await expect(mainContent(page).getByTestId('follow-store-button')).toHaveText('Đang theo dõi');
+  await mainContent(page).getByTestId('start-chat-button').click();
   await expect(page).toHaveURL(/\/messages\?c=.+&product=ao-thun-cotton-basic/);
   await expect(page.getByTestId('chat-product-card')).toContainText('Áo thun cotton basic');
 

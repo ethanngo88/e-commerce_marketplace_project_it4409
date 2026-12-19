@@ -176,6 +176,8 @@ Các quy tắc khác:
 |--------|-----|----------|------|--------------|------------|-----------|
 | GET | `/api/users/me` | Xem hồ sơ | User | – | 200 `user` | – |
 | PATCH | `/api/users/me` | Sửa hồ sơ | User | `fullName?`, `phone?` | 200 `user` | – |
+| POST | `/api/users/me/avatar` | Tải ảnh đại diện | User | `multipart/form-data`, field `file` (JPEG/PNG/WebP, ≤ 5MB) | 200 `user` với `avatarUrl` mới | 400 `INVALID_FILE`; 503 `SERVICE_UNAVAILABLE` (chưa cấu hình Cloudinary) |
+| DELETE | `/api/users/me/avatar` | Gỡ ảnh đại diện | User | – | 200 `user`, `avatarUrl = null` | – |
 | PATCH | `/api/users/me/password` | Đổi mật khẩu | User | `currentPassword`, `newPassword` | 204; thu hồi mọi phiên khác, phiên hiện tại nhận cookie `refreshToken` mới | 400 `WRONG_PASSWORD` |
 | GET | `/api/users/me/addresses` | Danh sách địa chỉ | User | – | 200 `Address[]` | – |
 | POST | `/api/users/me/addresses` | Thêm địa chỉ | User | `recipientName`, `phone`, `province`, `district`, `ward`, `street`, `isDefault?` | 201 `Address` | 400 `ADDRESS_LIMIT_REACHED` |
@@ -183,6 +185,8 @@ Các quy tắc khác:
 | DELETE | `/api/users/me/addresses/:id` | Xóa địa chỉ | User | – | 204 | 404 `ADDRESS_NOT_FOUND` |
 
 Validation: `phone` là số điện thoại Việt Nam (10 chữ số, bắt đầu bằng 0).
+
+Ảnh đại diện: API kiểm tra cả MIME lẫn magic bytes của file, rồi tải lên Cloudinary thư mục `marketplace/avatars`, cắt vuông 400x400 (`crop: fill`, `gravity: auto`). Đổi hoặc gỡ ảnh thì ảnh cũ bị xóa khỏi Cloudinary kèm xóa cache CDN. Giới hạn 10 lần tải mỗi phút. `PATCH /api/users/me` không nhận `avatarUrl`, nên không đặt được avatar bằng link ngoài.
 
 ## 5. Seller Management
 

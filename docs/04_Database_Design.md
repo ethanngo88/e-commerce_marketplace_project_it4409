@@ -72,6 +72,7 @@ erDiagram
         varchar full_name
         varchar phone
         varchar avatar_url
+        varchar avatar_public_id
         user_status status
         timestamptz created_at
         timestamptz updated_at
@@ -768,6 +769,7 @@ CREATE INDEX products_name_trgm_idx
 - **`product_variants.attributes`** là JSONB, ví dụ `{"Màu": "Đỏ", "Size": "L"}`. Dùng JSONB thay cho các bảng thuộc tính chuẩn hóa (`attributes`, `attribute_values`) vì MVP không lọc theo thuộc tính. Nếu sau này cần lọc theo màu hay size thì chuẩn hóa sau.
 - **`payments.provider_payload`** lưu dữ liệu thô từ cổng thanh toán để đối soát. Trường này không chứa dữ liệu thẻ, vì VNPay không gửi về.
 - **`notifications.data`** là JSONB chứa thông tin để frontend điều hướng, ví dụ `{"orderId": "..."}`. Thông báo `STORE_NEW_PRODUCT` có `productSlug` để mở trang sản phẩm; `SYSTEM_ANNOUNCEMENT` có `announcementId` và `link`.
+- **`users.avatar_public_id`** là `public_id` trên Cloudinary của avatar do người dùng tải lên, dùng để xóa ảnh cũ khi đổi hoặc gỡ. Hai lần đổi avatar cùng lúc chạy lần lượt (`SELECT ... FOR UPDATE` trên dòng user), nên không bỏ sót ảnh cũ nào.
 - **`products.published_at`** chỉ ghi một lần (mục 4.2); Admin gỡ cấm về ACTIVE cũng ghi mốc này nếu còn trống nhưng không gửi thông báo.
 - **`orders.code`** có dạng `ORD-YYYYMMDD-XXXXXX` (6 ký tự ngẫu nhiên). `seller_orders.code` là mã đơn kèm hậu tố `-1`, `-2`.
 - **`roles`** dùng khóa `INT` vì là bảng danh mục cố định 3 dòng, được seed sẵn.

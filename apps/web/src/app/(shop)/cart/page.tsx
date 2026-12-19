@@ -12,6 +12,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { MobileActionBar } from "@/components/shop/mobile-action-bar";
 import { SafeImage } from "@/components/shop/safe-image";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -249,7 +250,7 @@ export default function CartPage() {
         </div>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_340px]">
         <div className="space-y-4">
           <Card size="sm">
             <CardContent className="flex items-center justify-between">
@@ -282,14 +283,20 @@ export default function CartPage() {
               >
                 <CardHeader className="border-b pb-3">
                   <div className="flex items-center gap-2.5">
-                    <input
-                      type="checkbox"
-                      checked={storeChecked}
-                      disabled={storeAvailable.length === 0}
-                      onChange={(e) => toggleStore(group.items, e.target.checked)}
-                      className="size-4 rounded border-input accent-primary"
-                      data-testid={`cart-store-checkbox-${group.store.slug}`}
-                    />
+                    {/* Nhãn có padding để vùng chạm đủ lớn trên mobile. */}
+                    <label className="-m-2.5 flex shrink-0 cursor-pointer p-2.5">
+                      <input
+                        type="checkbox"
+                        checked={storeChecked}
+                        disabled={storeAvailable.length === 0}
+                        onChange={(e) =>
+                          toggleStore(group.items, e.target.checked)
+                        }
+                        aria-label={`Chọn mọi sản phẩm của ${group.store.name}`}
+                        className="size-4 rounded border-input accent-primary"
+                        data-testid={`cart-store-checkbox-${group.store.slug}`}
+                      />
+                    </label>
                     <Store className="size-4 text-muted-foreground" />
                     <Link
                       href={`/stores/${group.store.slug}`}
@@ -314,16 +321,19 @@ export default function CartPage() {
                         )}
                       >
                         <div className="flex items-start gap-3 sm:flex-1">
-                          <input
-                            type="checkbox"
-                            checked={selectedSet.has(item.id)}
-                            disabled={!item.available}
-                            onChange={(e) =>
-                              toggleItem(item.id, e.target.checked)
-                            }
-                            className="mt-1 size-4 shrink-0 rounded border-input accent-primary"
-                            data-testid={`cart-item-checkbox-${item.id}`}
-                          />
+                          <label className="-m-2.5 flex shrink-0 cursor-pointer p-2.5">
+                            <input
+                              type="checkbox"
+                              checked={selectedSet.has(item.id)}
+                              disabled={!item.available}
+                              onChange={(e) =>
+                                toggleItem(item.id, e.target.checked)
+                              }
+                              aria-label={`Chọn ${item.productName}, ${item.variantName}`}
+                              className="mt-1 size-4 rounded border-input accent-primary"
+                              data-testid={`cart-item-checkbox-${item.id}`}
+                            />
+                          </label>
                           <Link
                             href={`/products/${item.productSlug}`}
                             className="relative size-20 shrink-0 overflow-hidden rounded-lg border bg-muted"
@@ -471,7 +481,7 @@ export default function CartPage() {
               <Button
                 type="button"
                 size="lg"
-                className="w-full"
+                className="hidden w-full lg:inline-flex"
                 disabled={selectedIds.length === 0}
                 onClick={handleCheckout}
                 data-testid="cart-checkout-button"
@@ -487,6 +497,27 @@ export default function CartPage() {
           </Card>
         </aside>
       </div>
+
+      <MobileActionBar className="flex items-center justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-xs text-muted-foreground">
+            Tạm tính ({selectedTotalQty} sản phẩm)
+          </p>
+          <p className="truncate text-lg font-bold text-primary">
+            {formatVnd(selectedSubtotal)}
+          </p>
+        </div>
+        <Button
+          type="button"
+          size="lg"
+          className="h-11 px-5"
+          disabled={selectedIds.length === 0}
+          onClick={handleCheckout}
+          data-testid="cart-mobile-checkout-button"
+        >
+          Đặt hàng
+        </Button>
+      </MobileActionBar>
     </div>
   );
 }

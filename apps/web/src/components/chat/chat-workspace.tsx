@@ -1,11 +1,12 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { MessageCircle, Store, User } from "lucide-react";
+import { MessageCircle, Store } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChatThread } from "@/components/chat/chat-thread";
 import { formatChatTime } from "@/components/chat/message-bubble";
 import { SafeImage } from "@/components/shop/safe-image";
+import { UserAvatar } from "@/components/user/user-avatar";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 import {
@@ -81,7 +82,7 @@ export function ChatWorkspace({ scope, className }: ChatWorkspaceProps) {
   return (
     <div
       className={cn(
-        "grid h-[calc(100dvh-12rem)] min-h-[480px] overflow-hidden rounded-xl border bg-card lg:grid-cols-[300px_1fr]",
+        "grid h-[calc(100dvh-12rem)] min-h-[480px] grid-cols-1 overflow-hidden rounded-xl border bg-card lg:grid-cols-[300px_1fr]",
         className,
       )}
       data-testid="chat-workspace"
@@ -148,7 +149,6 @@ export function ChatWorkspace({ scope, className }: ChatWorkspaceProps) {
                   scope === "customer"
                     ? item.store.logoUrl
                     : item.customer.avatarUrl;
-                const Icon = scope === "customer" ? Store : User;
                 const active = item.id === selectedId;
                 return (
                   <li key={item.id}>
@@ -161,13 +161,17 @@ export function ChatWorkspace({ scope, className }: ChatWorkspaceProps) {
                       )}
                       data-testid="chat-conversation-item"
                     >
-                      <div className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border bg-muted">
-                        {avatar ? (
-                          <SafeImage src={avatar} alt={name} />
-                        ) : (
-                          <Icon className="size-4 text-muted-foreground" />
-                        )}
-                      </div>
+                      {scope === "customer" ? (
+                        <div className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border bg-muted">
+                          {avatar ? (
+                            <SafeImage src={avatar} alt={name} />
+                          ) : (
+                            <Store className="size-4 text-muted-foreground" />
+                          )}
+                        </div>
+                      ) : (
+                        <UserAvatar src={avatar} name={name} size={40} />
+                      )}
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
                           <span
