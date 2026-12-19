@@ -168,8 +168,11 @@ function ProfileForms() {
             ) : null}
 
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">Email</label>
+              <label htmlFor="account-email" className="text-sm font-medium">
+                Email
+              </label>
               <Input
+                id="account-email"
                 type="email"
                 value={user?.email ?? ""}
                 disabled

@@ -338,7 +338,7 @@ function SellerShellContent({ children }: { children: ReactNode }) {
               }}
             >
               <LogOut className="size-3.5" />
-              <span className="hidden sm:inline">Đăng xuất</span>
+              <span className="sr-only sm:not-sr-only">Đăng xuất</span>
             </Button>
           </div>
         }

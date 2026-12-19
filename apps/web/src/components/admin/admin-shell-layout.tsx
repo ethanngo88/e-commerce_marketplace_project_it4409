@@ -101,7 +101,7 @@ function AdminWorkspaceGate({ children }: { children: ReactNode }) {
             onClick={() => void logout()}
           >
             <LogOut className="size-3.5" />
-            <span className="hidden sm:inline">Đăng xuất</span>
+            <span className="sr-only sm:not-sr-only">Đăng xuất</span>
           </Button>
         </div>
       }

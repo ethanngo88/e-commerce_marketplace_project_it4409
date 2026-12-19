@@ -241,15 +241,18 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
               src={selectedImageUrl}
               alt={product.name}
               className="object-contain"
+              sizes="(min-width: 1280px) 608px, (min-width: 768px) 50vw, 100vw"
               priority
             />
           </div>
           {images.length > 1 ? (
             <div className="flex gap-2 overflow-x-auto p-0.5 pb-1">
-              {images.map((img) => (
+              {images.map((img, index) => (
                 <button
                   key={img.id}
                   type="button"
+                  aria-label={`Xem ảnh ${index + 1} trên ${images.length}`}
+                  aria-pressed={selectedImageUrl === img.url}
                   onClick={() => setSelectedImageUrl(img.url)}
                   className={cn(
                     "relative size-16 shrink-0 overflow-hidden rounded-lg border bg-muted transition-all",
@@ -258,7 +261,7 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
                       : "opacity-75 hover:opacity-100",
                   )}
                 >
-                  <SafeImage src={img.url} alt={product.name} />
+                  <SafeImage src={img.url} alt="" />
                 </button>
               ))}
             </div>
@@ -352,6 +355,7 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
               </Button>
               <input
                 type="number"
+                aria-label="Số lượng"
                 min={1}
                 max={Math.max(1, maxStock)}
                 value={quantity}
@@ -524,26 +528,38 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
 
           <div className="flex flex-wrap gap-2">
             <Badge
+              asChild
               variant={reviewRatingFilter === null ? "default" : "outline"}
-              className="cursor-pointer px-3 py-1"
-              onClick={() => {
-                setReviewRatingFilter(null);
-                setReviewPage(1);
-              }}
+              className="h-6 cursor-pointer px-3 py-1"
             >
-              Tất cả
+              <button
+                type="button"
+                aria-pressed={reviewRatingFilter === null}
+                onClick={() => {
+                  setReviewRatingFilter(null);
+                  setReviewPage(1);
+                }}
+              >
+                Tất cả
+              </button>
             </Badge>
             {[5, 4, 3, 2, 1].map((star) => (
               <Badge
                 key={star}
+                asChild
                 variant={reviewRatingFilter === star ? "default" : "outline"}
-                className="cursor-pointer px-3 py-1"
-                onClick={() => {
-                  setReviewRatingFilter(star);
-                  setReviewPage(1);
-                }}
+                className="h-6 cursor-pointer px-3 py-1"
               >
-                {star} sao
+                <button
+                  type="button"
+                  aria-pressed={reviewRatingFilter === star}
+                  onClick={() => {
+                    setReviewRatingFilter(star);
+                    setReviewPage(1);
+                  }}
+                >
+                  {star} sao
+                </button>
               </Badge>
             ))}
           </div>

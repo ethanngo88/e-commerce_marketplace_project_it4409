@@ -4,16 +4,21 @@ import { notFound } from "next/navigation";
 import { Suspense, cache } from "react";
 import { StartChatButton } from "@/components/chat/start-chat-button";
 import { FollowStoreButton } from "@/components/shop/follow-store-button";
-import { ProductsCatalog } from "@/components/shop/products-catalog";
+import {
+  PrefetchedProductsCatalog,
+  type PageSearchParams,
+} from "@/components/shop/prefetched-products-catalog";
 import { SafeImage } from "@/components/shop/safe-image";
 import { Card, CardContent } from "@/components/ui/card";
 import { api, ApiError } from "@/lib/api";
 import { formatDate, formatNumber } from "@/lib/format";
 import { SITE_NAME, metaDescription } from "@/lib/site";
+import { visitorHeaders } from "@/lib/visitor-headers";
 import type { StorePublic } from "@/types/shop";
 
 interface StorePageProps {
   params: Promise<{ slug: string }>;
+  searchParams: PageSearchParams;
 }
 
 type StoreResult =
@@ -26,7 +31,7 @@ const loadStore = cache(async (slug: string): Promise<StoreResult> => {
   try {
     const store = await api.get<StorePublic>(
       `/stores/${encodeURIComponent(slug)}`,
-      { cache: "no-store" },
+      { headers: await visitorHeaders(), cache: "no-store" },
     );
     return { kind: "ok", store };
   } catch (err) {
@@ -70,7 +75,7 @@ export async function generateMetadata({
   };
 }
 
-async function StoreLoader({ params }: StorePageProps) {
+async function StoreLoader({ params, searchParams }: StorePageProps) {
   const { slug } = await params;
   const result = await loadStore(slug);
 
@@ -133,7 +138,7 @@ async function StoreLoader({ params }: StorePageProps) {
 
       <Suspense
         fallback={
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
+          <div className="grid min-h-screen grid-cols-2 gap-4 md:grid-cols-3">
             {Array.from({ length: 6 }, (_, i) => (
               <div
                 key={i}
@@ -143,23 +148,28 @@ async function StoreLoader({ params }: StorePageProps) {
           </div>
         }
       >
-        <ProductsCatalog fixedStoreSlug={store.slug} />
+        <PrefetchedProductsCatalog
+          searchParams={searchParams}
+          fixedStoreSlug={store.slug}
+        />
       </Suspense>
     </div>
   );
 }
 
-export default function StorePage({ params }: StorePageProps) {
+export default function StorePage({ params, searchParams }: StorePageProps) {
   return (
     <Suspense
       fallback={
-        <div className="space-y-6">
-          <div className="h-32 animate-pulse rounded-xl bg-muted" />
+        // min-h-screen giữ footer ngoài khung nhìn, để nó không bị đẩy xuống khi nội dung
+        // hiện ra (CLS).
+        <div className="min-h-screen space-y-8">
+          <div className="h-56 animate-pulse rounded-xl bg-muted sm:h-32" />
           <div className="h-64 animate-pulse rounded-xl bg-muted" />
         </div>
       }
     >
-      <StoreLoader params={params} />
+      <StoreLoader params={params} searchParams={searchParams} />
     </Suspense>
   );
 }

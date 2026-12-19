@@ -25,12 +25,13 @@ export function useChatUnreadCount(scope: ChatScope, enabled = true) {
 export function ChatHeaderLink() {
   const unreadQuery = useChatUnreadCount("customer");
   const count = unreadQuery.data?.messages ?? 0;
+  const countLabel = count > 99 ? "99+" : String(count);
   return (
     <Button
       asChild
       variant="ghost"
       size="icon"
-      aria-label="Tin nhắn"
+      aria-label={count > 0 ? `Tin nhắn, ${countLabel} chưa đọc` : "Tin nhắn"}
       className="relative"
     >
       <Link href="/messages" data-testid="header-chat-link">
@@ -40,7 +41,7 @@ export function ChatHeaderLink() {
             data-testid="header-chat-badge"
             className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold text-white"
           >
-            {count > 99 ? "99+" : count}
+            {countLabel}
           </span>
         ) : null}
       </Link>

@@ -25,20 +25,22 @@ export function ProductCard({ product, priority }: ProductCardProps) {
           src={product.thumbnailUrl}
           alt={product.name}
           className="transition-transform duration-300 group-hover:scale-105"
+          sizes="(min-width: 1280px) 296px, (min-width: 768px) 33vw, 50vw"
           priority={priority}
         />
       </Link>
       <CardContent className="flex flex-1 flex-col justify-between gap-2 p-3.5">
-        <div className="space-y-1">
+        {/* min-h-6 và py-1: mỗi liên kết cao ít nhất 24px để chạm không nhầm (WCAG 2.5.8). */}
+        <div>
           <Link
             href={`/products/${product.slug}`}
-            className="line-clamp-2 text-sm font-medium leading-snug text-foreground hover:text-primary"
+            className="line-clamp-2 min-h-6 text-sm font-medium leading-snug text-foreground hover:text-primary"
           >
             {product.name}
           </Link>
           <Link
             href={`/stores/${product.store.slug}`}
-            className="block truncate text-xs text-muted-foreground hover:underline"
+            className="block truncate py-1 text-xs text-muted-foreground hover:underline"
           >
             {product.store.name}
           </Link>

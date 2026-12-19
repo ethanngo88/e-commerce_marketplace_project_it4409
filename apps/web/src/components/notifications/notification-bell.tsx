@@ -67,6 +67,7 @@ export function NotificationBell() {
   }, [open]);
 
   const unreadCount = unreadQuery.data?.count ?? 0;
+  const unreadLabel = unreadCount > 99 ? "99+" : String(unreadCount);
 
   return (
     <div ref={containerRef} className="relative">
@@ -74,14 +75,16 @@ export function NotificationBell() {
         type="button"
         variant="ghost"
         size="icon-sm"
-        aria-label="Thông báo"
+        aria-label={
+          unreadCount > 0 ? `Thông báo, ${unreadLabel} chưa đọc` : "Thông báo"
+        }
         onClick={() => setOpen((prev) => !prev)}
         className="relative"
       >
         <Bell className="size-4" />
         {unreadCount > 0 ? (
           <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold text-white">
-            {unreadCount > 99 ? "99+" : unreadCount}
+            {unreadLabel}
           </span>
         ) : null}
       </Button>

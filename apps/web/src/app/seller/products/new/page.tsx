@@ -293,10 +293,14 @@ export default function NewSellerProductPage() {
                 className="grid gap-3 rounded-lg border bg-muted/20 p-3 sm:grid-cols-12"
               >
                 <div className="space-y-1 sm:col-span-3">
-                  <label className="text-xs font-medium">
+                  <label
+                    htmlFor={`variant-sku-${index}`}
+                    className="text-xs font-medium"
+                  >
                     SKU <span className="text-destructive">*</span>
                   </label>
                   <Input
+                    id={`variant-sku-${index}`}
                     required
                     value={variant.sku}
                     onChange={(e) =>
@@ -307,10 +311,14 @@ export default function NewSellerProductPage() {
                   />
                 </div>
                 <div className="space-y-1 sm:col-span-3">
-                  <label className="text-xs font-medium">
+                  <label
+                    htmlFor={`variant-name-${index}`}
+                    className="text-xs font-medium"
+                  >
                     Tên biến thể <span className="text-destructive">*</span>
                   </label>
                   <Input
+                    id={`variant-name-${index}`}
                     required
                     value={variant.name}
                     onChange={(e) =>
@@ -321,10 +329,14 @@ export default function NewSellerProductPage() {
                   />
                 </div>
                 <div className="space-y-1 sm:col-span-3">
-                  <label className="text-xs font-medium">
+                  <label
+                    htmlFor={`variant-price-${index}`}
+                    className="text-xs font-medium"
+                  >
                     Giá (VND) <span className="text-destructive">*</span>
                   </label>
                   <Input
+                    id={`variant-price-${index}`}
                     type="number"
                     required
                     min={1000}
@@ -339,10 +351,14 @@ export default function NewSellerProductPage() {
                   />
                 </div>
                 <div className="space-y-1 sm:col-span-2">
-                  <label className="text-xs font-medium">
+                  <label
+                    htmlFor={`variant-stock-${index}`}
+                    className="text-xs font-medium"
+                  >
                     Tồn kho <span className="text-destructive">*</span>
                   </label>
                   <Input
+                    id={`variant-stock-${index}`}
                     type="number"
                     required
                     min={0}
