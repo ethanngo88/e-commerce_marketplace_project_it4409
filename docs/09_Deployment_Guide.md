@@ -157,7 +157,9 @@ Container `api` cần file `apps/api/.env` với `JWT_ACCESS_SECRET` hợp lệ 
 3. Khởi động lại API, đặt một đơn chọn VNPay, chọn ngân hàng NCB và nhập thẻ test trong email.
 4. Để thử hoàn tiền: hủy đơn (hoặc một kiện), đăng nhập Admin, vào **Thanh toán**, bấm **Hoàn tiền** → **Hoàn qua VNPay**.
 
-IPN là lời gọi từ máy chủ VNPay tới backend nên `localhost` không nhận được. Không cần IPN vẫn thử được: lúc khách quay về, backend tự hỏi VNPay bằng querydr. Muốn thử chính IPN thì dùng tunnel (ngrok, Cloudflare Tunnel) và khai báo URL công khai làm IPN URL trong trang quản trị VNPay sandbox.
+IPN là lời gọi từ máy chủ VNPay tới backend nên `localhost` không nhận được. Không cần IPN vẫn thử được: lúc khách quay về, backend tự hỏi VNPay bằng querydr, và nếu không hỏi được thì ghi nhận theo URL return đã ký.
+
+**Lỗi đã biết của sandbox (kiểm tra ngày 19/12/2026):** API `merchant_webapi/api/transaction` trả mã `99 Unexpected error`, không có chữ ký, cho mọi yêu cầu querydr và refund. Vì vậy **Hoàn qua VNPay** sẽ báo chưa rõ kết quả; đợi 30 giây, bấm **Kết luận** → **Chưa hoàn**, rồi **Đã hoàn thủ công**. Cần hỏi `kythuatctt@vnpay.vn` trước khi dựa vào hai API này. Đừng dùng chung cổng 4000 với container `marketplace_api`: chạy `docker stop marketplace_api marketplace_web` trước khi chạy API và web bằng `npm`. Muốn thử chính IPN thì dùng tunnel (ngrok, Cloudflare Tunnel) và khai báo URL công khai làm IPN URL trong trang quản trị VNPay sandbox.
 
 Integration test không đọc `.env`, nên khóa thật trong máy không ảnh hưởng tới test.
 

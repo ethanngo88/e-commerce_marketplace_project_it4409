@@ -354,6 +354,8 @@ Mỗi module dưới đây nêu mục tiêu, entity, business logic và lỗi ch
     - trước khi job hết hạn hủy đơn quá hạn.
 
     Kết quả đi qua đúng hàm ghi nhận của IPN (khóa đơn, chỉ đổi payment còn đúng trạng thái), nên IPN, querydr và job hết hạn chạy song song vẫn chỉ ghi nhận một lần. querydr lỗi hoặc không tìm thấy giao dịch thì giữ nguyên trạng thái như trước.
+
+    Riêng lúc khách quay về mà không hỏi được VNPay (lỗi mạng, VNPay trả mã lỗi), backend ghi nhận kết quả **thành công** theo chính URL return: VNPay ký URL này bằng cùng khóa với IPN, và nó đi qua đúng các bước kiểm chữ ký, số tiền, khóa đơn của IPN. Nếu VNPay có trả lời querydr thì luôn theo câu trả lời đó.
   - Listener của event thanh toán chạy sau khi transaction commit và lỗi của nó chỉ được log, không làm IPN trả `99`: tiền đã ghi nhận xong. Job `reconcilePaidOrders()` mỗi phút phát lại `payment.succeeded` cho đơn đã có payment PAID quá 1 phút mà vẫn còn `PENDING_PAYMENT`.
   - Cron mỗi phút tìm payment PENDING quá `expires_at`, đánh dấu EXPIRED và phát event để hủy đơn; nếu payment đã EXPIRED mà đơn vẫn `PENDING_PAYMENT` (lần trước listener lỗi) thì phát lại event.
   - Không nhận và không lưu dữ liệu thẻ.

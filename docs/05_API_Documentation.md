@@ -504,11 +504,12 @@ vẫn trả `RspCode 00` và vẫn được ghi nhận: đơn còn chờ thanh t
 chuyển PAID, đơn đã kết thúc thì chuyển REFUND_PENDING để Admin hoàn tiền. Mọi
 IPN trùng của một giao dịch đã thành công đều trả `RspCode 00` (idempotent).
 
-Endpoint `return` **không** dùng tham số trên URL return để thay đổi trạng thái đơn. Lý do: URL return đi qua trình duyệt nên khách có thể không quay lại, hoặc cố tình sửa tham số.
+Endpoint `return` không phải kênh xác nhận chính: khách có thể đóng trình duyệt và không quay lại. Tham số bị sửa thì chữ ký sai và trả 400.
 
 Nếu payment vẫn còn PENDING (IPN chưa tới), hoặc URL return báo thành công mà lần thanh toán đó đã FAILED/EXPIRED/CANCELLED (khách trả tiền bằng link cũ), endpoint gọi API **querydr** của VNPay (server-to-server, có chữ ký hai chiều) để hỏi trạng thái thật của giao dịch, rồi ghi nhận kết quả như một IPN:
 - `vnp_TransactionStatus` `00` → PAID; `02` → FAILED.
 - Các trạng thái khác giữ nguyên.
+- Không hỏi được VNPay (lỗi mạng, VNPay trả mã lỗi như `99`) mà URL return có chữ ký đúng và báo thành công: ghi nhận PAID theo URL return, kiểm tra số tiền như IPN.
 
 Job hết hạn cũng hỏi querydr trước khi hủy đơn quá hạn: VNPay xác nhận đã trả tiền thì đơn được ghi nhận PAID thay vì bị hủy. querydr chỉ chạy khi đã cấu hình `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET`.
 

@@ -584,11 +584,19 @@ export class VnpayProvider implements PaymentProvider {
     }
 
     const signature = fields.vnp_SecureHash;
+    if (!signature) {
+      // VNPay trả lỗi hệ thống (ví dụ mã 99 "Unexpected error") mà không ký.
+      return {
+        ok: false,
+        reason: `VNPay trả mã ${fields.vnp_ResponseCode ?? '?'} (${fields.vnp_Message ?? 'không có nội dung'}), phản hồi không có chữ ký`,
+        responseCode: fields.vnp_ResponseCode,
+      };
+    }
     const expected = signVnpayPipeData(
       responseHashFields.map((key) => fields[key]),
       this.hashSecret,
     );
-    if (!signature || !secureHashEquals(signature, expected)) {
+    if (!secureHashEquals(signature, expected)) {
       return {
         ok: false,
         reason: `chữ ký phản hồi không hợp lệ (mã ${fields.vnp_ResponseCode ?? '?'})`,

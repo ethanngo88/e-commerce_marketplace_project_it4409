@@ -196,7 +196,7 @@ Vị trí các bộ test theo mục 4 và mục 6:
 | `apps/api/test/commerce.e2e-spec.ts` | IT-06 → IT-17 (giỏ hàng, đặt hàng, thanh toán, vòng đời đơn, review) |
 | `apps/api/test/commerce-challenger.e2e-spec.ts` | Các tình huống đồng thời, IDOR, mass assignment của luồng mua bán |
 | `apps/api/test/core-flows.e2e-spec.ts` | IT-01 → IT-05, IT-18 → IT-20 (T-29) |
-| `apps/api/test/vnpay-querydr.e2e-spec.ts` | Đối soát querydr với cổng VNPay giả có kiểm chữ ký: khách quay về trước IPN, trả tiền bằng link cũ, đơn quá hạn |
+| `apps/api/test/vnpay-querydr.e2e-spec.ts` | Đối soát querydr với cổng VNPay giả có kiểm chữ ký: khách quay về trước IPN, trả tiền bằng link cũ, đơn quá hạn; querydr hỏng thì ghi nhận theo URL return đã ký, và không tin URL bị sửa, thất bại hay sai số tiền |
 | `apps/api/test/vnpay-refund.e2e-spec.ts` | Hoàn tiền với cổng VNPay giả: hoàn một phần rồi hoàn tiếp khi hủy kiện khác, hoàn toàn phần, VNPay từ chối, chưa rõ kết quả (HTTP 500, mã 94/99, chữ ký giả) thì chặn hoàn tiếp, hủy thêm kiện lúc đang chờ VNPay, hai Admin bấm cùng lúc, khách trả trùng, phân quyền |
 | `apps/api/test/vouchers.e2e-spec.ts` | Mã giảm giá: quyền quản lý, kiểm tra điều kiện, tính tiền, lượt dùng (kể cả hai đơn tranh lượt cuối), trả lượt khi hủy hoặc hết hạn thanh toán, doanh thu |
 | `apps/api/src/modules/vouchers/voucher-pricing.spec.ts` | Unit test cách tính giảm giá và chia mã sàn theo tỷ lệ |
