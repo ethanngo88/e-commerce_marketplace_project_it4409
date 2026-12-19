@@ -17,6 +17,7 @@ import { useState } from "react";
 import { StartChatButton } from "@/components/chat/start-chat-button";
 import { FollowStoreButton } from "@/components/shop/follow-store-button";
 import { SafeImage } from "@/components/shop/safe-image";
+import { UserAvatar } from "@/components/user/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -566,14 +567,21 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
               {reviews.map((review) => (
                 <div key={review.id} className="space-y-2 py-4 first:pt-0">
                   <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-medium">
-                        {review.user.fullName}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        Phân loại: {review.variantName} ·{" "}
-                        {formatDate(review.createdAt)}
-                      </p>
+                    <div className="flex items-center gap-2.5">
+                      <UserAvatar
+                        src={review.user.avatarUrl}
+                        name={review.user.fullName}
+                        size={32}
+                      />
+                      <div>
+                        <p className="text-sm font-medium">
+                          {review.user.fullName}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Phân loại: {review.variantName} ·{" "}
+                          {formatDate(review.createdAt)}
+                        </p>
+                      </div>
                     </div>
                     <div className="flex items-center gap-0.5">
                       {Array.from({ length: 5 }, (_, idx) => (

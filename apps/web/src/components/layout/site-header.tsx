@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ChatHeaderLink } from "@/components/chat/chat-unread";
 import { NotificationBell } from "@/components/notifications/notification-bell";
+import { UserAvatar } from "@/components/user/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/contexts/auth-context";
@@ -154,7 +155,11 @@ export function SiteHeader() {
                 className="gap-1.5 px-2.5"
                 data-testid="header-user-menu-trigger"
               >
-                <User className="size-4" />
+                <UserAvatar
+                  src={user.avatarUrl}
+                  name={user.fullName}
+                  size={20}
+                />
                 <span className="hidden max-w-[120px] truncate sm:inline">
                   {user.fullName}
                 </span>

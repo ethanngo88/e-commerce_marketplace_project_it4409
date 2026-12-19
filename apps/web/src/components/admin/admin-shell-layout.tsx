@@ -21,6 +21,7 @@ import {
   useAdminAuth,
 } from "@/components/admin/admin-auth-provider";
 import { NotificationBell } from "@/components/notifications/notification-bell";
+import { UserAvatar } from "@/components/user/user-avatar";
 import {
   DashboardShell,
   type DashboardNavItem,
@@ -78,6 +79,7 @@ function AdminWorkspaceGate({ children }: { children: ReactNode }) {
       headerRight={
         <div className="flex items-center gap-2">
           <NotificationBell />
+          <UserAvatar src={user?.avatarUrl} name={user?.fullName} size={28} />
           <div className="hidden text-right sm:block">
             <p className="text-xs font-medium leading-tight">
               {user?.fullName}
