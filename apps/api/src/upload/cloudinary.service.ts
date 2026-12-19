@@ -17,6 +17,14 @@ export interface UploadedImageResult {
   publicId: string;
 }
 
+export interface UploadImageOptions {
+  /**
+   * Biến đổi áp dụng lúc tải lên (incoming transformation): Cloudinary chỉ lưu ảnh đã
+   * biến đổi, ví dụ cắt avatar thành ảnh vuông nhỏ thay vì giữ ảnh gốc vài MB.
+   */
+  transformation?: Record<string, string | number>[];
+}
+
 /**
  * Kiểm tra magic bytes thực tế của buffer ảnh (chống đổi đuôi .exe -> .jpg, doc 08 mục 6 #10).
  */
@@ -124,6 +132,7 @@ export class CloudinaryService {
   async uploadImage(
     file: Express.Multer.File,
     folder: string,
+    options: UploadImageOptions = {},
   ): Promise<UploadedImageResult> {
     validateImageFile(file);
 
@@ -140,6 +149,9 @@ export class CloudinaryService {
         {
           folder,
           resource_type: 'image',
+          ...(options.transformation
+            ? { transformation: options.transformation }
+            : {}),
         },
         (error, result) => {
           if (error || !result) {
@@ -171,7 +183,11 @@ export class CloudinaryService {
       return;
     }
     try {
-      await cloudinary.uploader.destroy(publicId, { resource_type: 'image' });
+      // invalidate: xóa cả bản cache trên CDN, ảnh đã gỡ không còn mở được bằng link cũ.
+      await cloudinary.uploader.destroy(publicId, {
+        resource_type: 'image',
+        invalidate: true,
+      });
     } catch (error) {
       this.logger.warn(
         `Cloudinary delete failed for ${publicId}: ${error instanceof Error ? error.message : String(error)}`,

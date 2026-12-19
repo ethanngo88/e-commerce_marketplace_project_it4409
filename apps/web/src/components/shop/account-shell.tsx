@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Suspense, useEffect, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, type ReactNode } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { useAuth } from "@/contexts/auth-context";
 import { cn } from "@/lib/utils";
@@ -28,7 +28,7 @@ const ACCOUNT_NAV = [
 
 function AccountShellSkeleton() {
   return (
-    <div className="grid gap-6 md:grid-cols-[240px_1fr]">
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-[240px_1fr]">
       <div className="h-64 animate-pulse rounded-xl bg-muted" />
       <div className="h-96 animate-pulse rounded-xl bg-muted" />
     </div>
@@ -39,12 +39,22 @@ function AccountShellInner({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, status, isAuthenticated } = useAuth();
+  const navRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (status === "unauthenticated") {
       router.replace(`/login?redirect=${encodeURIComponent(pathname)}`);
     }
   }, [status, pathname, router]);
+
+  // Mobile: menu cuộn ngang, nên cuộn tới mục đang mở để nó không bị khuất.
+  useEffect(() => {
+    const nav = navRef.current;
+    const active = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !active) return;
+    nav.scrollLeft =
+      active.offsetLeft - (nav.clientWidth - active.offsetWidth) / 2;
+  }, [pathname, status]);
 
   if (status === "loading") {
     return <AccountShellSkeleton />;
@@ -55,7 +65,7 @@ function AccountShellInner({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="grid gap-6 md:grid-cols-[240px_1fr]">
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-[240px_1fr]">
       <aside className="space-y-4">
         <Card size="sm">
           <CardContent className="space-y-4">
@@ -65,7 +75,10 @@ function AccountShellInner({ children }: { children: ReactNode }) {
                 {user.email}
               </p>
             </div>
-            <nav className="flex flex-row gap-1 overflow-x-auto pb-1 md:flex-col md:pb-0">
+            <nav
+              ref={navRef}
+              className="relative flex flex-row gap-1 overflow-x-auto pb-1 md:flex-col md:pb-0"
+            >
               {ACCOUNT_NAV.map((item) => {
                 const Icon = item.icon;
                 const active = item.exact
@@ -76,6 +89,7 @@ function AccountShellInner({ children }: { children: ReactNode }) {
                   <Link
                     key={item.href}
                     href={item.href}
+                    aria-current={active ? "page" : undefined}
                     className={cn(
                       "flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                       active

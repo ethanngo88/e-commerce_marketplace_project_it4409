@@ -4,6 +4,7 @@ import {
   apiCall,
   apiLogin,
   loginAdminViaUi,
+  mainContent,
   randomPassword,
   uniqueEmail,
 } from '../support/helpers';
@@ -81,7 +82,7 @@ test('E2E-05: admin bans a user and a product', async ({ page, browser, request 
 
   // Cấm sản phẩm: trước đó vẫn tìm thấy.
   await victim.goto(`/products?q=${encodeURIComponent(PRODUCT_NAME)}`);
-  await expect(victim.getByTestId(`product-card-${PRODUCT_SLUG}`)).toBeVisible();
+  await expect(mainContent(victim).getByTestId(`product-card-${PRODUCT_SLUG}`)).toBeVisible();
 
   await page.goto('/admin/products');
   await page
@@ -99,7 +100,7 @@ test('E2E-05: admin bans a user and a product', async ({ page, browser, request 
   await expect(dialog).toBeHidden();
 
   await victim.goto(`/products?q=${encodeURIComponent(PRODUCT_NAME)}`);
-  await expect(victim.getByTestId('catalog-empty-state')).toBeVisible();
-  await expect(victim.getByTestId(`product-card-${PRODUCT_SLUG}`)).toHaveCount(0);
+  await expect(mainContent(victim).getByTestId('catalog-empty-state')).toBeVisible();
+  await expect(mainContent(victim).getByTestId(`product-card-${PRODUCT_SLUG}`)).toHaveCount(0);
   await victimContext.close();
 });

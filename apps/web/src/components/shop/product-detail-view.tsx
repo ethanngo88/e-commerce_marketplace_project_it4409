@@ -16,7 +16,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { StartChatButton } from "@/components/chat/start-chat-button";
 import { FollowStoreButton } from "@/components/shop/follow-store-button";
+import { MobileActionBar } from "@/components/shop/mobile-action-bar";
 import { SafeImage } from "@/components/shop/safe-image";
+import { UserAvatar } from "@/components/user/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -174,6 +176,37 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
   const reviews = reviewsQuery.data?.data ?? [];
   const reviewMeta = reviewsQuery.data?.meta;
 
+  // Nút mua xuất hiện ở hai chỗ: trong trang (desktop) và ở thanh dưới màn hình (mobile).
+  const purchaseButtonProps = {
+    type: "button",
+    size: "lg",
+    disabled: isOutOfStock || addToCartMutation.isPending || authLoading,
+  } as const;
+
+  const cartFeedback = actionMessage ? (
+    <div
+      role="status"
+      className={cn(
+        "flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm",
+        actionMessage.type === "success"
+          ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+          : "border-destructive/30 bg-destructive/10 text-destructive",
+      )}
+    >
+      <span className="flex items-center gap-1.5">
+        {actionMessage.type === "success" ? (
+          <Check className="size-4 shrink-0" />
+        ) : null}
+        {actionMessage.text}
+      </span>
+      {actionMessage.type === "success" ? (
+        <Link href="/cart" className="shrink-0 font-semibold underline">
+          Xem giỏ hàng
+        </Link>
+      ) : null}
+    </div>
+  ) : null;
+
   return (
     <div className="space-y-8">
       <nav
@@ -212,7 +245,7 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
             />
           </div>
           {images.length > 1 ? (
-            <div className="flex gap-2 overflow-x-auto pb-1">
+            <div className="flex gap-2 overflow-x-auto p-0.5 pb-1">
               {images.map((img) => (
                 <button
                   key={img.id}
@@ -331,7 +364,7 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
                     );
                   }
                 }}
-                className="h-8 w-14 border-x bg-transparent text-center text-sm outline-none"
+                className="h-8 w-14 border-x bg-transparent text-center text-sm outline-none pointer-coarse:h-9"
                 data-testid="product-qty-input"
               />
               <Button
@@ -348,62 +381,29 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
             </div>
           </div>
 
-          {actionMessage ? (
-            <div
-              role="status"
-              data-testid="product-cart-feedback"
-              className={cn(
-                "flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm",
-                actionMessage.type === "success"
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                  : "border-destructive/30 bg-destructive/10 text-destructive",
-              )}
-            >
-              <span className="flex items-center gap-1.5">
-                {actionMessage.type === "success" ? (
-                  <Check className="size-4 shrink-0" />
-                ) : null}
-                {actionMessage.text}
-              </span>
-              {actionMessage.type === "success" ? (
-                <Link
-                  href="/cart"
-                  className="shrink-0 font-semibold underline"
-                >
-                  Xem giỏ hàng
-                </Link>
-              ) : null}
+          <div className="hidden space-y-3 lg:block">
+            {cartFeedback ? (
+              <div data-testid="product-cart-feedback">{cartFeedback}</div>
+            ) : null}
+            <div className="flex flex-wrap gap-3 pt-1">
+              <Button
+                {...purchaseButtonProps}
+                variant="outline"
+                onClick={() => void handleAddToCart(false)}
+                data-testid="add-to-cart-button"
+              >
+                <ShoppingCart className="size-4" />
+                Thêm vào giỏ hàng
+              </Button>
+              <Button
+                {...purchaseButtonProps}
+                onClick={() => void handleAddToCart(true)}
+                data-testid="buy-now-button"
+              >
+                <Zap className="size-4" />
+                Mua ngay
+              </Button>
             </div>
-          ) : null}
-
-          <div className="flex flex-wrap gap-3 pt-1">
-            <Button
-              type="button"
-              variant="outline"
-              size="lg"
-              disabled={
-                isOutOfStock || addToCartMutation.isPending || authLoading
-              }
-              onClick={() => void handleAddToCart(false)}
-              className="flex-1 sm:flex-initial"
-              data-testid="add-to-cart-button"
-            >
-              <ShoppingCart className="size-4" />
-              Thêm vào giỏ hàng
-            </Button>
-            <Button
-              type="button"
-              size="lg"
-              disabled={
-                isOutOfStock || addToCartMutation.isPending || authLoading
-              }
-              onClick={() => void handleAddToCart(true)}
-              className="flex-1 sm:flex-initial"
-              data-testid="buy-now-button"
-            >
-              <Zap className="size-4" />
-              Mua ngay
-            </Button>
           </div>
 
           <Card size="sm">
@@ -566,14 +566,21 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
               {reviews.map((review) => (
                 <div key={review.id} className="space-y-2 py-4 first:pt-0">
                   <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-medium">
-                        {review.user.fullName}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        Phân loại: {review.variantName} ·{" "}
-                        {formatDate(review.createdAt)}
-                      </p>
+                    <div className="flex items-center gap-2.5">
+                      <UserAvatar
+                        src={review.user.avatarUrl}
+                        name={review.user.fullName}
+                        size={32}
+                      />
+                      <div>
+                        <p className="text-sm font-medium">
+                          {review.user.fullName}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Phân loại: {review.variantName} ·{" "}
+                          {formatDate(review.createdAt)}
+                        </p>
+                      </div>
                     </div>
                     <div className="flex items-center gap-0.5">
                       {Array.from({ length: 5 }, (_, idx) => (
@@ -624,6 +631,42 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
           ) : null}
         </CardContent>
       </Card>
+
+      <MobileActionBar className="space-y-2.5">
+        {cartFeedback}
+        {/* Thanh hiện từ đầu trang, nên ghi rõ phân loại và giá sắp mua. */}
+        {selectedVariant ? (
+          <p className="flex items-center justify-between gap-3 text-sm">
+            <span className="truncate text-muted-foreground">
+              {selectedVariant.name} · SL: {quantity}
+            </span>
+            <span className="shrink-0 font-bold text-primary">
+              {formatVnd(selectedVariant.price)}
+            </span>
+          </p>
+        ) : null}
+        <div className="flex gap-2">
+          <Button
+            {...purchaseButtonProps}
+            variant="outline"
+            className="h-11 flex-1 px-2"
+            onClick={() => void handleAddToCart(false)}
+            data-testid="product-mobile-add-to-cart-button"
+          >
+            <ShoppingCart className="size-4" />
+            Thêm vào giỏ
+          </Button>
+          <Button
+            {...purchaseButtonProps}
+            className="h-11 flex-1 px-2"
+            onClick={() => void handleAddToCart(true)}
+            data-testid="product-mobile-buy-now-button"
+          >
+            <Zap className="size-4" />
+            Mua ngay
+          </Button>
+        </div>
+      </MobileActionBar>
     </div>
   );
 }

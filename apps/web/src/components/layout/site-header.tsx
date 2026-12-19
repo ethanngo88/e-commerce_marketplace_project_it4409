@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ChatHeaderLink } from "@/components/chat/chat-unread";
 import { NotificationBell } from "@/components/notifications/notification-bell";
+import { UserAvatar } from "@/components/user/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/contexts/auth-context";
@@ -67,13 +68,13 @@ export function SiteHeader() {
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5 md:h-16 md:flex-nowrap md:py-0">
         <Link
           href="/"
-          className="order-1 flex shrink-0 items-center gap-2 text-lg font-bold tracking-tight"
+          className="order-1 flex shrink-0 items-center gap-2 text-base font-bold tracking-tight sm:text-lg"
           data-testid="header-logo"
         >
           <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">
             M
           </span>
-          <span>Marketplace</span>
+          <span className="max-[359px]:sr-only">Marketplace</span>
         </Link>
 
         {/* Form GET thường: hỗ trợ cả SSR/progressive enhancement */}
@@ -97,7 +98,7 @@ export function SiteHeader() {
           <Button
             type="submit"
             size="icon"
-            className="size-9 shrink-0"
+            className="size-9 shrink-0 pointer-coarse:size-9"
             aria-label="Tìm kiếm"
             data-testid="header-search-submit"
           >
@@ -105,7 +106,7 @@ export function SiteHeader() {
           </Button>
         </form>
 
-        <nav className="order-2 flex items-center gap-1 md:order-3 md:gap-1.5">
+        <nav className="order-2 flex items-center sm:gap-1 md:order-3 md:gap-1.5">
           <Button
             asChild
             variant="ghost"
@@ -151,10 +152,16 @@ export function SiteHeader() {
                 variant="outline"
                 size="sm"
                 onClick={() => setMenuOpen((prev) => !prev)}
-                className="gap-1.5 px-2.5"
+                className="gap-1.5 px-2.5 pointer-coarse:h-9"
+                aria-label={`Menu tài khoản ${user.fullName}`}
+                aria-expanded={menuOpen}
                 data-testid="header-user-menu-trigger"
               >
-                <User className="size-4" />
+                <UserAvatar
+                  src={user.avatarUrl}
+                  name={user.fullName}
+                  size={20}
+                />
                 <span className="hidden max-w-[120px] truncate sm:inline">
                   {user.fullName}
                 </span>

@@ -25,7 +25,21 @@ export interface DataTableProps<T> {
 }
 
 /**
+ * Class chỉ áp dụng dưới 768px: mỗi ô thành một dòng "nhãn – giá trị". Cột đầu là tiêu
+ * đề của thẻ, cột `actions` là hàng nút ở cuối thẻ.
+ */
+function mobileCellClass(index: number, key: string): string {
+  if (index === 0) return "max-md:block max-md:pb-2";
+  if (key === "actions") return "max-md:flex max-md:justify-end max-md:pt-3";
+  return "max-md:flex max-md:items-center max-md:justify-between max-md:gap-4 max-md:text-right max-md:before:shrink-0 max-md:before:text-xs max-md:before:text-muted-foreground max-md:before:content-[attr(data-label)]";
+}
+
+/**
  * Bảng dữ liệu phân trang dùng chung cho Admin Dashboard (T-28) và Seller Center (T-27).
+ *
+ * Trên mobile mỗi dòng hiển thị thành một thẻ, để không phải vuốt ngang mới thấy nút thao
+ * tác. Vẫn là một bảng duy nhất trong DOM; `role` được ghi rõ vì trình duyệt bỏ ngữ nghĩa
+ * bảng khi `display` không còn là `table`.
  */
 export function DataTable<T>({
   columns,
@@ -40,8 +54,11 @@ export function DataTable<T>({
   return (
     <div className="flex flex-col overflow-hidden rounded-xl border bg-card">
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-left text-sm">
-          <thead>
+        <table
+          role="table"
+          className="w-full border-collapse text-left text-sm max-md:block"
+        >
+          <thead className="max-md:hidden">
             <tr className="border-b bg-muted/40 text-xs font-medium text-muted-foreground">
               {columns.map((col) => (
                 <th
@@ -53,31 +70,31 @@ export function DataTable<T>({
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y">
+          <tbody role="rowgroup" className="divide-y max-md:block">
             {isLoading ? (
               Array.from({ length: 5 }, (_, idx) => (
-                <tr key={idx}>
+                <tr key={idx} className="max-md:block">
                   {columns.map((col) => (
-                    <td key={col.key} className="px-4 py-3.5">
+                    <td key={col.key} className="px-4 py-3.5 max-md:block max-md:py-2">
                       <div className="h-4 w-full max-w-36 animate-pulse rounded bg-muted" />
                     </td>
                   ))}
                 </tr>
               ))
             ) : errorMessage ? (
-              <tr>
+              <tr className="max-md:block">
                 <td
                   colSpan={columns.length}
-                  className="px-4 py-10 text-center text-sm text-destructive"
+                  className="px-4 py-10 text-center text-sm text-destructive max-md:block"
                 >
                   {errorMessage}
                 </td>
               </tr>
             ) : rows.length === 0 ? (
-              <tr>
+              <tr className="max-md:block">
                 <td
                   colSpan={columns.length}
-                  className="px-4 py-10 text-center text-sm text-muted-foreground"
+                  className="px-4 py-10 text-center text-sm text-muted-foreground max-md:block"
                 >
                   {emptyMessage}
                 </td>
@@ -86,12 +103,19 @@ export function DataTable<T>({
               rows.map((row) => (
                 <tr
                   key={rowKey(row)}
-                  className="transition-colors hover:bg-muted/30"
+                  role="row"
+                  className="transition-colors hover:bg-muted/30 max-md:block max-md:px-4 max-md:py-3"
                 >
-                  {columns.map((col) => (
+                  {columns.map((col, index) => (
                     <td
                       key={col.key}
-                      className={cn("px-4 py-3 align-middle", col.className)}
+                      role="cell"
+                      data-label={col.header}
+                      className={cn(
+                        "px-4 py-3 align-middle max-md:px-0 max-md:py-1",
+                        col.className,
+                        mobileCellClass(index, col.key),
+                      )}
                     >
                       {col.cell(row)}
                     </td>
