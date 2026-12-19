@@ -172,14 +172,32 @@ export interface AdminSellerOrder {
   items: AdminSellerOrderItem[];
 }
 
+export interface AdminRefund {
+  id: string;
+  method: "VNPAY" | "MANUAL";
+  amount: number;
+  /** PENDING: đã gửi sang VNPay nhưng chưa rõ kết quả. */
+  status: "PENDING" | "SUCCEEDED" | "FAILED";
+  providerTxnId: string | null;
+  message: string | null;
+  note: string | null;
+  createdAt: string;
+  completedAt: string | null;
+}
+
 export interface AdminPaymentItem {
   id: string;
   orderId: string;
   orderCode: string;
   method: PaymentMethod;
   amount: number;
-  /** Tổng tiền các kiện hàng đã hủy của đơn, tối đa bằng `amount`. */
+  /** Tổng phải trả lại khách, kể cả phần đã hoàn. */
   refundableAmount: number;
+  refundedAmount: number;
+  /** Còn phải hoàn. */
+  outstandingAmount: number;
+  /** Các lần hoàn tiền, mới nhất trước. */
+  refunds: AdminRefund[];
   status: PaymentStatus;
   providerTxnId: string | null;
   expiresAt: string | null;
