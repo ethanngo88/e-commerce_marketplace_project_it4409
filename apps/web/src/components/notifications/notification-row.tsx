@@ -37,9 +37,15 @@ export function NotificationRow({
       markReadMutation.mutate();
     }
     if (link) {
-      // Đơn hàng vừa đổi trạng thái: bỏ bản đã cache để trang mở ra có dữ liệu mới.
-      void queryClient.invalidateQueries({ queryKey: ["orders"] });
-      void queryClient.invalidateQueries({ queryKey: ["seller", "orders"] });
+      // Dữ liệu vừa đổi: bỏ bản đã cache để trang mở ra có dữ liệu mới.
+      for (const queryKey of [
+        ["orders"],
+        ["seller", "orders"],
+        ["admin", "sellers"],
+        ["admin", "payments"],
+      ]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
       onNavigate?.();
     }
   }

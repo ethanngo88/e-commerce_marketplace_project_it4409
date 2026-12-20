@@ -24,15 +24,16 @@ export function containsUnaccented(column: Prisma.Sql, term: string) {
 
 /**
  * Như `containsUnaccented`, nhưng từ khóa phải nằm ở đầu một từ: tìm "ao" ra "Áo thun",
- * không ra "Sách giao tiếp" hay "Bộ dao". Điều kiện LIKE giữ lại để dùng được trigram
- * index; biểu thức chính quy chỉ lọc tiếp. Ký tự đặc biệt được escape sau khi bỏ dấu, vì
- * `unaccent` có thể sinh ra ký tự đặc biệt mới (ví dụ ngoặc toàn khổ thành ngoặc thường).
+ * không ra "Sách giao tiếp" hay "Bộ dao". Trigram index dùng được cho biểu thức chính quy,
+ * nên không thêm điều kiện LIKE: thêm thì mỗi dòng phải bỏ dấu hai lần và chậm gấp đôi.
+ * Ký tự đặc biệt được escape sau khi bỏ dấu, vì `unaccent` có thể sinh ra ký tự đặc biệt
+ * mới (ví dụ ngoặc toàn khổ thành ngoặc thường).
  */
 export function wordStartsWithUnaccented(column: Prisma.Sql, term: string) {
-  return Prisma.sql`(${containsUnaccented(column, term)} AND f_unaccent(lower(${column})) ~ (
+  return Prisma.sql`f_unaccent(lower(${column})) ~ (
     CASE WHEN f_unaccent(lower(${term})) ~ '^\\w' THEN '\\m' ELSE '' END
     || regexp_replace(f_unaccent(lower(${term})), '([^[:alnum:]])', '\\\\\\1', 'g')
-  ))`;
+  )`;
 }
 
 /**

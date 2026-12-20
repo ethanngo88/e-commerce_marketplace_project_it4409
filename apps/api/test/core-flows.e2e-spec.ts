@@ -342,6 +342,16 @@ describe('Core flows (T-29: IT-01..IT-05, IT-18..IT-20) Real-DB Integration (e2e
       expect(registered.body.data.seller.status).toBe('PENDING');
       expect(registered.body.data.store.name).toBe('Bếp Việt');
 
+      // Admin được báo có hồ sơ mới, kèm tên cửa hàng để mở đúng hồ sơ.
+      await waitFor(() =>
+        prisma.notification.count({
+          where: {
+            type: NotificationType.ADMIN_SELLER_PENDING,
+            data: { path: ['storeName'], equals: 'Bếp Việt' },
+          },
+        }),
+      );
+
       // Chưa duyệt thì chưa có quyền SELLER.
       await http()
         .get('/api/seller/products')

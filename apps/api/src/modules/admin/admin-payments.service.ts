@@ -68,6 +68,9 @@ export class AdminPaymentsService {
     const { page, limit } = query;
     const where: Prisma.PaymentWhereInput = {
       ...(query.status ? { status: query.status } : {}),
+      ...(query.q
+        ? { order: { code: { contains: query.q, mode: 'insensitive' } } }
+        : {}),
     };
 
     const [rows, total] = await Promise.all([

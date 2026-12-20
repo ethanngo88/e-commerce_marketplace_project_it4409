@@ -2,7 +2,8 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ban, CheckCircle2, RotateCcw, Search, XCircle } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState, type FormEvent } from "react";
 import { FeedbackBanner, type Feedback } from "@/components/feedback-banner";
 import { ActionDialog } from "@/components/dashboard/action-dialog";
 import {
@@ -26,11 +27,14 @@ const STATUS_TABS: Array<{ value: SellerStatus | ""; label: string }> = [
   { value: "SUSPENDED", label: "Tạm ngưng" },
 ];
 
-export default function AdminSellersPage() {
+/** Mở từ thông báo thì có sẵn từ khóa `q`: tìm trong mọi trạng thái, kể cả đã duyệt. */
+function AdminSellersContent({ initialQ }: { initialQ: string }) {
   const queryClient = useQueryClient();
-  const [searchInput, setSearchInput] = useState("");
-  const [q, setQ] = useState("");
-  const [status, setStatus] = useState<SellerStatus | "">("PENDING");
+  const [searchInput, setSearchInput] = useState(initialQ);
+  const [q, setQ] = useState(initialQ);
+  const [status, setStatus] = useState<SellerStatus | "">(
+    initialQ ? "" : "PENDING",
+  );
   const [page, setPage] = useState(1);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [dialogState, setDialogState] = useState<{
@@ -330,5 +334,19 @@ export default function AdminSellersPage() {
         )}
       </ActionDialog>
     </div>
+  );
+}
+
+/** `key`: bấm thông báo khác khi đang ở sẵn trang này thì bộ lọc phải đổi theo. */
+function AdminSellersFromUrl() {
+  const q = useSearchParams().get("q") ?? "";
+  return <AdminSellersContent key={q} initialQ={q} />;
+}
+
+export default function AdminSellersPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminSellersFromUrl />
+    </Suspense>
   );
 }

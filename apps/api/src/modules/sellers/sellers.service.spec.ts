@@ -71,6 +71,11 @@ describe('SellersService (T-12)', () => {
 
       expect(res.seller.status).toBe(SellerStatus.PENDING);
       expect(res.store.slug).toBe('minh-an-shop');
+      expect(events.emit).toHaveBeenCalledWith('seller.submitted', {
+        sellerId: 'seller-1',
+        storeName: storeRecord().name,
+        resubmitted: false,
+      });
     });
 
     it('should reject duplicate seller registration with SELLER_ALREADY_REGISTERED', async () => {
@@ -129,6 +134,10 @@ describe('SellersService (T-12)', () => {
         }),
       );
       expect(res.seller.status).toBe(SellerStatus.PENDING);
+      expect(events.emit).toHaveBeenCalledWith(
+        'seller.submitted',
+        expect.objectContaining({ resubmitted: true }),
+      );
     });
 
     it('should reject editing a SUSPENDED seller profile with INVALID_SELLER_STATUS', async () => {

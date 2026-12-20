@@ -33,6 +33,23 @@ export function notificationLink(
       return sellerOrderId
         ? { href: `/seller/orders/${sellerOrderId}`, label: "Xử lý đơn hàng" }
         : null;
+    case "SELLER_ORDER_UPDATED":
+      return sellerOrderId
+        ? { href: `/seller/orders/${sellerOrderId}`, label: "Xem đơn hàng" }
+        : null;
+    // Admin: mở danh sách đã lọc sẵn hồ sơ hoặc giao dịch cần xử lý.
+    case "ADMIN_SELLER_PENDING": {
+      const storeName = value("storeName");
+      return storeName
+        ? { href: `/admin/sellers?q=${storeName}`, label: "Xem hồ sơ" }
+        : null;
+    }
+    case "ADMIN_REFUND_REQUIRED": {
+      const orderCode = value("orderCode");
+      return orderCode
+        ? { href: `/admin/payments?q=${orderCode}`, label: "Hoàn tiền" }
+        : null;
+    }
     // Người mua: mở đơn hàng, cuộn tới đúng kiện nếu thông báo nói về một kiện.
     case "ORDER_STATUS_CHANGED":
     case "PAYMENT_SUCCEEDED":

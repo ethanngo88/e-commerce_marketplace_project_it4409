@@ -91,6 +91,7 @@ export class SellerOrdersService {
   ): Promise<SellerOrderDto> {
     await this.transitions.run(
       { id: sellerOrderId, storeId },
+      'SELLER',
       (sellerOrder) => {
         const target = dto.status;
         if (target === SellerTargetOrderStatus.CANCELLED) {

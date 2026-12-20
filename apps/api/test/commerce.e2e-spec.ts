@@ -569,6 +569,106 @@ describe('Commerce API (T-16 .. T-20) Real-DB Integration (e2e)', () => {
       expect(paymentsAfterIpn[0].status).toBe(PaymentStatus.PAID);
     });
 
+    it('should tell the seller about an online order after payment, and the admins about the refund', async () => {
+      const ctx = await seedBaseScenario();
+      const [admin, bannedAdmin] = await Promise.all(
+        ['admin1@test.local', 'admin2@test.local'].map((email) =>
+          createTestUser(prisma, { email, roles: [Role.ADMIN] }),
+        ),
+      );
+      await prisma.user.update({
+        where: { id: bannedAdmin.id },
+        data: { status: 'BANNED' },
+      });
+      const http = () => request(app.getHttpServer());
+      const customerAuth = { Authorization: `Bearer ${ctx.customerToken}` };
+      const placeOrder = async () => {
+        const cart = await http()
+          .post('/api/cart/items')
+          .set(customerAuth)
+          .send({ variantId: ctx.variant1.id, quantity: 1 })
+          .expect(201);
+        const res = await http()
+          .post('/api/orders')
+          .set(customerAuth)
+          .send({
+            cartItemIds: [cart.body.data.groups[0].items[0].id],
+            addressId: ctx.address.id,
+            paymentMethod: PaymentMethod.VNPAY,
+          })
+          .expect(201);
+        return res.body.data.order;
+      };
+      const cancel = (orderId: string) =>
+        http()
+          .post(`/api/orders/${orderId}/cancel`)
+          .set(customerAuth)
+          .send({ reason: 'Đổi ý' })
+          .expect(200);
+      const received = async (userId: string) => {
+        await new Promise((r) => setTimeout(r, 200));
+        const rows = await prisma.notification.findMany({
+          where: { userId },
+          orderBy: { createdAt: 'asc' },
+          select: { type: true, data: true },
+        });
+        return rows;
+      };
+      const sellerId = ctx.seller1.user.id;
+
+      // Đơn chưa trả tiền rồi bị hủy: người bán không liên quan.
+      await cancel((await placeOrder()).id);
+      expect(await received(sellerId)).toEqual([]);
+
+      const order = await placeOrder();
+      expect(await received(sellerId)).toEqual([]);
+
+      // VNPay gửi IPN hai lần thì người bán vẫn chỉ nhận một thông báo.
+      for (let i = 0; i < 2; i++) {
+        await http()
+          .get('/api/payments/vnpay/ipn')
+          .query(makeSignedVnpayQuery(order.payment.id, order.total))
+          .expect(200);
+      }
+      const sellerOrderId = order.sellerOrders[0].id;
+      const newOrder = {
+        type: NotificationType.ORDER_NEW,
+        data: expect.objectContaining({ orderId: order.id, sellerOrderId }),
+      };
+      expect(await received(sellerId)).toEqual([newOrder]);
+      expect(await received(admin.id)).toEqual([]);
+
+      await cancel(order.id);
+      expect(await received(sellerId)).toEqual([
+        newOrder,
+        {
+          type: NotificationType.SELLER_ORDER_UPDATED,
+          data: expect.objectContaining({ sellerOrderId, status: 'CANCELLED' }),
+        },
+      ]);
+      expect(await received(admin.id)).toEqual([
+        {
+          type: NotificationType.ADMIN_REFUND_REQUIRED,
+          data: { orderId: order.id, orderCode: order.code },
+        },
+      ]);
+      expect(await received(bannedAdmin.id)).toEqual([]);
+
+      // Thông báo mở trang thanh toán đã lọc theo mã đơn.
+      const adminToken = await signAccessToken(jwt, admin, [Role.ADMIN]);
+      const payments = await http()
+        .get('/api/admin/payments')
+        .query({ q: order.code.toLowerCase() })
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+      expect(payments.body.data).toEqual([
+        expect.objectContaining({
+          orderCode: order.code,
+          status: PaymentStatus.REFUND_PENDING,
+        }),
+      ]);
+    });
+
     it('IT-11: should allow retry before expiry, expire overdue payments, cancel order and restore stock', async () => {
       const ctx = await seedBaseScenario();
       const cartRes = await request(app.getHttpServer())

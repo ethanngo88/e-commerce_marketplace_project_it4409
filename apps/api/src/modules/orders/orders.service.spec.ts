@@ -142,6 +142,7 @@ describe('OrdersService', () => {
     it('should cancel full order when all sellerOrders are PENDING and restore stock', async () => {
       prisma.order.findFirst.mockResolvedValueOnce({
         id: 'order-1',
+        code: 'ORD-1',
         customerId: userId,
         status: OrderStatus.PROCESSING,
         payments: [{ id: 'pay-1', status: PaymentStatus.PAID }],
@@ -150,12 +151,13 @@ describe('OrdersService', () => {
             id: 'so-1',
             code: 'ORD-1-1',
             status: SellerOrderStatus.PENDING,
-            store: { name: 'Store 1' },
+            store: { name: 'Store 1', seller: { userId: 'seller-1' } },
             items: [{ variantId: 'var-1', quantity: 2 }],
           },
         ],
       } as never);
       prisma.sellerOrder.updateMany.mockResolvedValue({ count: 1 });
+      prisma.payment.updateMany.mockResolvedValue({ count: 1 });
       prisma.order.updateMany.mockResolvedValue({ count: 1 });
       prisma.order.findFirst.mockResolvedValueOnce(
         makeOrderDetailRow({ status: OrderStatus.CANCELLED }) as never,
@@ -175,7 +177,47 @@ describe('OrdersService', () => {
       });
       expect(events.emit).toHaveBeenCalledWith(
         DomainEvent.SELLER_ORDER_STATUS_CHANGED,
-        expect.objectContaining({ status: SellerOrderStatus.CANCELLED }),
+        expect.objectContaining({
+          status: SellerOrderStatus.CANCELLED,
+          changedBy: 'CUSTOMER',
+          sellerUserId: 'seller-1',
+        }),
+      );
+      expect(events.emit).toHaveBeenCalledWith(
+        DomainEvent.PAYMENT_REFUND_REQUIRED,
+        { orderId: 'order-1', orderCode: 'ORD-1' },
+      );
+    });
+
+    it('should not involve the seller or an admin when an unpaid order is cancelled', async () => {
+      prisma.order.findFirst.mockResolvedValueOnce({
+        id: 'order-1',
+        code: 'ORD-1',
+        customerId: userId,
+        status: OrderStatus.PENDING_PAYMENT,
+        payments: [{ id: 'pay-1', status: PaymentStatus.PENDING }],
+        sellerOrders: [
+          {
+            id: 'so-1',
+            code: 'ORD-1-1',
+            status: SellerOrderStatus.PENDING,
+            store: { name: 'Store 1', seller: { userId: 'seller-1' } },
+            items: [{ variantId: 'var-1', quantity: 2 }],
+          },
+        ],
+      } as never);
+      prisma.sellerOrder.updateMany.mockResolvedValue({ count: 1 });
+      prisma.order.updateMany.mockResolvedValue({ count: 1 });
+      prisma.order.findFirst.mockResolvedValueOnce(
+        makeOrderDetailRow({ status: OrderStatus.CANCELLED }) as never,
+      );
+
+      await service.cancelOrder(userId, 'order-1', {});
+
+      expect(events.emit).toHaveBeenCalledTimes(1);
+      expect(events.emit).toHaveBeenCalledWith(
+        DomainEvent.SELLER_ORDER_STATUS_CHANGED,
+        expect.objectContaining({ sellerUserId: null }),
       );
     });
 
@@ -190,7 +232,7 @@ describe('OrdersService', () => {
             id: 'so-1',
             code: 'ORD-1-1',
             status: SellerOrderStatus.PENDING,
-            store: { name: 'Store 1' },
+            store: { name: 'Store 1', seller: { userId: 'seller-1' } },
             items: [{ variantId: 'var-1', quantity: 2 }],
           },
         ],

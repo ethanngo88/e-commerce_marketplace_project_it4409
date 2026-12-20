@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   DomainEvent,
+  PaymentRefundRequiredEvent,
   SellerOrderStatusChangedEvent,
 } from '../../common/events/domain-events';
 import { Paginated } from '../../common/pagination/paginated';
@@ -119,61 +120,76 @@ export class OrdersService {
   ): Promise<OrderDetailDto> {
     const reason = dto.reason ?? 'Khách hàng hủy đơn hàng';
 
-    const order = await this.prisma.$transaction(async (tx) => {
-      await lockOrder(tx, orderId);
-      const order = await tx.order.findFirst({
-        where: { id: orderId, customerId: userId },
-        select: {
-          id: true,
-          status: true,
-          payments: { select: { id: true, status: true, paidAt: true } },
-          sellerOrders: {
-            select: {
-              id: true,
-              code: true,
-              status: true,
-              store: { select: { name: true } },
-              items: { select: { variantId: true, quantity: true } },
+    const { order, refundRequired } = await this.prisma.$transaction(
+      async (tx) => {
+        await lockOrder(tx, orderId);
+        const order = await tx.order.findFirst({
+          where: { id: orderId, customerId: userId },
+          select: {
+            id: true,
+            code: true,
+            status: true,
+            payments: { select: { id: true, status: true, paidAt: true } },
+            sellerOrders: {
+              select: {
+                id: true,
+                code: true,
+                status: true,
+                store: {
+                  select: { name: true, seller: { select: { userId: true } } },
+                },
+                items: { select: { variantId: true, quantity: true } },
+              },
             },
           },
-        },
-      });
-      if (!order) {
-        throw orderNotFound();
-      }
+        });
+        if (!order) {
+          throw orderNotFound();
+        }
 
-      const now = new Date();
-      const cancelled = await tx.sellerOrder.updateMany({
-        where: { orderId, status: SellerOrderStatus.PENDING },
-        data: {
-          status: SellerOrderStatus.CANCELLED,
-          cancelReason: reason,
-          cancelledAt: now,
-        },
-      });
-      const closed = await tx.order.updateMany({
-        where: {
-          id: orderId,
-          status: { in: [OrderStatus.PENDING_PAYMENT, OrderStatus.PROCESSING] },
-        },
-        data: { status: OrderStatus.CANCELLED },
-      });
-      // Ném lỗi thì cả transaction được hủy, hai câu lệnh trên không để lại gì.
-      if (cancelled.count !== order.sellerOrders.length || closed.count !== 1) {
-        throw invalidTransition(
-          'Chỉ có thể hủy toàn bộ đơn hàng khi tất cả kiện hàng còn chờ xác nhận',
+        const now = new Date();
+        const cancelled = await tx.sellerOrder.updateMany({
+          where: { orderId, status: SellerOrderStatus.PENDING },
+          data: {
+            status: SellerOrderStatus.CANCELLED,
+            cancelReason: reason,
+            cancelledAt: now,
+          },
+        });
+        const closed = await tx.order.updateMany({
+          where: {
+            id: orderId,
+            status: {
+              in: [OrderStatus.PENDING_PAYMENT, OrderStatus.PROCESSING],
+            },
+          },
+          data: { status: OrderStatus.CANCELLED },
+        });
+        // Ném lỗi thì cả transaction được hủy, hai câu lệnh trên không để lại gì.
+        if (
+          cancelled.count !== order.sellerOrders.length ||
+          closed.count !== 1
+        ) {
+          throw invalidTransition(
+            'Chỉ có thể hủy toàn bộ đơn hàng khi tất cả kiện hàng còn chờ xác nhận',
+          );
+        }
+
+        await this.inventory.increaseMany(
+          tx,
+          order.sellerOrders.flatMap((so) => so.items),
         );
-      }
+        await releaseVoucherRedemptions(tx, orderId, now);
+        const refundRequired = await closePaymentsAfterCancel(
+          tx,
+          order,
+          OrderStatus.CANCELLED,
+        );
+        return { order, refundRequired };
+      },
+    );
 
-      await this.inventory.increaseMany(
-        tx,
-        order.sellerOrders.flatMap((so) => so.items),
-      );
-      await releaseVoucherRedemptions(tx, orderId, now);
-      await closePaymentsAfterCancel(tx, order, OrderStatus.CANCELLED);
-      return order;
-    });
-
+    const unpaid = order.status === OrderStatus.PENDING_PAYMENT;
     for (const so of order.sellerOrders) {
       this.events.emit(DomainEvent.SELLER_ORDER_STATUS_CHANGED, {
         orderId,
@@ -183,7 +199,15 @@ export class OrdersService {
         storeName: so.store.name,
         status: SellerOrderStatus.CANCELLED,
         reason,
+        changedBy: 'CUSTOMER',
+        sellerUserId: unpaid ? null : so.store.seller.userId,
       } satisfies SellerOrderStatusChangedEvent);
+    }
+    if (refundRequired) {
+      this.events.emit(DomainEvent.PAYMENT_REFUND_REQUIRED, {
+        orderId,
+        orderCode: order.code,
+      } satisfies PaymentRefundRequiredEvent);
     }
     return this.getCustomerOrder(userId, orderId);
   }
@@ -196,6 +220,7 @@ export class OrdersService {
   ): Promise<OrderDetailDto> {
     await this.transitions.run(
       { id: sellerOrderId, orderId, order: { customerId: userId } },
+      'CUSTOMER',
       ({ status, order }) => {
         if (order.status === OrderStatus.PENDING_PAYMENT) {
           throw invalidTransition(
@@ -223,6 +248,7 @@ export class OrdersService {
   ): Promise<OrderDetailDto> {
     await this.transitions.run(
       { id: sellerOrderId, orderId, order: { customerId: userId } },
+      'CUSTOMER',
       ({ status }) => {
         if (status !== SellerOrderStatus.DELIVERED) {
           throw invalidTransition(
