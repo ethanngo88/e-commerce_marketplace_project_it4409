@@ -164,7 +164,16 @@ Ngoài các mục ở phần 3:
 
 | Rủi ro | Mức | Hướng xử lý |
 |--------|-----|-------------|
-| Không khóa tài khoản khi bị dò mật khẩu từ nhiều IP; chỉ giới hạn 10 lần/phút/IP | Trung bình | Đếm số lần sai theo email trong Redis, bắt chờ tăng dần |
 | Chưa có xác minh email và quên mật khẩu (FR-AUTH-07, giai đoạn mở rộng) | Trung bình | Cần dịch vụ gửi email |
 | Sau khi đổi mật khẩu, access token cũ còn dùng được tối đa 15 phút (refresh token bị thu hồi ngay) | Thấp | Thêm phiên bản token vào payload nếu cần thu hồi tức thì |
-| Rate limit đếm trong bộ nhớ của từng tiến trình | Thấp | Chuyển sang Redis khi chạy nhiều bản API |
+| Rate limit và số lần sai mật khẩu đếm trong bộ nhớ của từng tiến trình | Thấp | Chuyển sang Redis khi chạy nhiều bản API |
+| Người khác cố tình nhập sai 10 lần thì chủ tài khoản phải chờ tối đa 15 phút mới đăng nhập được | Thấp | Chấp nhận: phiên đang mở không bị ảnh hưởng |
+
+### 6.4 Bổ sung ngày 20/12/2026, trước khi đưa lên Internet
+
+| Mã | Vấn đề | Mức | Cách sửa |
+|----|--------|-----|----------|
+| BUG-020 | Dò mật khẩu từ nhiều IP không bị chặn, chỉ giới hạn 10 lần/phút/IP | Trung bình | `LoginAttemptsService`: sai 10 lần trong 15 phút với một email thì email đó phải chờ, email không tồn tại cũng bị đếm |
+| BUG-021 | Seed nhận mật khẩu mẫu trong `.env.example` (file công khai) cho cả database dùng chung như Supabase, kể cả tài khoản Admin | Cao | Seed từ chối mật khẩu mẫu khi `NODE_ENV=production` hoặc database không nằm trên máy này; thêm lệnh đổi mật khẩu các tài khoản đã tạo (doc 09 mục 5.3) |
+
+Khi web và API là hai dịch vụ công khai riêng (Render), API chỉ tin IP của khách do web chuyển tới khi request kèm đúng `PROXY_SHARED_SECRET`. Hai header `X-Visitor-IP` và `X-Proxy-Secret` luôn bị gỡ: khách gửi thẳng tới web thì web bỏ, gửi thẳng tới API thì API bỏ (`visitor-ip.ts`, có unit test và integration test).

@@ -47,6 +47,15 @@ export class EnvironmentVariables {
   TRUST_PROXY_HOPS: number = 0;
 
   /**
+   * Khóa chung với web khi web và API là hai dịch vụ công khai riêng (Render): chỉ request
+   * có khóa này mới được chuyển IP của khách qua header X-Visitor-IP.
+   */
+  @IsString()
+  @MinLength(32)
+  @IsOptional()
+  PROXY_SHARED_SECRET?: string;
+
+  /**
    * Rate limit theo IP trong 60 giây (NFR-06). Chỉ nâng khi chạy E2E: mọi request
    * của trình duyệt test đi qua cùng một IP (gateway Docker).
    */
@@ -66,6 +75,17 @@ export class EnvironmentVariables {
   @IsString()
   @IsNotEmpty()
   DATABASE_URL!: string;
+
+  /**
+   * Số kết nối tối đa tới PostgreSQL của một tiến trình API. Session pooler của Supabase
+   * mặc định chỉ nhận 15 kết nối cho tất cả tiến trình, kể cả bản cũ và bản mới cùng chạy
+   * lúc triển khai, nên phải hạ xuống khi dùng Supabase.
+   */
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @IsOptional()
+  DATABASE_POOL_MAX: number = 10;
 
   @IsString()
   @IsOptional()

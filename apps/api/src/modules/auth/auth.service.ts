@@ -9,6 +9,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { UserProfileDto } from './dto/auth-response.dto';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
+import { LoginAttemptsService } from './login-attempts.service';
 import {
   invalidRefreshToken,
   IssuedRefreshToken,
@@ -47,6 +48,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly tokens: TokenService,
+    private readonly loginAttempts: LoginAttemptsService,
     config: ConfigService,
   ) {
     this.bcryptRounds = config.get<number>('BCRYPT_ROUNDS', 10);
@@ -101,6 +103,7 @@ export class AuthService {
 
   /** UC-02. Sai email hay sai mật khẩu đều trả cùng một lỗi (doc 05 mục 3). */
   async login(dto: LoginDto): Promise<AuthSession> {
+    this.loginAttempts.begin(dto.email);
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email },
       select: { ...USER_SELECT, passwordHash: true },
@@ -117,6 +120,7 @@ export class AuthService {
         HttpStatus.UNAUTHORIZED,
       );
     }
+    this.loginAttempts.succeed(dto.email);
     // Kiểm tra sau mật khẩu, để người không biết mật khẩu không dò được tài khoản nào bị khóa.
     if (user.status === UserStatus.BANNED) {
       throw new AppException(
@@ -126,6 +130,7 @@ export class AuthService {
       );
     }
 
+    await this.tokens.deleteExpired(user.id);
     return this.startSession(user);
   }
 

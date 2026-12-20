@@ -127,16 +127,16 @@ Kết quả T-09: seed chạy hai lần không tạo trùng; 34 sản phẩm `AC
 
 **E5 và E6 chưa giải quyết xong.** Ngày 25/11 đã clone repo vào `~/projects/it4409`, nhưng lỗi E6 lại xuất hiện khi chạy CI của T-10 trên bản clone này. Chưa xác định nguyên nhân của lần sau.
 
-## 6. Còn mở (tính đến 25/11/2026)
+## 6. Các mục từng để mở (cập nhật 20/12/2026)
 
-| # | Vấn đề | Đề xuất | Người làm gợi ý |
-|---|--------|---------|-----------------|
-| O1 | Lỗi Prisma chưa được exception filter xử lý, ví dụ trùng unique (`P2002`) trả 500. Riêng đăng ký email đã xử lý trong `AuthService` (T-10) | Ánh xạ `P2002` sang 409, `P2025` sang 404 trong filter, trước khi làm T-11 đến T-13 | M3 |
-| O2 | Chuỗi mẫu `JWT_ACCESS_SECRET` trong `.env.example` đủ 32 ký tự nên vẫn được chấp nhận, kể cả production | Từ chối chuỗi mẫu khi `NODE_ENV=production` | M3 |
-| O3 | Seed không chạy được trên image production (không có `tsx`), xem doc 09 mục 6.3 | Chốt cách seed production trong T-34 | M1 |
-| O4 | CI không có PostgreSQL nên migration và seed không được CI kiểm tra; `docker compose up` không tự chạy migration | Thêm service PostgreSQL vào CI trước T-29; ghi rõ bước migrate | M1 |
-| O5 | T-05 chưa đạt: `CODEOWNERS` còn là comment; branch protection chưa bật (kiểm tra ngày 24/11); ba nhánh ngày 25/11 được merge thẳng vào `develop`, không qua PR | Điền username, bật protection, mọi thay đổi đi qua PR | M1 |
-| O6 | `README.md` gốc vẫn ghi repo "chỉ là bộ khung" | Cập nhật trạng thái | M1 |
-| O7 | `TRUST_PROXY_HOPS` mới kiểm tra bằng test, chưa thử sau Caddy thật; request server-side của Next.js dùng chung một IP | Kiểm tra khi triển khai thử | M1, M2 |
-| O8 | `typescript` vẫn nằm trong image production do là optional peer dependency của `@prisma/client` | Chấp nhận, hoặc xem lại ở T-34 | M1 |
-| O9 | Bản kiểm tra ở máy trên `develop` đã merge dừng giữa unit test, nên seed chưa được chạy trên code đã merge | Chạy `migrate deploy` và `db seed` trên database trống | M4 |
+| # | Vấn đề | Trạng thái |
+|---|--------|------------|
+| O1 | Lỗi Prisma chưa được exception filter xử lý, ví dụ trùng unique (`P2002`) trả 500 | Xong: `http-exception.filter.ts` và từng service trả 409, 404 |
+| O2 | Chuỗi mẫu `JWT_ACCESS_SECRET` trong `.env.example` được chấp nhận kể cả ở production | Xong: production từ chối chuỗi mẫu. Mật khẩu mẫu của seed cũng bị từ chối khi database không nằm trên máy này |
+| O3 | Seed không chạy được trên image production | Xong: service `seed` trong `docker-compose.prod.yml` (doc 09 mục 6.3) |
+| O4 | CI không có PostgreSQL nên migration và seed không được kiểm tra | Xong: job Backend chạy migration, seed hai lần và integration test trên PostgreSQL |
+| O5 | `CODEOWNERS` còn là comment; branch protection chưa bật | Branch protection đã bật cho `main` và `develop`. `CODEOWNERS` chờ username GitHub của từng thành viên |
+| O6 | `README.md` gốc vẫn ghi repo "chỉ là bộ khung" | Xong |
+| O7 | `TRUST_PROXY_HOPS` chưa thử sau Caddy thật; request server-side của Next.js dùng chung một IP | Xong: đã thử sau Caddy; web chuyển IP của khách sang API (doc 19 mục 6.2, doc 09 mục 6.6) |
+| O8 | `typescript` nằm trong image production do là peer dependency của `@prisma/client` | Chấp nhận |
+| O9 | Seed chưa được chạy trên code đã merge | Xong, CI chạy ở mỗi PR |

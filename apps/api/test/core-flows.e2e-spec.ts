@@ -6,6 +6,7 @@ import { AppModule } from '../src/app.module';
 import { Role } from '../src/common/auth/auth-user';
 import { NotificationType } from '../src/common/events/domain-events';
 import { ProductStatus, SellerStatus } from '../src/generated/prisma/client';
+import { ROTATION_GRACE_MS } from '../src/modules/auth/token.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { configureApp } from '../src/setup-app';
 import { CloudinaryService } from '../src/upload/cloudinary.service';
@@ -61,7 +62,11 @@ describe('Core flows (T-29: IT-01..IT-05, IT-18..IT-20) Real-DB Integration (e2e
   let prisma: PrismaService;
   let jwt: JwtService;
 
+  const authThrottleLimit = process.env.AUTH_THROTTLE_LIMIT;
+
   beforeAll(async () => {
+    // Mọi request của test đi từ một IP; giới hạn theo IP được kiểm tra ở app.e2e-spec.
+    process.env.AUTH_THROTTLE_LIMIT = '1000';
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     })
@@ -78,6 +83,11 @@ describe('Core flows (T-29: IT-01..IT-05, IT-18..IT-20) Real-DB Integration (e2e
   });
 
   afterAll(async () => {
+    if (authThrottleLimit === undefined) {
+      delete process.env.AUTH_THROTTLE_LIMIT;
+    } else {
+      process.env.AUTH_THROTTLE_LIMIT = authThrottleLimit;
+    }
     if (prisma) {
       await cleanCommerceDatabase(prisma);
     }
@@ -172,7 +182,11 @@ describe('Core flows (T-29: IT-01..IT-05, IT-18..IT-20) Real-DB Integration (e2e
         .expect(200);
       const currentCookie = refreshCookieFrom(first);
 
-      // Kẻ gian dùng lại cookie cũ đã bị xoay vòng.
+      // Kẻ gian dùng lại cookie cũ đã bị xoay vòng từ lâu.
+      await prisma.refreshToken.updateMany({
+        where: { userId: user.id, revokedAt: { not: null } },
+        data: { revokedAt: new Date(Date.now() - ROTATION_GRACE_MS - 1000) },
+      });
       await http()
         .post('/api/auth/refresh')
         .set('Cookie', user.cookie)
@@ -187,6 +201,52 @@ describe('Core flows (T-29: IT-01..IT-05, IT-18..IT-20) Real-DB Integration (e2e
         where: { userId: user.id, revokedAt: null },
       });
       expect(active).toBe(0);
+    });
+
+    it('should keep the user signed in when several tabs refresh at the same time', async () => {
+      const user = await registerUser('it01-tabs@test.local');
+
+      const tabs = await Promise.all(
+        [1, 2, 3, 4].map(() =>
+          http()
+            .post('/api/auth/refresh')
+            .set('Cookie', user.cookie)
+            .expect(200),
+        ),
+      );
+
+      const cookies = new Set(tabs.map(refreshCookieFrom));
+      expect(cookies.size).toBe(1);
+      const [cookie] = cookies;
+      await http().post('/api/auth/refresh').set('Cookie', cookie).expect(200);
+      const active = await prisma.refreshToken.count({
+        where: { userId: user.id, revokedAt: null },
+      });
+      expect(active).toBe(1);
+
+      // Đăng xuất thì khoảng ân hạn không cứu được token nào trong chuỗi.
+      await prisma.refreshToken.updateMany({
+        where: { userId: user.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      await http()
+        .post('/api/auth/refresh')
+        .set('Cookie', user.cookie)
+        .expect(401);
+    });
+
+    it('should make an account wait after 10 wrong passwords, even with the right one', async () => {
+      await registerUser('it01-lock@test.local');
+      const login = (password: string) =>
+        http()
+          .post('/api/auth/login')
+          .send({ email: 'it01-lock@test.local', password });
+
+      for (let i = 0; i < 10; i++) {
+        await login(`saimatkhau${i}`).expect(401);
+      }
+      const locked = await login(TEST_PASSWORD).expect(429);
+      expect(locked.body.error.message).toContain('thử lại sau 15 phút');
     });
 
     it('should reject a wrong password with INVALID_CREDENTIALS and a duplicate email with 409', async () => {

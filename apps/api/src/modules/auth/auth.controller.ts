@@ -90,6 +90,10 @@ export class AuthController {
   @ApiResponse({ status: 200, type: AuthResponseDto })
   @ApiResponse({ status: 401, description: 'INVALID_CREDENTIALS' })
   @ApiResponse({ status: 403, description: 'ACCOUNT_BANNED' })
+  @ApiResponse({
+    status: 429,
+    description: 'TOO_MANY_REQUESTS: sai mật khẩu 10 lần trong 15 phút',
+  })
   async login(
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) res: Response,

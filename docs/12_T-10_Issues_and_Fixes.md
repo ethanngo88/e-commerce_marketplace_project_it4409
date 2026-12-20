@@ -92,10 +92,10 @@
 
 ## 4. Hạn chế đã biết (chuyển tiếp sang task liên quan)
 
-Các giới hạn thiết kế đã ghi nhận trong [doc 11](11_T-10_Auth_Implementation.md) mục 9 không phải lỗi chặn T-10 và sẽ xử lý đúng nơi sở hữu:
-- **Giới hạn 72 byte của `bcrypt`:** mật khẩu tiếng Việt có dấu có thể vượt 72 byte dù < 72 ký tự → cần kiểm tra theo `Buffer.byteLength(password, 'utf8') <= 72` khi làm đổi mật khẩu ở **T-11** (và đồng bộ lại DTO đăng ký).
-- **Hai tab cùng gọi `/auth/refresh` song song:** xem xét đồng bộ refresh ở frontend (**T-23**) hoặc thêm khoảng ân hạn ngắn cho token vừa xoay.
-- **Dọn bản ghi `refresh_tokens` hết hạn / đã thu hồi:** bổ sung tác vụ dọn định kỳ ở giai đoạn vận hành (**T-34**).
+Các giới hạn thiết kế đã ghi nhận trong [doc 11](11_T-10_Auth_Implementation.md) mục 9 không phải lỗi chặn T-10. Đến 20/12/2026 cả ba đã được xử lý:
+- **Giới hạn 72 byte của `bcrypt`:** mật khẩu tiếng Việt có dấu có thể vượt 72 byte dù < 72 ký tự → đăng ký và đổi mật khẩu kiểm tra theo byte (`MaxUtf8Bytes`).
+- **Hai tab cùng gọi `/auth/refresh` song song:** token vừa xoay có khoảng ân hạn 30 giây.
+- **Dọn bản ghi `refresh_tokens` hết hạn / đã thu hồi:** token hết hạn của user được xóa khi user đăng nhập.
 
 ---
 

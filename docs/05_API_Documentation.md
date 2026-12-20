@@ -171,8 +171,9 @@ Các quy tắc khác:
 
 - **Mặc định cần đăng nhập.** Mọi endpoint của API đều cần access token, trừ endpoint ghi Auth là Public. Thiếu, sai hoặc hết hạn token trả 401 `UNAUTHORIZED`; frontend khi đó gọi `/api/auth/refresh` rồi thử lại.
 - **Rate limit:** `register` và `login` tối đa 10 request mỗi phút trên một IP, vượt thì trả 429 `TOO_MANY_REQUESTS`.
+- **Giới hạn theo tài khoản:** sai mật khẩu 10 lần trong 15 phút với cùng một email thì `login` trả 429 `TOO_MANY_REQUESTS` kèm số phút phải chờ, kể cả khi lần thử tiếp theo đúng mật khẩu. Email không tồn tại cũng bị đếm như vậy, nên không dùng cách này để dò email được. Đăng nhập đúng thì xóa bộ đếm.
 - **Cookie `refreshToken`:** `HttpOnly`, `SameSite=Lax`, `Path=/api/auth`, `Secure` ở production, hết hạn sau `REFRESH_TOKEN_EXPIRES_DAYS` ngày. Frontend gọi API với `credentials: "include"` để trình duyệt gửi kèm cookie.
-- **Refresh token chỉ dùng được một lần.** Gửi lại một token đã bị thu hồi (đã dùng để refresh hoặc đã logout) bị coi là token bị lộ: mọi phiên của tài khoản đó bị thu hồi. Tài khoản BANNED cũng không refresh được. Mọi lần refresh thất bại trả 401 `INVALID_REFRESH_TOKEN` và xóa cookie.
+- **Refresh token chỉ dùng được một lần.** Gửi lại một token đã bị thu hồi (đã dùng để refresh hoặc đã logout) bị coi là token bị lộ: mọi phiên của tài khoản đó bị thu hồi. Ngoại lệ: trong 30 giây sau khi token được xoay, gửi lại nó nhận được đúng token kế tiếp, để nhiều tab refresh cùng lúc không bị đăng xuất. Tài khoản BANNED cũng không refresh được. Mọi lần refresh thất bại trả 401 `INVALID_REFRESH_TOKEN` và xóa cookie.
 - **Role trong access token** là role tại lúc cấp token. Khi role thay đổi, ví dụ seller vừa được duyệt, frontend gọi refresh để nhận token có role mới. `GET /api/auth/me` luôn trả role hiện tại trong database.
 
 ## 4. User Management
@@ -552,6 +553,18 @@ Tên người đánh giá được che bớt khi hiển thị công khai.
 
 Giá trị `type`: `SELLER_APPROVED`, `SELLER_REJECTED`, `ORDER_NEW`, `ORDER_STATUS_CHANGED`, `PAYMENT_SUCCEEDED`, `PAYMENT_FAILED`, `PAYMENT_REFUNDED`, `STORE_NEW_PRODUCT`, `SYSTEM_ANNOUNCEMENT`.
 
+Trang mà frontend mở khi bấm vào thông báo, và các trường của `data` được dùng:
+
+| `type` | Trang mở ra | Trường trong `data` |
+|--------|-------------|---------------------|
+| `ORDER_NEW` | `/seller/orders/:sellerOrderId` | `sellerOrderId` |
+| `ORDER_STATUS_CHANGED` | `/orders/:orderId`, cuộn tới đúng kiện hàng | `orderId`, `sellerOrderId` |
+| `PAYMENT_SUCCEEDED`, `PAYMENT_FAILED`, `PAYMENT_REFUNDED` | `/orders/:orderId` | `orderId` |
+| `SELLER_APPROVED` | `/seller` | – |
+| `SELLER_REJECTED` | `/seller/register` | – |
+| `STORE_NEW_PRODUCT` | `/products/:productSlug` | `productSlug` |
+| `SYSTEM_ANNOUNCEMENT` | `link` nếu Admin có nhập | `link` |
+
 `STORE_NEW_PRODUCT` gửi cho mọi người theo dõi khi Seller đăng bán (ACTIVE) một sản phẩm lần đầu; ẩn rồi đăng bán lại không gửi nữa. `data`: `{ productId, productSlug, storeId, storeSlug }`, frontend bấm vào thì mở `/products/:productSlug`.
 
 `SYSTEM_ANNOUNCEMENT` là thông báo hệ thống Admin gửi (mục 14.8). `data`: `{ announcementId, link }`; `link` là đường dẫn nội bộ hoặc `null`, frontend kiểm tra lại bằng `getSafeRedirect` trước khi mở.
@@ -660,7 +673,7 @@ Trang chủ không gọi được `GET /api/banners` thì dùng 4 banner mặc �
 | GET | `/api/admin/reports/orders.csv` | Mỗi dòng một seller order đặt trong khoảng ngày | `from?`, `to?`, `status?` (`SellerOrderStatus`) | 200 file CSV | 400 `VALIDATION_ERROR` |
 | GET | `/api/admin/reports/revenue.csv` | Doanh thu theo ngày, có cả ngày bằng 0, dòng cuối là tổng | `from?`, `to?` | 200 file CSV | 400 `VALIDATION_ERROR` |
 
-- Thiếu `from`/`to` thì lấy 30 ngày gần nhất; mỗi lần tối đa 366 ngày. Ngày tính theo UTC, doanh thu tính như mục 14.5.
+- Thiếu `from`/`to` thì lấy 30 ngày gần nhất; mỗi lần tối đa 366 ngày. Ngày tính theo giờ Việt Nam (UTC+7), doanh thu tính như mục 14.5.
 - Báo cáo đơn hàng tối đa 50.000 dòng; vượt thì trả 400 và yêu cầu thu hẹp khoảng ngày.
 - Response không bọc `{ success, data }`: `Content-Type: text/csv; charset=utf-8`, `Content-Disposition: attachment; filename="..."` (CORS cho frontend đọc header này), `Cache-Control: no-store`. Lỗi vẫn trả JSON như mục 1.5.
 - File có BOM UTF-8 để Excel đọc đúng tiếng Việt, xuống dòng CRLF, chuỗi luôn đặt trong ngoặc kép. Ô bắt đầu bằng `=`, `+`, `-`, `@`, tab hoặc CR được thêm `'` phía trước để Excel không chạy như công thức (chống CSV injection).

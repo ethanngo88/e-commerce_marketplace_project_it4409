@@ -13,7 +13,9 @@ import {
 import {
   api,
   ApiError,
+  endSession,
   getAccessToken,
+  mayHaveSession,
   onSessionExpire,
   refreshAccessToken,
   setAccessToken,
@@ -62,7 +64,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     async function restoreSession() {
       try {
         if (!getAccessToken()) {
-          const refreshed = await refreshAccessToken();
+          const refreshed = mayHaveSession() && (await refreshAccessToken());
           if (!refreshed) {
             if (active) {
               setUser(null);
@@ -123,7 +125,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       // không phải admin lại nằm trong bộ nhớ.
       setAccessToken(res.accessToken);
       await api.post("/auth/logout").catch(() => undefined);
-      setAccessToken(null);
+      endSession();
       throw new ApiError(
         403,
         "FORBIDDEN",
@@ -143,7 +145,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Bỏ qua lỗi mạng khi đăng xuất cục bộ
     } finally {
-      setAccessToken(null);
+      endSession();
       queryClient.clear();
       setUser(null);
       setStatus("unauthenticated");

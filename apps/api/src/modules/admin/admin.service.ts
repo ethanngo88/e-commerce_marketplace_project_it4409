@@ -5,6 +5,7 @@ import { AppException, ErrorCode } from '../../common/errors/error-codes';
 import { DomainEvent } from '../../common/events/domain-events';
 import { Paginated } from '../../common/pagination/paginated';
 import { statusLabel } from '../../common/utils/status-label';
+import { VN_TIME_ZONE } from '../../common/utils/vn-day';
 import { findIdsIgnoringAccents } from '../../common/utils/text-search';
 import {
   OrderStatus,
@@ -1219,7 +1220,7 @@ export class AdminService {
       }>
     >(Prisma.sql`
       SELECT
-        to_char(completed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS date,
+        to_char(completed_at AT TIME ZONE ${VN_TIME_ZONE}, 'YYYY-MM-DD') AS date,
         COALESCE(SUM(total + platform_discount), 0)::bigint AS revenue,
         COUNT(*)::bigint AS order_count
       FROM seller_orders

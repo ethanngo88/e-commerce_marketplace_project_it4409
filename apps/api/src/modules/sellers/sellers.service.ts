@@ -3,6 +3,11 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Role } from '../../common/auth/auth-user';
 import { AppException, ErrorCode } from '../../common/errors/error-codes';
 import { appendSlugSuffix, slugify } from '../../common/utils/slugify';
+import {
+  endOfVnDay,
+  startOfVnDay,
+  VN_TIME_ZONE,
+} from '../../common/utils/vn-day';
 import { Prisma, SellerStatus } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CloudinaryService } from '../../upload/cloudinary.service';
@@ -471,7 +476,7 @@ export class SellersService {
       }>
     >(Prisma.sql`
       SELECT
-        to_char(completed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS date,
+        to_char(completed_at AT TIME ZONE ${VN_TIME_ZONE}, 'YYYY-MM-DD') AS date,
         COALESCE(SUM(total + platform_discount), 0)::bigint AS revenue,
         COUNT(*)::bigint AS order_count
       FROM seller_orders
@@ -587,13 +592,13 @@ export function resolveDateRange(
 
 function parseStartOfDay(input: string): Date {
   return /^\d{4}-\d{2}-\d{2}$/.test(input)
-    ? new Date(`${input}T00:00:00.000Z`)
+    ? startOfVnDay(input)
     : new Date(input);
 }
 
 function parseEndOfDay(input: string): Date {
   return /^\d{4}-\d{2}-\d{2}$/.test(input)
-    ? new Date(`${input}T23:59:59.999Z`)
+    ? endOfVnDay(input)
     : new Date(input);
 }
 

@@ -101,7 +101,7 @@ flowchart LR
 | | `GET` | `/api/admin/payments` | Danh sách giao dịch thanh toán, lọc theo `status` |
 | | `PATCH` | `/api/admin/payments/:id/refund` | Xác nhận hoàn tiền thủ công `REFUND_PENDING → REFUNDED` (trạng thái khác → `409 INVALID_STATUS_TRANSITION`, `404 PAYMENT_NOT_FOUND`), lưu `refundNote` & `refundedAt` vào `providerPayload` |
 | **14.5 Stats** | `GET` | `/api/admin/stats/overview` | Trả `{ userCount, sellerCount, pendingSellerCount, productCount, orderCount, revenue }` (doanh thu chỉ tính `seller_orders.status = COMPLETED`); **cache Redis khóa `admin:stats:overview` TTL 300s (5 phút)**, fail-open khi Redis tắt |
-| | `GET` | `/api/admin/stats/revenue` | Doanh thu & số đơn `COMPLETED` theo ngày (`YYYY-MM-DD` UTC), tối đa **90 ngày** (`Prisma.sql` tham số hóa) |
+| | `GET` | `/api/admin/stats/revenue` | Doanh thu & số đơn `COMPLETED` theo ngày (`YYYY-MM-DD`, giờ Việt Nam), tối đa **90 ngày** (`Prisma.sql` tham số hóa) |
 | | `GET` | `/api/admin/stats/top-stores` | Top cửa hàng doanh thu cao nhất (mặc định 5, tối đa 50) từ đơn `COMPLETED` |
 
 ---

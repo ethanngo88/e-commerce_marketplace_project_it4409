@@ -82,6 +82,8 @@ Trước đây `notFound()` ở trang sản phẩm/cửa hàng rơi vào trang 4
 
 ## 3. Bốn điểm lệch giữa tài liệu và mã nguồn, cần nhóm quyết định
 
+Cập nhật 20/12/2026: điểm 1 và 2 đã xong, doc 03 mục 7 được sửa theo mã nguồn. Điểm 3 và 4 giữ nguyên như đề xuất.
+
 | # | [Doc 03](03_System_Architecture.md) mục 7 ghi | Thực tế | Đề xuất |
 |---|---|---|---|
 | 1 | "Bảo vệ route: `middleware.ts` kiểm tra sự tồn tại của cookie để chuyển hướng sớm" | Không có `middleware.ts`. Cookie `refreshToken` được backend đặt với `path=/api/auth` (xem `apps/api/src/modules/auth/refresh-cookie.ts`), nên trình duyệt **không gửi cookie đó** cho các request tới `/account`, `/orders`, `/seller`… của frontend. Middleware không có gì để đọc. Việc chặn route đang do client làm: `AccountShell`, `SellerShellLayout`, `AdminAuthProvider`, trang `/cart`, `/checkout` cùng chuyển hướng về `/login?redirect=…`; quyền thật vẫn do backend quyết định. | Giữ nguyên cách làm hiện tại (an toàn hơn vì cookie bị giới hạn path) và sửa doc 03 mục 7 cho khớp. Nếu vẫn muốn chuyển hướng sớm phía server thì phải mở rộng path của cookie, tức giảm mức an toàn — không nên làm trước khi nộp. |
