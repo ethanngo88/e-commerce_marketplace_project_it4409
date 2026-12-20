@@ -43,16 +43,19 @@ jobs:
 
       # Secret chỉ dùng cho lần chạy này. Khóa VNPay là giá trị giả: lần quét này không
       # thanh toán và không gọi ra VNPay.
+      # Domain phải có dấu chấm: ZAP chạy trên Java, mà Java không gửi tên máy chủ (SNI) khi
+      # bắt tay TLS với "localhost", nên Caddy không biết chọn chứng chỉ nào và từ chối.
       - name: Create throwaway production .env
         run: |
+          echo "127.0.0.1 shop.localhost" | sudo tee -a /etc/hosts
           {
-            echo "SITE_DOMAIN=localhost"
+            echo "SITE_DOMAIN=shop.localhost"
             echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
             echo "JWT_ACCESS_SECRET=$(openssl rand -hex 32)"
             echo "VNPAY_TMN_CODE=CITEST00"
             echo "VNPAY_HASH_SECRET=$(openssl rand -hex 16)"
-            echo "VNPAY_PAYMENT_URL=https://localhost/fake-vnpay"
-            echo "VNPAY_API_URL=https://localhost/fake-vnpay-api"
+            echo "VNPAY_PAYMENT_URL=https://shop.localhost/fake-vnpay"
+            echo "VNPAY_API_URL=https://shop.localhost/fake-vnpay-api"
             echo "SEED_ADMIN_EMAIL=admin@example.com"
             echo "SEED_ADMIN_PASSWORD=Admin$(openssl rand -hex 10)9"
             echo "THROTTLE_LIMIT=10000"
@@ -63,18 +66,18 @@ jobs:
           docker compose -f docker-compose.prod.yml up -d --build --wait
           docker compose -f docker-compose.prod.yml run --rm seed
 
-      # Caddy cấp chứng chỉ tự ký cho localhost, nên bỏ kiểm tra chứng chỉ khi gọi thử.
+      # Caddy cấp chứng chỉ tự ký cho domain .localhost, nên bỏ kiểm tra chứng chỉ khi gọi thử.
       - name: Smoke test
         run: |
-          curl -fsk https://localhost/api/health
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost/)" = 308
-          test "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost/api/docs)" = 404
+          curl -fsk https://shop.localhost/api/health
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://shop.localhost/)" = 308
+          test "$(curl -sk -o /dev/null -w '%{http_code}' https://shop.localhost/api/docs)" = 404
 
       - name: ZAP baseline scan
         run: |
           mkdir -p zap && chmod 777 zap
-          docker run --rm --network host -v "$PWD/zap:/zap/wrk" ghcr.io/zaproxy/zaproxy:stable \
-            zap-baseline.py -t https://localhost -m 3 -I -r report.html -J report.json -w report.md
+          docker run --rm --network host --add-host shop.localhost:127.0.0.1 -v "$PWD/zap:/zap/wrk" ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t https://shop.localhost -m 3 -I -r report.html -J report.json -w report.md
           cat zap/report.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload ZAP report
