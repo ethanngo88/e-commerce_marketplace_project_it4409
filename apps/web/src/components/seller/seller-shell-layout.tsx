@@ -35,7 +35,7 @@ import {
 } from "@/components/dashboard/dashboard-shell";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/auth-context";
-import { api, ApiError, refreshAccessToken } from "@/lib/api";
+import { api, ApiError, errorMessage, refreshAccessToken } from "@/lib/api";
 import type { SellerStatsOverview, SellerWithStore } from "@/types/seller";
 
 interface SellerProfileContextValue {
@@ -147,9 +147,7 @@ function SellerShellContent({ children }: { children: ReactNode }) {
           state: "error",
           profile: null,
           error:
-            error instanceof ApiError
-              ? error.message
-              : "Không thể xác minh tài khoản người bán",
+            errorMessage(error, "Không thể xác minh tài khoản người bán"),
         });
       }
     }
