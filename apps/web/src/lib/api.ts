@@ -54,9 +54,42 @@ let accessToken: string | null = null;
 let onSessionExpired: (() => void) | null = null;
 let refreshing: Promise<boolean> | null = null;
 
-/** Gọi sau khi đăng nhập, đăng ký hoặc đăng xuất (`null`). */
+/**
+ * Trình duyệt này có thể đang giữ phiên đăng nhập hay không. Cookie refresh là httpOnly
+ * nên trang không đọc được; dấu này tránh việc mỗi lượt xem của khách chưa đăng nhập đều
+ * gọi `/auth/refresh` rồi nhận lỗi 401. Nó không phải thông tin bí mật và không cấp quyền
+ * gì. Chưa có dấu (lần đầu, hoặc trình duyệt chặn lưu trữ) thì vẫn thử refresh như thường.
+ */
+const SESSION_MARK_KEY = "marketplace.session";
+
+function markSession(present: boolean): void {
+  try {
+    window.localStorage.setItem(SESSION_MARK_KEY, present ? "1" : "0");
+  } catch {
+    // Trình duyệt chặn lưu trữ: lần sau thử refresh như bình thường.
+  }
+}
+
+export function mayHaveSession(): boolean {
+  try {
+    return window.localStorage.getItem(SESSION_MARK_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+/** Gọi khi người dùng chủ động đăng xuất. */
+export function endSession(): void {
+  accessToken = null;
+  markSession(false);
+}
+
+/** Gọi sau khi đăng nhập, đăng ký (có token), hoặc khi token không dùng được (`null`). */
 export function setAccessToken(token: string | null): void {
   accessToken = token;
+  if (token) {
+    markSession(true);
+  }
 }
 
 export function getAccessToken(): string | null {
@@ -91,9 +124,13 @@ export function refreshAccessToken(): Promise<boolean> {
         accessToken: string;
       }> | null;
       if (!response.ok || !body?.success) {
+        // Chỉ 401 mới chắc chắn là không có phiên; lỗi mạng hay 5xx thì lần sau thử lại.
+        if (response.status === 401) {
+          markSession(false);
+        }
         return false;
       }
-      accessToken = body.data.accessToken;
+      setAccessToken(body.data.accessToken);
       return true;
     } catch {
       return false;
