@@ -59,6 +59,8 @@ Trình duyệt Chromium đi hết các trang và thao tác của từng vai trò
 
 Cùng ngày, sau khi sửa tiếp BUG-017 đến BUG-023 và thêm cấu hình Render (doc 09 mục 6.6), toàn bộ được chạy lại với web chuyển tiếp `/api` giống trên Render: 523 unit, 178 integration, 18/18 E2E và 135 bước theo vai trò đều đạt.
 
+Sau đó mã nguồn được dọn lại mà không đổi tính năng: gộp 5 đoạn đổi trạng thái kiện hàng của khách, người bán và Admin về một chỗ, chia nhỏ các file dài, bỏ khai báo, event và thư viện không dùng. Kết quả chạy lại: 563 unit (58 file), 178 integration, 18/18 E2E, 135/135 bước theo vai trò; không có lỗi nào trong log của API và web.
+
 ## 2. Kiểm thử hiệu năng và chịu tải
 
 **Môi trường.** Một máy ảo 2 vCPU (Xeon 2,3 GHz), 8 GB RAM chạy tất cả: PostgreSQL 16, Redis 7, một tiến trình API (bản production, Node.js 26) và máy sinh tải. Vì máy sinh tải giành CPU với hệ thống, kết quả thấp hơn khi chạy tách máy. Chưa đo trên Internet nên không có độ trễ mạng.

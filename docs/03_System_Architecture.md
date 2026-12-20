@@ -158,7 +158,6 @@ flowchart LR
     Products -. event .-> Notifications
     Payments -. event .-> Orders
     Sellers -. event .-> Notifications
-    Reviews -. event .-> Products
 ```
 
 Domain event dùng trong MVP:
@@ -170,7 +169,6 @@ Domain event dùng trong MVP:
 | `seller-order.status-changed` | Orders | Notifications | Báo cho Customer |
 | `payment.succeeded` | Payments | Orders, Notifications | Order → PROCESSING; báo Customer |
 | `payment.failed`, `payment.expired` | Payments | Orders, Notifications | Hủy đơn và hoàn kho (khi hết hạn) |
-| `review.created`, `review.updated` | Reviews | Products | Tính lại `rating_avg`, `rating_count` |
 | `product.published` | Products | Notifications | Báo mọi người theo dõi shop (đọc danh sách qua `FollowsService`, theo lô 500 người) |
 
 ## 5. Cấu trúc repository (monorepo)
@@ -178,8 +176,6 @@ Domain event dùng trong MVP:
 Một repo duy nhất để PR có thể thay đổi đồng thời API và tài liệu, và để Docker Compose chạy toàn bộ.
 
 `apps/api` và `apps/web` là hai project npm độc lập, mỗi project có `package.json`, `node_modules` và `package-lock.json` riêng. Nhóm không dùng npm workspaces: project do công cụ khởi tạo của NestJS 12 sinh ra gọi Jest qua đường dẫn `./node_modules/jest`, và đường dẫn đó không còn đúng khi workspaces gom thư viện lên thư mục gốc.
-
-Cây dưới đây là cấu trúc đích. Các thư mục trong cây đã được tạo sẵn; mỗi thư mục lá chứa một file `.gitkeep` rỗng để Git giữ lại thư mục trống. Các file (`main.ts`, `app.module.ts`, `schema.prisma`, `seed.ts`, `docker-compose.yml`, workflow CI) do các task khởi tạo T-02, T-06 đến T-09 tạo ra, theo [apps/README.md](../apps/README.md). Khi một thư mục đã có file thật, xóa file `.gitkeep` của thư mục đó.
 
 ```
 marketplace/
@@ -226,7 +222,6 @@ marketplace/
 │           │   ├── ui/               # shadcn/ui
 │           │   └── <feature>/
 │           ├── lib/                  # api client, utils
-│           ├── hooks/
 │           └── types/
 ├── e2e/                              # Playwright
 ├── docs/
@@ -338,7 +333,8 @@ Mỗi module dưới đây nêu mục tiêu, entity, business logic và lỗi ch
   6. Tạo bản ghi `payments` qua `PaymentsService`.
   7. Xóa các cart item đã mua.
   8. Sau khi commit, phát `order.created`.
-- **State machine:** định nghĩa bằng bảng chuyển trạng thái hợp lệ trong code, xem doc 04 mục 5. Hủy đơn thì hoàn kho trong cùng transaction.
+- **State machine:** xem doc 04 mục 5. Mọi thay đổi trạng thái kiện hàng đi qua `SellerOrderTransitionsService.run()`: khóa đơn, kiểm tra điều kiện của từng vai trò, rồi trong cùng transaction hoàn kho hoặc cộng số đã bán, tính lại trạng thái đơn, trả lượt mã giảm giá và cập nhật thanh toán. Khách, Seller và Admin chỉ khác nhau ở điều kiện được phép.
+- **Chia service:** `CheckoutService` (xem trước, đặt hàng), `OrdersService` (khách), `SellerOrdersService` (người bán), `SellerOrderTransitionsService` (đổi trạng thái).
 - **Lỗi chính:** `CART_EMPTY` (400), `INSUFFICIENT_STOCK` (409), `ORDER_NOT_FOUND` (404), `INVALID_STATUS_TRANSITION` (409), `ORDER_NOT_PAID` (409).
 
 ### 6.10 Payment (M4)
@@ -417,7 +413,7 @@ Mỗi module dưới đây nêu mục tiêu, entity, business logic và lỗi ch
 - **Chuyển tiếp `/api`:** khi web và API nằm ở hai domain, `app/api/[...path]/route.ts` chuyển `/api/*` sang backend (`API_PROXY_TARGET`), để cookie `SameSite=Lax` vẫn gửi được (doc 09 mục 6.6).
 - **Server state:** TanStack Query (cache, refetch, trạng thái loading/lỗi).
 - **Form:** `useState` và kiểm tra ở client, backend kiểm tra lại toàn bộ và trả lỗi tiếng Việt.
-- **Bảo vệ route:** `AccountShell`, `SellerShellLayout`, `AdminAuthProvider` và các trang giỏ hàng, checkout chuyển về `/login?redirect=…` khi chưa đăng nhập; quyền thật sự do backend quyết định. Không dùng `middleware.ts` vì cookie refresh chỉ gửi tới `/api/auth`.
+- **Bảo vệ route:** `AccountShell`, `SellerShellLayout`, `AdminShellLayout` và các trang giỏ hàng, checkout chuyển về trang đăng nhập khi chưa có phiên; cả ba khu vực dùng chung `AuthProvider`; quyền thật sự do backend quyết định. Không dùng `middleware.ts` vì cookie refresh chỉ gửi tới `/api/auth`.
 
 ## 8. Bảo mật
 

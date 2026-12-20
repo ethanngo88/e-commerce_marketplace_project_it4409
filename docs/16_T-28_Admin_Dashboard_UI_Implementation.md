@@ -44,6 +44,8 @@ Chỉ cần truyền danh sách `navItems` của `/seller/*` vào `DashboardShel
 
 ## 2. Xác thực Admin & Thông báo (`apps/web/src/components/admin/`)
 
+Cập nhật 20/12/2026: trang Admin dùng chung `AuthProvider` (`contexts/auth-context.tsx`) với trang mua hàng, nên `admin-auth-provider.tsx` đã được xóa. `AdminShellLayout` kiểm tra role ADMIN. Chuông thông báo nằm ở `components/notifications/`.
+
 | File | Vai trò & quyết định thiết kế |
 |---|---|
 | `components/admin/admin-auth-provider.tsx` | Context quản lý phiên đăng nhập riêng cho khu vực `/admin/*`, dùng [api.ts](../apps/web/src/lib/api.ts) (access token giữ trong bộ nhớ, refresh token trong cookie `httpOnly`, không dùng `localStorage` theo [doc 03](03_System_Architecture.md) mục 7). Tự phục hồi phiên qua `POST /api/auth/refresh` + `GET /api/auth/me`, kiểm tra bắt buộc `roles.includes("ADMIN")`, tự chuyển hướng về `/admin/login` khi hết phiên hoặc không đủ quyền. Độc lập hoàn toàn với thư mục `(auth)` của M2 (T-23). |

@@ -610,7 +610,7 @@ stateDiagram-v2
     CANCELLED --> [*]
 ```
 
-Sau mỗi lần một seller order đổi trạng thái, `OrdersService` gọi hàm tính lại trạng thái đơn tổng trong cùng transaction.
+Sau mỗi lần một seller order đổi trạng thái, `SellerOrderTransitionsService` tính lại trạng thái đơn tổng trong cùng transaction.
 
 ### 5.3 `payment_status`
 

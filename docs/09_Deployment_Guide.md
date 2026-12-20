@@ -117,7 +117,7 @@ Backend kiểm tra biến môi trường khi khởi động (validation trong `C
 
 ## 4. Chạy ở môi trường development
 
-Việc khởi tạo hai ứng dụng được hướng dẫn ở [apps/README.md](../apps/README.md). Phần dưới đây là quy trình sau khi khởi tạo xong.
+Quy ước viết code của hai ứng dụng ở [apps/README.md](../apps/README.md). Phần dưới đây là quy trình sau khi khởi tạo xong.
 
 Cách làm việc hằng ngày: chạy PostgreSQL và Redis bằng Docker, chạy `api` và `web` trực tiếp bằng Node.js để có hot reload.
 
@@ -471,9 +471,6 @@ deploy/restore-db.sh backups/marketplace_20261220_020000.dump   # ghi đè toàn
 | Lỗi kiểu dữ liệu Prisma sau khi pull | Chưa sinh lại client hoặc chưa chạy migration | `npx prisma migrate dev`, rồi `npx prisma generate` |
 | Lệnh `prisma` báo không có `migrate` hay `generate` | Đã cài nhầm Prisma 8 qua `npm install prisma@latest` | Trả `prisma` và `@prisma/client` trong `package.json` về bản 7, chạy lại `npm install` |
 | Jest báo `ERR_REQUIRE_ASYNC_MODULE` | Node.js thấp hơn 24.9 | Nâng Node.js lên 24.x mới nhất hoặc 26.x |
-| create-next-app báo `The directory web contains files that could conflict` | Thư mục `apps/web` đã có các thư mục giữ chỗ | Xóa tạm `apps/web`, khởi tạo, rồi `git restore web` ([apps/README.md](../apps/README.md)) |
-| `prisma init` báo `A folder called prisma already exists` | Thư mục `apps/api/prisma` đã có sẵn | Xóa tạm `prisma/`, khởi tạo, rồi `git restore prisma` ([apps/README.md](../apps/README.md)) |
-| `git status` coi `apps/api` hoặc `apps/web` là một mục duy nhất, không thấy file bên trong | Công cụ khởi tạo đã tạo repo git lồng nhau | Xóa thư mục `.git` bên trong ứng dụng; lần sau dùng `--skip-git` hoặc `--disable-git` |
 | Cổng 5432, 3000 hoặc 4000 đã bị dùng | Có chương trình khác chiếm cổng | Dừng chương trình đó hoặc đổi cổng trong file `.env` của ứng dụng |
 | API báo `EMAXCONNSESSION: max clients reached in session mode` | Quá 15 kết nối tới Session pooler của Supabase | Đặt `DATABASE_POOL_MAX=5`, dừng bản API không dùng (ví dụ Docker trên máy) |
 | Trên Render, đăng nhập trả 403 `CROSS_SITE_REQUEST_REJECTED` | `CORS_ORIGIN` của API khác địa chỉ thật của web | Sửa các dòng `[ĐỊA CHỈ]` trong `render.yaml` (mục 6.6) |
