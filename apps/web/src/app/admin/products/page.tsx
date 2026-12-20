@@ -123,7 +123,7 @@ export default function AdminProductsPage() {
     {
       key: "status",
       header: "Trạng thái",
-      cell: (row) => <StatusBadge status={row.status} />,
+      cell: (row) => <StatusBadge status={row.status} kind="product" />,
     },
     {
       key: "actions",
@@ -167,7 +167,7 @@ export default function AdminProductsPage() {
           Kiểm duyệt sản phẩm
         </h1>
         <p className="text-sm text-muted-foreground">
-          Quản lý sản phẩm toàn sàn; gỡ cấm sẽ đưa sản phẩm về HIDDEN để người
+          Quản lý sản phẩm toàn sàn; gỡ cấm sẽ đưa sản phẩm về trạng thái ẩn để người
           bán tự bật lại.
         </p>
       </div>
@@ -205,10 +205,10 @@ export default function AdminProductsPage() {
           className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm"
         >
           <option value="">Tất cả trạng thái</option>
-          <option value="ACTIVE">Đang bán (ACTIVE)</option>
-          <option value="DRAFT">Bản nháp (DRAFT)</option>
-          <option value="HIDDEN">Đang ẩn (HIDDEN)</option>
-          <option value="BANNED">Đã cấm (BANNED)</option>
+          <option value="ACTIVE">Đang bán</option>
+          <option value="DRAFT">Bản nháp</option>
+          <option value="HIDDEN">Đang ẩn</option>
+          <option value="BANNED">Bị cấm bán</option>
         </select>
         <Button type="submit" size="sm">
           <Search className="size-3.5" />
@@ -243,7 +243,7 @@ export default function AdminProductsPage() {
           dialogTarget
             ? dialogTarget.nextStatus === "BANNED"
               ? `Sản phẩm "${dialogTarget.product.name}" sẽ bị ẩn khỏi sàn và người bán không thể tự chỉnh sửa.`
-              : `Đưa sản phẩm "${dialogTarget.product.name}" về trạng thái HIDDEN để người bán tự kiểm tra và bật lại?`
+              : `Đưa sản phẩm "${dialogTarget.product.name}" về trạng thái ẩn để người bán tự kiểm tra và bật lại?`
             : undefined
         }
         onClose={() => setDialogTarget(null)}

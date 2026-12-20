@@ -51,7 +51,7 @@ export default function AdminLoginPage() {
           </div>
           <CardTitle className="text-xl">Đăng nhập Quản trị viên</CardTitle>
           <CardDescription>
-            Chỉ tài khoản có vai trò ADMIN mới được truy cập bảng điều khiển.
+            Chỉ tài khoản quản trị viên mới được truy cập bảng điều khiển.
           </CardDescription>
         </CardHeader>
         <CardContent>

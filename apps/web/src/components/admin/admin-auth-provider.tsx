@@ -127,7 +127,7 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       throw new ApiError(
         403,
         "FORBIDDEN",
-        "Tài khoản này không có quyền quản trị viên (ADMIN)",
+        "Tài khoản này không có quyền quản trị viên",
       );
     }
 

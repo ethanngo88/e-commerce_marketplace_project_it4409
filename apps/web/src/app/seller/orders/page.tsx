@@ -180,7 +180,7 @@ function SellerOrdersContent() {
     {
       key: "status",
       header: "Trạng thái",
-      cell: (row) => <StatusBadge status={row.status} />,
+      cell: (row) => <StatusBadge status={row.status} kind="package" />,
     },
     {
       key: "createdAt",

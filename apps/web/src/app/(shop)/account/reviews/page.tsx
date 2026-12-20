@@ -220,6 +220,8 @@ function MyReviewsContent() {
                   key={star}
                   type="button"
                   onClick={() => setRating(star)}
+                  aria-label={`${star} sao`}
+                  aria-pressed={rating === star}
                   className="p-1"
                 >
                   <Star

@@ -209,7 +209,7 @@ export default function NewSellerProductPage() {
           <CardHeader>
             <CardTitle>Thông tin cơ bản</CardTitle>
             <CardDescription>
-              Sản phẩm mới sẽ ở trạng thái DRAFT cho tới khi có ít nhất 1 ảnh và
+              Sản phẩm mới sẽ là bản nháp cho tới khi có ít nhất 1 ảnh và
               được bấm Đăng bán.
             </CardDescription>
           </CardHeader>

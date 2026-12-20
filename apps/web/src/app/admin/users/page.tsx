@@ -17,6 +17,12 @@ import { api, ApiError } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import type { AdminUserItem, Role, UserStatus } from "@/types/admin";
 
+const ROLE_LABELS: Record<Role, string> = {
+  CUSTOMER: "Khách hàng",
+  SELLER: "Người bán",
+  ADMIN: "Quản trị viên",
+};
+
 export default function AdminUsersPage() {
   const { user: currentAdmin } = useAdminAuth();
   const queryClient = useQueryClient();
@@ -100,7 +106,7 @@ export default function AdminUsersPage() {
         <div className="flex flex-wrap gap-1">
           {row.roles.map((r) => (
             <Badge key={r} variant="secondary" className="text-[11px]">
-              {r}
+              {ROLE_LABELS[r]}
             </Badge>
           ))}
         </div>
@@ -116,7 +122,7 @@ export default function AdminUsersPage() {
     {
       key: "status",
       header: "Trạng thái",
-      cell: (row) => <StatusBadge status={row.status} />,
+      cell: (row) => <StatusBadge status={row.status} kind="user" />,
     },
     {
       key: "createdAt",
@@ -206,9 +212,9 @@ export default function AdminUsersPage() {
           className="h-8 rounded-lg border border-input bg-background px-2.5 text-sm"
         >
           <option value="">Tất cả vai trò</option>
-          <option value="CUSTOMER">CUSTOMER</option>
-          <option value="SELLER">SELLER</option>
-          <option value="ADMIN">ADMIN</option>
+          <option value="CUSTOMER">{ROLE_LABELS.CUSTOMER}</option>
+          <option value="SELLER">{ROLE_LABELS.SELLER}</option>
+          <option value="ADMIN">{ROLE_LABELS.ADMIN}</option>
         </select>
         <select
           aria-label="Lọc theo trạng thái"

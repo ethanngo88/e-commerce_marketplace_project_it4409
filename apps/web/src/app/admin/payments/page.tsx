@@ -198,7 +198,7 @@ export default function AdminPaymentsPage() {
         const latest = row.refunds[0];
         return (
           <div className="space-y-1">
-            <StatusBadge status={row.status} />
+            <StatusBadge status={row.status} kind="payment" />
             {row.status === "REFUND_PENDING" &&
             latest &&
             latest.status !== "SUCCEEDED" ? (

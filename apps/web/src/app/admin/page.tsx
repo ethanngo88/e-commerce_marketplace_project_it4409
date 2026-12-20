@@ -96,7 +96,7 @@ export default function AdminOverviewPage() {
       {/* KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <StatCard
-          title="Tổng doanh thu (COMPLETED)"
+          title="Tổng doanh thu"
           value={overview ? formatVnd(overview.revenue) : "—"}
           description="Tính từ các kiện hàng đã hoàn tất"
           icon={DollarSign}
