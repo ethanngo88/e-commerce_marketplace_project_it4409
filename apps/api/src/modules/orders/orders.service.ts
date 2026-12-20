@@ -9,6 +9,7 @@ import {
   SellerOrderStatusChangedEvent,
 } from '../../common/events/domain-events';
 import { Paginated } from '../../common/pagination/paginated';
+import { statusLabel } from '../../common/utils/status-label';
 import {
   OrderStatus,
   PaymentMethod,
@@ -772,7 +773,7 @@ export class OrdersService {
         throw invalidTransition(
           order.status === OrderStatus.PENDING_PAYMENT
             ? 'Đơn hàng chưa thanh toán chỉ hỗ trợ hủy toàn bộ đơn'
-            : `Không thể hủy kiện hàng đang ở trạng thái ${target.status}`,
+            : `Không thể hủy kiện hàng đang ở trạng thái ${statusLabel(target.status)}`,
         );
       }
 
@@ -793,7 +794,7 @@ export class OrdersService {
       });
       if (sellerOrderUpdate.count !== 1) {
         throw invalidTransition(
-          `Không thể hủy kiện hàng đang ở trạng thái ${target.status}`,
+          `Không thể hủy kiện hàng đang ở trạng thái ${statusLabel(target.status)}`,
         );
       }
 
@@ -895,7 +896,7 @@ export class OrdersService {
 
       if (target.status !== SellerOrderStatus.DELIVERED) {
         throw invalidTransition(
-          `Chỉ có thể xác nhận đã nhận hàng khi kiện hàng ở trạng thái DELIVERED (hiện tại: ${target.status})`,
+          `Chỉ có thể xác nhận đã nhận hàng khi kiện hàng ở trạng thái "Đã giao" (hiện tại: ${statusLabel(target.status)})`,
         );
       }
 
@@ -912,7 +913,7 @@ export class OrdersService {
       });
       if (sellerOrderUpdate.count !== 1) {
         throw invalidTransition(
-          `Chỉ có thể xác nhận đã nhận hàng khi kiện hàng ở trạng thái DELIVERED (hiện tại: ${target.status})`,
+          `Chỉ có thể xác nhận đã nhận hàng khi kiện hàng ở trạng thái "Đã giao" (hiện tại: ${statusLabel(target.status)})`,
         );
       }
 
@@ -1074,7 +1075,7 @@ export class OrdersService {
       if (targetStatus === SellerOrderStatus.CONFIRMED) {
         if (existing.status !== SellerOrderStatus.PENDING) {
           throw invalidTransition(
-            `Không thể chuyển trạng thái từ ${existing.status} sang CONFIRMED`,
+            `Không thể chuyển trạng thái từ ${statusLabel(existing.status)} sang ${statusLabel('CONFIRMED')}`,
           );
         }
         if (existing.order.status === OrderStatus.PENDING_PAYMENT) {
@@ -1086,21 +1087,21 @@ export class OrdersService {
         }
         if (existing.order.status !== OrderStatus.PROCESSING) {
           throw invalidTransition(
-            `Không thể xác nhận đơn hàng đang ở trạng thái ${existing.order.status}`,
+            `Không thể xác nhận đơn hàng đang ở trạng thái ${statusLabel(existing.order.status)}`,
           );
         }
         updateData.confirmedAt = now;
       } else if (targetStatus === SellerOrderStatus.SHIPPING) {
         if (existing.status !== SellerOrderStatus.CONFIRMED) {
           throw invalidTransition(
-            `Không thể chuyển trạng thái từ ${existing.status} sang SHIPPING`,
+            `Không thể chuyển trạng thái từ ${statusLabel(existing.status)} sang ${statusLabel('SHIPPING')}`,
           );
         }
         updateData.shippedAt = now;
       } else if (targetStatus === SellerOrderStatus.DELIVERED) {
         if (existing.status !== SellerOrderStatus.SHIPPING) {
           throw invalidTransition(
-            `Không thể chuyển trạng thái từ ${existing.status} sang DELIVERED`,
+            `Không thể chuyển trạng thái từ ${statusLabel(existing.status)} sang ${statusLabel('DELIVERED')}`,
           );
         }
         updateData.deliveredAt = now;
@@ -1110,7 +1111,7 @@ export class OrdersService {
           existing.status !== SellerOrderStatus.CONFIRMED
         ) {
           throw invalidTransition(
-            `Không thể hủy kiện hàng đang ở trạng thái ${existing.status}`,
+            `Không thể hủy kiện hàng đang ở trạng thái ${statusLabel(existing.status)}`,
           );
         }
         if (existing.order.status === OrderStatus.PENDING_PAYMENT) {

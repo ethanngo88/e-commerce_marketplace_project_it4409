@@ -650,6 +650,7 @@ Số tiền phải hoàn của một payment do server tính, không nhận từ
 
 - Payment trả tiền cho đơn: tổng `seller_orders.total` của các kiện đã hủy, không quá `payments.amount`.
 - Payment khách trả trùng (đơn đã được trả bằng lần thanh toán khác): toàn bộ `payments.amount`.
+- Đơn COD: luôn bằng 0. Khách chỉ trả tiền cho kiện đã giao, và kiện đã giao thì không hủy được nữa.
 - Còn phải hoàn = số trên trừ tổng các dòng `refunds` SUCCEEDED. Về 0 thì payment chuyển REFUNDED.
 
 ```mermaid
