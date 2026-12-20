@@ -27,6 +27,7 @@ export class PrismaService extends PrismaClient implements OnModuleDestroy {
     // database không phản hồi, thay vì báo lỗi.
     const pool = new Pool({
       connectionString,
+      max: configService.get<number>('DATABASE_POOL_MAX', 10),
       connectionTimeoutMillis: DB_CONNECTION_TIMEOUT_MS,
       idleTimeoutMillis: 30_000,
     });

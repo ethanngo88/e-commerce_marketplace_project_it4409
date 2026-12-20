@@ -431,3 +431,38 @@ describe('App behind a reverse proxy (e2e)', () => {
     expect(res.body.data.ip).toBe('203.0.113.7');
   });
 });
+
+describe('App called by the web service over the Internet (e2e)', () => {
+  const secret = 'test-only-proxy-secret-32-characters-long';
+  let app: NestExpressApplication;
+
+  beforeAll(async () => {
+    app = await createApp({ PROXY_SHARED_SECRET: secret });
+  });
+
+  afterAll(async () => {
+    if (app) {
+      await app.close();
+    }
+  });
+
+  it('should count requests by the visitor IP only when the shared secret is right', async () => {
+    const ipSeen = async (headers: Record<string, string>) => {
+      const res = await request(app.getHttpServer())
+        .get('/api/e2e-probe/ip')
+        .set(headers)
+        .expect(200);
+      return res.body.data.ip as string;
+    };
+
+    expect(
+      await ipSeen({ 'X-Visitor-IP': '203.0.113.7', 'X-Proxy-Secret': secret }),
+    ).toBe('203.0.113.7');
+    expect(
+      await ipSeen({ 'X-Visitor-IP': '203.0.113.7', 'X-Proxy-Secret': 'sai' }),
+    ).not.toBe('203.0.113.7');
+    expect(await ipSeen({ 'X-Visitor-IP': '203.0.113.7' })).not.toBe(
+      '203.0.113.7',
+    );
+  });
+});

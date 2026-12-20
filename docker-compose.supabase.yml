@@ -29,6 +29,8 @@ services:
     environment:
       NODE_ENV: production
       API_PORT: "4000"
+      # Session pooler của Supabase mặc định chỉ nhận 15 kết nối cho mọi nơi đang dùng nó.
+      DATABASE_POOL_MAX: "5"
       REDIS_URL: redis://redis:6379
       CORS_ORIGIN: http://localhost:3000
       # Trang render trên server gọi API kèm IP của khách (docs/09 mục 6.2).
@@ -57,11 +59,13 @@ services:
     build:
       context: ./apps/web
       args:
-        NEXT_PUBLIC_API_URL: http://localhost:4000/api
+        # Giống trên Render (docs/09 mục 6.6): trình duyệt gọi /api của web, web chuyển
+        # tiếp sang API.
+        NEXT_PUBLIC_API_URL: /api
         NEXT_PUBLIC_SITE_URL: http://localhost:3000
     restart: unless-stopped
     environment:
-      API_INTERNAL_URL: http://api:4000/api
+      API_PROXY_TARGET: http://api:4000
     ports:
       - "127.0.0.1:3000:3000"
     healthcheck:

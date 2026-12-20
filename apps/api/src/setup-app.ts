@@ -2,6 +2,7 @@ import { ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
+import { visitorIpFromProxy } from './common/http/visitor-ip';
 import {
   createRequestLogger,
   REQUEST_ID_HEADER,
@@ -20,6 +21,7 @@ export function configureApp(app: NestExpressApplication): void {
 
   // Lấy IP thật của client sau reverse proxy; ThrottlerGuard đếm request theo IP này.
   app.set('trust proxy', config.get<number>('TRUST_PROXY_HOPS', 0));
+  app.use(visitorIpFromProxy(config.get<string>('PROXY_SHARED_SECRET')));
 
   // Đặt đầu tiên để request bị chặn ở các bước sau vẫn có mã định danh và dòng log.
   app.use(createRequestLogger());

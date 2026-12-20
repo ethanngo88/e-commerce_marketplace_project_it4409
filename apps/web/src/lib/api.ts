@@ -24,10 +24,15 @@ const PUBLIC_API_URL =
 /**
  * Server Components chạy trong container Docker không gọi được `localhost:4000`
  * của máy người dùng, nên dùng `API_INTERNAL_URL` (ví dụ `http://api:4000/api`) nếu có.
+ * Khi web chuyển tiếp `/api` (`API_PROXY_TARGET`, docs/09 mục 6.6) thì gọi thẳng backend đó.
  */
 function baseUrl(): string {
   if (typeof window === "undefined") {
-    return process.env.API_INTERNAL_URL || PUBLIC_API_URL;
+    const proxyTarget = process.env.API_PROXY_TARGET?.replace(/\/+$/, "");
+    return (
+      process.env.API_INTERNAL_URL ||
+      (proxyTarget ? `${proxyTarget}/api` : PUBLIC_API_URL)
+    );
   }
   return PUBLIC_API_URL;
 }
