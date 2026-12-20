@@ -140,7 +140,8 @@ axe quét 37 trang ở hai khổ màn hình theo WCAG 2.2 mức A và AA. Trư�
 |-------------|----------|---------|
 | Chromium 1280×900 | Playwright, 10 kịch bản | Đạt |
 | Chromium giả lập Pixel 5, 360×740 và 390×844 | Playwright E2E-09, E2E-10 | Đạt |
-| Firefox, Edge | Workflow `browsers.yml` | Chưa có kết quả, chạy khi mở PR |
+| Edge 159 | GitHub Actions, `browsers.yml` (PR #27) | Đạt 17/17, 1 ca bỏ qua |
+| Firefox 159 | Như trên, trừ E2E-09 vì Firefox không giả lập được điện thoại | Đạt 15/15, 1 ca bỏ qua |
 | Safari trên iPhone, Chrome trên Android thật | Thủ công | Chưa thử |
 
 ## 4. Lỗi phát hiện
@@ -159,7 +160,7 @@ axe quét 37 trang ở hai khổ màn hình theo WCAG 2.2 mức A và AA. Trư�
 
 ## 5. Triển khai và sao lưu
 
-- **Cấu hình production** chạy thử trên một máy, sau Caddy với HTTPS tự ký: 17/17 ca E2E đạt. Chưa build được image Docker trong môi trường đo vì không truy cập được Docker Hub; việc này do `security.yml` làm trên GitHub Actions.
+- **Cấu hình production** chạy thử trên một máy, sau Caddy với HTTPS tự ký: 17/17 ca E2E đạt. Image Docker của bản production được build và khởi động thành công trên GitHub Actions (`security.yml`, PR #27): HTTPS hoạt động, HTTP được chuyển sang HTTPS, Swagger đã tắt.
 - **Khôi phục từ bản sao lưu:** 10.036 sản phẩm và toàn bộ 29 bảng khôi phục trong 0,7 giây, số dòng từng bảng khớp bản gốc. File hỏng bị từ chối trước khi đụng tới dữ liệu.
 
 ## 6. Mức đáp ứng yêu cầu phi chức năng
@@ -178,7 +179,7 @@ axe quét 37 trang ở hai khổ màn hình theo WCAG 2.2 mức A và AA. Trư�
 | NFR-10 | TypeScript strict, lint | CI | Đạt |
 | NFR-11 | Coverage service ≥ 70% | 76,4% (unit), 93,2% (gộp) | Đạt |
 | NFR-12 | Một lệnh `docker compose up` | Job E2E của CI dựng bằng Compose | Đạt, nên thử thêm trên một máy mới |
-| NFR-13 | Chrome, Edge, Firefox | Chromium đạt; Edge, Firefox chờ CI | Chưa kiểm chứng đủ |
+| NFR-13 | Chrome, Edge, Firefox | Chromium, Edge 159, Firefox 159 đều đạt E2E | Đạt |
 | NFR-14 | Log có cấu trúc, health check | JSON kèm mã request | Đạt |
 | NFR-15 | Swagger tự sinh | `/api/docs`, 135 endpoint | Đạt |
 

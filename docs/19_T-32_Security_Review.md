@@ -146,6 +146,7 @@ Phạm vi: nhánh `feature/quality-testing` (gồm hoàn tiền VNPay của PR #
 | Dò lỗi API tự động | Schemathesis | 19.336 request sinh từ OpenAPI bằng 3 vai: không có lỗi 500 |
 | SQL injection | sqlmap (level 3, risk 2), 9 điểm nhập | Không tham số nào chèn được |
 | Quét ứng dụng web và API | Wapiti, 196 URL | Web: 1 cảnh báo đã biết (CSP cho phép `unsafe-inline`, mục 3). API: không có |
+| Quét OWASP ZAP | Workflow `security.yml` trên GitHub Actions, quét bản production qua HTTPS | Báo cáo ở phần Summary và artifact `zap-report` của mỗi lần chạy |
 | Tấn công theo kịch bản | Script riêng | 13 kịch bản: JWT `alg=none`, sửa role, khóa yếu; dữ liệu bất thường; đo thời gian để dò email; dùng lại refresh token; tranh mua; tranh mã giảm giá. Phát hiện 2 lỗi ở mục 6.2, đã sửa, chạy lại đạt 13/13 |
 | Cấu hình production | curl qua Caddy, HTTPS | Swagger tắt (404); cookie `HttpOnly; Secure; SameSite=Lax`; đủ HSTS, CSP, chống iframe; sai mật khẩu lần thứ 11 bị chặn dù client tự đổi `X-Forwarded-For` |
 
@@ -167,4 +168,3 @@ Ngoài các mục ở phần 3:
 | Chưa có xác minh email và quên mật khẩu (FR-AUTH-07, giai đoạn mở rộng) | Trung bình | Cần dịch vụ gửi email |
 | Sau khi đổi mật khẩu, access token cũ còn dùng được tối đa 15 phút (refresh token bị thu hồi ngay) | Thấp | Thêm phiên bản token vào payload nếu cần thu hồi tức thì |
 | Rate limit đếm trong bộ nhớ của từng tiến trình | Thấp | Chuyển sang Redis khi chạy nhiều bản API |
-| Chưa quét bằng OWASP ZAP | – | Workflow `security.yml` đã viết, chạy trên GitHub Actions khi PR được mở |
