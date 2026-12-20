@@ -1,4 +1,5 @@
 import { dehydrate, HydrationBoundary, QueryClient } from "@tanstack/react-query";
+import { connection } from "next/server";
 import { ProductsCatalog } from "@/components/shop/products-catalog";
 import { api } from "@/lib/api";
 import {
@@ -29,6 +30,9 @@ export async function PrefetchedProductsCatalog({
     return (Array.isArray(value) ? value[0] : value) ?? null;
   };
   const headers = await visitorHeaders();
+  // Next.js dựng trước một phần trang ở mỗi request; TanStack Query gọi `Date.now()` khi lưu
+  // kết quả nên phần đó báo lỗi vào log. Từ đây trở đi chỉ chạy cho request thật.
+  await connection();
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
