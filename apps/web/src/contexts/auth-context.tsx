@@ -1,9 +1,7 @@
 "use client";
 
-import { type QueryClient, useQueryClient } from "@tanstack/react-query";
-import { usePathname } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import {
-  Suspense,
   createContext,
   useCallback,
   useContext,
@@ -41,206 +39,121 @@ export interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-/**
- * Xóa toàn bộ dữ liệu đã cache khi đổi người dùng (đăng nhập, đăng ký, đăng xuất,
- * hết phiên). Cache giữ dữ liệu riêng như địa chỉ, đơn hàng, Seller Center; chỉ xóa
- * giỏ hàng và thông báo thì người đăng nhập sau trên cùng tab vẫn thấy phần còn lại
- * của người trước trong 30 giây (staleTime).
- */
-function clearUserData(queryClient: QueryClient): void {
-  queryClient.clear();
+/** `GET /auth/me` trả `{ user }` (doc 05 mục 3). */
+async function fetchProfile(): Promise<AuthUserProfile> {
+  return (await api.get<{ user: AuthUserProfile }>("/auth/me")).user;
 }
 
-interface RestoreResult {
-  user: AuthUserProfile | null;
-  status: "authenticated" | "unauthenticated";
+/** Khôi phục phiên bằng cookie refresh khi mở lại website. */
+async function restoreSession(): Promise<AuthUserProfile | null> {
+  try {
+    if (
+      !getAccessToken() &&
+      !(mayHaveSession() && (await refreshAccessToken()))
+    ) {
+      return null;
+    }
+    return await fetchProfile();
+  } catch {
+    setAccessToken(null);
+    return null;
+  }
 }
 
-/**
- * Đọc `usePathname()` bên trong `<Suspense fallback={null}>` để không vi phạm
- * Next.js 16 `cacheComponents` trên các route động khi bọc toàn bộ `{children}`.
- */
-function AuthRouteObserver({
-  onAdminRouteChange,
-}: {
-  onAdminRouteChange: (isAdmin: boolean) => void;
-}) {
-  const pathname = usePathname();
-
-  useEffect(() => {
-    onAdminRouteChange(pathname.startsWith("/admin"));
-  }, [pathname, onAdminRouteChange]);
-
-  return null;
-}
-
-/**
- * Quản lý phiên đăng nhập dùng chung cho Customer UI (T-23..T-26) và Seller Center (T-27).
- * Khu vực `/admin/*` sử dụng AdminAuthProvider riêng nên provider này bỏ qua
- * việc khôi phục phiên khi đang ở `/admin/*` để tránh xung đột xoay vòng refresh token.
- */
+/** Phiên đăng nhập dùng chung cho trang mua hàng, Seller Center và trang Admin. */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
+  /** `undefined`: chưa biết, đang khôi phục phiên. */
+  const [user, setUser] = useState<AuthUserProfile | null | undefined>();
+  /** Đã có người đăng nhập hoặc đăng xuất: kết quả khôi phục phiên đến sau thì bỏ. */
+  const decidedRef = useRef(false);
 
-  // `null` nghĩa là chưa xác định route ở client; chờ AuthRouteObserver báo lại.
-  const [isAdminRoute, setIsAdminRoute] = useState<boolean | null>(null);
-  const [user, setUser] = useState<AuthUserProfile | null>(null);
-  const [status, setStatus] = useState<
-    "loading" | "authenticated" | "unauthenticated"
-  >("loading");
-
-  const restoredRef = useRef(false);
-  const restorePromiseRef = useRef<Promise<RestoreResult> | null>(null);
-
-  useEffect(() => {
-    if (isAdminRoute !== false) return;
-    const unsubscribe = onSessionExpire(() => {
-      setUser(null);
-      setStatus("unauthenticated");
-      clearUserData(queryClient);
-    });
-    return unsubscribe;
-  }, [isAdminRoute, queryClient]);
-
-  useEffect(() => {
-    if (isAdminRoute !== false || restoredRef.current) return;
-
-    let active = true;
-
-    restorePromiseRef.current ??= (async (): Promise<RestoreResult> => {
-      try {
-        if (!getAccessToken()) {
-          const refreshed = mayHaveSession() && (await refreshAccessToken());
-          if (!refreshed) {
-            return { user: null, status: "unauthenticated" };
-          }
-        }
-        const { user: profile } = await api.get<{ user: AuthUserProfile }>(
-          "/auth/me",
-        );
-        return { user: profile, status: "authenticated" };
-      } catch {
-        setAccessToken(null);
-        return { user: null, status: "unauthenticated" };
-      }
-    })();
-
-    void restorePromiseRef.current.then((result) => {
-      restoredRef.current = true;
-      restorePromiseRef.current = null;
-      if (!active) return;
-      setUser(result.user);
-      setStatus(result.status);
-    });
-
-    return () => {
-      active = false;
-    };
-  }, [isAdminRoute]);
-
-  const login = useCallback(
-    async (email: string, password: string): Promise<AuthUserProfile> => {
-      const res = await api.post<LoginResponse>("/auth/login", {
-        email: email.trim(),
-        password,
-      });
-      restoredRef.current = true;
-      clearUserData(queryClient);
-      setAccessToken(res.accessToken);
-      setUser(res.user);
-      setStatus("authenticated");
-      return res.user;
+  /**
+   * Đổi người dùng. Xóa toàn bộ dữ liệu đã cache: cache giữ cả địa chỉ, đơn hàng, Seller
+   * Center, nên người đăng nhập sau trên cùng tab không được thấy dữ liệu của người trước.
+   */
+  const changeUser = useCallback(
+    (next: AuthUserProfile | null) => {
+      decidedRef.current = true;
+      queryClient.clear();
+      setUser(next);
     },
     [queryClient],
   );
 
-  const register = useCallback(
-    async (input: {
-      email: string;
-      password: string;
-      fullName: string;
-    }): Promise<AuthUserProfile> => {
-      const res = await api.post<LoginResponse>("/auth/register", {
-        email: input.email.trim(),
-        password: input.password,
-        fullName: input.fullName.trim(),
-      });
-      restoredRef.current = true;
-      clearUserData(queryClient);
+  useEffect(() => onSessionExpire(() => changeUser(null)), [changeUser]);
+
+  useEffect(() => {
+    void restoreSession().then((profile) => {
+      if (!decidedRef.current) {
+        setUser(profile);
+      }
+    });
+  }, []);
+
+  const startSession = useCallback(
+    async (path: string, body: Record<string, string>) => {
+      const res = await api.post<LoginResponse>(path, body);
       setAccessToken(res.accessToken);
-      setUser(res.user);
-      setStatus("authenticated");
+      changeUser(res.user);
       return res.user;
     },
-    [queryClient],
+    [changeUser],
+  );
+
+  const login = useCallback<AuthContextValue["login"]>(
+    (email, password) =>
+      startSession("/auth/login", { email: email.trim(), password }),
+    [startSession],
+  );
+
+  const register = useCallback<AuthContextValue["register"]>(
+    ({ email, password, fullName }) =>
+      startSession("/auth/register", {
+        email: email.trim(),
+        password,
+        fullName: fullName.trim(),
+      }),
+    [startSession],
   );
 
   const logout = useCallback(async () => {
-    try {
-      await api.post("/auth/logout");
-    } catch {
-      // Bỏ qua lỗi mạng khi đăng xuất cục bộ
-    } finally {
-      restoredRef.current = true;
-      endSession();
-      setUser(null);
-      setStatus("unauthenticated");
-      clearUserData(queryClient);
-    }
-  }, [queryClient]);
+    // Lỗi mạng thì vẫn đăng xuất trên trình duyệt này.
+    await api.post("/auth/logout").catch(() => undefined);
+    endSession();
+    changeUser(null);
+  }, [changeUser]);
 
-  const refreshUser = useCallback(async (): Promise<AuthUserProfile | null> => {
+  const refreshUser = useCallback(async () => {
     try {
-      const { user: profile } = await api.get<{ user: AuthUserProfile }>(
-        "/auth/me",
-      );
-      restoredRef.current = true;
+      const profile = await fetchProfile();
       setUser(profile);
-      setStatus("authenticated");
       return profile;
     } catch {
       return null;
     }
   }, []);
 
-  const hasRole = useCallback(
-    (role: Role) => Boolean(user?.roles.includes(role)),
-    [user],
-  );
-
-  const effectiveStatus = isAdminRoute === true ? "unauthenticated" : status;
-
   const value = useMemo<AuthContextValue>(
     () => ({
-      user: isAdminRoute === true ? null : user,
-      status: effectiveStatus,
-      isAuthenticated: effectiveStatus === "authenticated" && user !== null,
-      hasRole,
+      user: user ?? null,
+      status:
+        user === undefined
+          ? "loading"
+          : user
+            ? "authenticated"
+            : "unauthenticated",
+      isAuthenticated: Boolean(user),
+      hasRole: (role) => Boolean(user?.roles.includes(role)),
       login,
       register,
       logout,
       refreshUser,
     }),
-    [
-      isAdminRoute,
-      user,
-      effectiveStatus,
-      hasRole,
-      login,
-      register,
-      logout,
-      refreshUser,
-    ],
+    [user, login, register, logout, refreshUser],
   );
 
-  return (
-    <AuthContext.Provider value={value}>
-      <Suspense fallback={null}>
-        <AuthRouteObserver onAdminRouteChange={setIsAdminRoute} />
-      </Suspense>
-      {children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthContextValue {
