@@ -1,106 +1,114 @@
 # Triển khai web và API lên Render, database ở Supabase (docs/09_Deployment_Guide.md mục 6.6).
 #
-# Render đọc file này khi tạo Blueprint (New > Blueprint > chọn repo). Các biến `sync: false`
-# không nằm trong repo: Render hỏi giá trị một lần lúc tạo.
+# Render đọc file này khi tạo Blueprint. Các biến `sync: false` không nằm trong repo: Render
+# hỏi giá trị một lần lúc tạo.
 #
-# Tên dịch vụ quyết định địa chỉ https://<tên>.onrender.com. Nếu tên đã có người dùng, Render
-# thêm một đoạn ký tự vào địa chỉ: khi đó sửa các dòng có chú thích [ĐỊA CHỈ] bên dưới.
+# Ba dịch vụ nằm trong một project riêng, không lẫn với project khác trong cùng tài khoản.
+# Mọi tên dịch vụ có tiền tố it4409-marketplace để không trùng với dịch vụ đã có.
 
-services:
-  - type: keyvalue
-    name: it4409-marketplace-cache
-    plan: free
-    region: singapore
-    # Danh sách rỗng: chỉ dịch vụ trong cùng tài khoản Render kết nối được.
-    ipAllowList: []
-    # Chỉ là bộ nhớ đệm, đầy thì bỏ khóa cũ nhất.
-    maxmemoryPolicy: allkeys-lru
+projects:
+  - name: it4409-marketplace
+    environments:
+      - name: production
+        services:
+          - type: keyvalue
+            name: it4409-marketplace-cache
+            plan: free
+            region: singapore
+            # Danh sách rỗng: chỉ dịch vụ trong cùng tài khoản Render kết nối được.
+            ipAllowList: []
+            # Chỉ là bộ nhớ đệm, đầy thì bỏ khóa cũ nhất.
+            maxmemoryPolicy: allkeys-lru
 
-  - type: web
-    name: it4409-marketplace-api
-    runtime: docker
-    plan: free
-    region: singapore
-    branch: main
-    autoDeployTrigger: checksPass
-    dockerContext: ./apps/api
-    dockerfilePath: ./apps/api/Dockerfile
-    buildFilter:
-      paths:
-        - apps/api/**
-    healthCheckPath: /api/health
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: PORT
-        value: 10000
-      - key: API_PORT
-        value: 10000
-      # Supabase > Connect > Session pooler, thêm ?uselibpqcompat=true&sslmode=require (mục 5.1).
-      - key: DATABASE_URL
-        sync: false
-      # Session pooler nhận tối đa 15 kết nối; lúc cập nhật có hai bản API cùng chạy.
-      - key: DATABASE_POOL_MAX
-        value: 5
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: it4409-marketplace-cache
-          property: connectionString
-      - key: JWT_ACCESS_SECRET
-        generateValue: true
-      # Khóa chung với web, để API tin IP của khách do web chuyển tới.
-      - key: PROXY_SHARED_SECRET
-        generateValue: true
-      - key: CORS_ORIGIN # [ĐỊA CHỈ] của web
-        value: https://it4409-marketplace-web.onrender.com
-      - key: VNPAY_RETURN_URL # [ĐỊA CHỈ] của web
-        value: https://it4409-marketplace-web.onrender.com/checkout/result
-      - key: VNPAY_PAYMENT_URL
-        value: https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html
-      - key: VNPAY_API_URL
-        value: https://sandbox.vnpaytest.vn/merchant_webapi/api/transaction
-      - key: VNPAY_TMN_CODE
-        sync: false
-      - key: VNPAY_HASH_SECRET
-        sync: false
-      - key: CLOUDINARY_CLOUD_NAME
-        sync: false
-      - key: CLOUDINARY_API_KEY
-        sync: false
-      - key: CLOUDINARY_API_SECRET
-        sync: false
+          - type: web
+            name: it4409-marketplace-api
+            runtime: docker
+            plan: free
+            region: singapore
+            branch: main
+            autoDeployTrigger: checksPass
+            dockerContext: ./apps/api
+            dockerfilePath: ./apps/api/Dockerfile
+            buildFilter:
+              paths:
+                - apps/api/**
+            healthCheckPath: /api/health
+            envVars:
+              - key: NODE_ENV
+                value: production
+              - key: PORT
+                value: 10000
+              - key: API_PORT
+                value: 10000
+              # Supabase > Connect > Session pooler, thêm ?uselibpqcompat=true&sslmode=require (mục 5.1).
+              - key: DATABASE_URL
+                sync: false
+              # Session pooler nhận tối đa 15 kết nối; lúc cập nhật có hai bản API cùng chạy.
+              - key: DATABASE_POOL_MAX
+                value: 5
+              - key: REDIS_URL
+                fromService:
+                  type: keyvalue
+                  name: it4409-marketplace-cache
+                  property: connectionString
+              - key: JWT_ACCESS_SECRET
+                generateValue: true
+              # Khóa chung với web, để API tin IP của khách do web chuyển tới.
+              - key: PROXY_SHARED_SECRET
+                generateValue: true
+              # Địa chỉ của web: tên miền riêng, và địa chỉ Render để dùng khi tên miền chưa chạy.
+              - key: CORS_ORIGIN
+                value: https://ecommerce4409.xyz,https://it4409-marketplace-web.onrender.com
+              - key: VNPAY_RETURN_URL
+                value: https://ecommerce4409.xyz/checkout/result
+              - key: VNPAY_PAYMENT_URL
+                value: https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html
+              - key: VNPAY_API_URL
+                value: https://sandbox.vnpaytest.vn/merchant_webapi/api/transaction
+              - key: VNPAY_TMN_CODE
+                sync: false
+              - key: VNPAY_HASH_SECRET
+                sync: false
+              - key: CLOUDINARY_CLOUD_NAME
+                sync: false
+              - key: CLOUDINARY_API_KEY
+                sync: false
+              - key: CLOUDINARY_API_SECRET
+                sync: false
 
-  - type: web
-    name: it4409-marketplace-web
-    runtime: docker
-    plan: free
-    region: singapore
-    branch: main
-    autoDeployTrigger: checksPass
-    dockerContext: ./apps/web
-    dockerfilePath: ./apps/web/Dockerfile
-    buildFilter:
-      paths:
-        - apps/web/**
-    healthCheckPath: /robots.txt
-    envVars:
-      - key: PORT
-        value: 10000
-      - key: HOSTNAME
-        value: 0.0.0.0
-      # Trình duyệt gọi /api trên chính domain của web, web chuyển tiếp sang API.
-      - key: NEXT_PUBLIC_API_URL
-        value: /api
-      - key: NEXT_PUBLIC_SITE_URL # [ĐỊA CHỈ] của web
-        value: https://it4409-marketplace-web.onrender.com
-      - key: API_PROXY_TARGET # [ĐỊA CHỈ] của API
-        value: https://it4409-marketplace-api.onrender.com
-      - key: PROXY_SHARED_SECRET
-        fromService:
-          type: web
-          name: it4409-marketplace-api
-          envVarKey: PROXY_SHARED_SECRET
-      # Render đứng sau Cloudflare, header này do Cloudflare ghi nên khách không giả được.
-      - key: VISITOR_IP_HEADER
-        value: cf-connecting-ip
+          - type: web
+            name: it4409-marketplace-web
+            runtime: docker
+            plan: free
+            region: singapore
+            branch: main
+            autoDeployTrigger: checksPass
+            dockerContext: ./apps/web
+            dockerfilePath: ./apps/web/Dockerfile
+            buildFilter:
+              paths:
+                - apps/web/**
+            healthCheckPath: /robots.txt
+            # Render tự thêm www.ecommerce4409.xyz và chuyển hướng về tên miền này.
+            domains:
+              - ecommerce4409.xyz
+            envVars:
+              - key: PORT
+                value: 10000
+              - key: HOSTNAME
+                value: 0.0.0.0
+              # Trình duyệt gọi /api trên chính domain của web, web chuyển tiếp sang API.
+              - key: NEXT_PUBLIC_API_URL
+                value: /api
+              - key: NEXT_PUBLIC_SITE_URL
+                value: https://ecommerce4409.xyz
+              - key: API_PROXY_TARGET
+                value: https://it4409-marketplace-api.onrender.com
+              - key: PROXY_SHARED_SECRET
+                fromService:
+                  type: web
+                  name: it4409-marketplace-api
+                  envVarKey: PROXY_SHARED_SECRET
+              # Render đứng sau Cloudflare, header này do Cloudflare ghi nên khách không giả được.
+              - key: VISITOR_IP_HEADER
+                value: cf-connecting-ip

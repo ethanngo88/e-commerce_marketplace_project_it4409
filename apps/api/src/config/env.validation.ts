@@ -30,6 +30,7 @@ class EnvironmentVariables {
   @IsOptional()
   API_PORT: number = 4000;
 
+  /** Địa chỉ của web; nhiều địa chỉ thì cách nhau bằng dấu phẩy. */
   @IsString()
   @IsOptional()
   CORS_ORIGIN: string = 'http://localhost:3000';
