@@ -161,6 +161,21 @@ Mức ưu tiên: **M** = MVP, **E** = mở rộng.
 | FR-NOTI-01 | Tạo thông báo in-app khi: seller được duyệt/từ chối, có đơn mới (cho Seller), đơn đổi trạng thái (cho Customer), thanh toán thành công/thất bại. | M |
 | FR-NOTI-02 | Người dùng xem danh sách thông báo, số chưa đọc, đánh dấu đã đọc. | M |
 | FR-NOTI-03 | Gửi email cho các sự kiện quan trọng. | E |
+| FR-NOTI-04 | Bấm vào thông báo thì mở đúng trang liên quan: đơn hàng và kiện hàng của khách, đơn cần xử lý của Seller, hồ sơ người bán, sản phẩm mới. | M |
+
+### 2.11 Mã giảm giá, theo dõi cửa hàng, chat (FR-VOUCHER, FR-FOLLOW, FR-CHAT)
+
+Ba nhóm này thuộc phạm vi mở rộng (doc 01), đã làm xong.
+
+| ID | Yêu cầu | Ưu tiên |
+|----|---------|---------|
+| FR-VOUCHER-01 | Admin tạo mã của sàn, Seller tạo mã của shop: giảm tiền cố định, giảm theo %, miễn phí vận chuyển. | E |
+| FR-VOUCHER-02 | Mã có thời hạn, giá trị đơn tối thiểu, tổng số lượt dùng và số lượt dùng của mỗi khách. | E |
+| FR-VOUCHER-03 | Customer áp mã ở checkout, xem số tiền được giảm trước khi đặt; đơn bị hủy thì trả lại lượt dùng. | E |
+| FR-FOLLOW-01 | Customer theo dõi và bỏ theo dõi cửa hàng, lọc sản phẩm theo các cửa hàng đang theo dõi. | E |
+| FR-FOLLOW-02 | Người theo dõi nhận thông báo khi cửa hàng đăng bán sản phẩm mới. | E |
+| FR-CHAT-01 | Customer nhắn tin cho cửa hàng, kèm được thẻ sản phẩm hoặc đơn hàng; Seller trả lời trong Seller Center. | E |
+| FR-CHAT-02 | Hai bên thấy số tin chưa đọc; tin mới hiện ra mà không cần tải lại trang. | E |
 
 ## 3. Yêu cầu phi chức năng (Non-Functional Requirements)
 

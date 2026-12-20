@@ -77,10 +77,12 @@ Mỗi ứng dụng có file mẫu riêng liệt kê đủ tên biến với giá
 |------|----------|-------|---------------------|
 | `NODE_ENV` | api | Môi trường | `development` |
 | `DATABASE_URL` | api | Chuỗi kết nối PostgreSQL | `postgresql://postgres:postgres@localhost:5432/marketplace_dev` |
+| `DATABASE_POOL_MAX` | api | Số kết nối PostgreSQL tối đa của một tiến trình API. Dùng Supabase thì đặt `5` (mục 5.1) | `10` |
 | `REDIS_URL` | api | Chuỗi kết nối Redis | `redis://localhost:6379` |
 | `API_PORT` | api | Cổng backend | `4000` |
 | `CORS_ORIGIN` | api | Origin frontend được phép | `http://localhost:3000` |
 | `TRUST_PROXY_HOPS` | api | Số reverse proxy đứng trước backend, dùng để lấy IP thật của client cho rate limit. Để `0` khi không có proxy, nếu không client có thể giả IP | `0` |
+| `PROXY_SHARED_SECRET` | api, web | Tùy chọn. Khóa chung để API tin IP của khách do web chuyển tới, khi web và API là hai dịch vụ công khai riêng (mục 6.6) | chuỗi ngẫu nhiên ≥ 32 ký tự |
 | `THROTTLE_LIMIT` | api | Số request tối đa mỗi phút trên một IP. Chỉ nâng khi chạy Playwright E2E (`e2e/README.md`) | `100` |
 | `AUTH_THROTTLE_LIMIT` | api | Số lần đăng nhập/đăng ký tối đa mỗi phút trên một IP (chống dò mật khẩu). Chỉ nâng khi chạy E2E | `10` |
 | `JWT_ACCESS_SECRET` | api | Khóa ký access token; bắt buộc ở mọi môi trường | chuỗi ngẫu nhiên ≥ 32 ký tự |
@@ -97,10 +99,12 @@ Mỗi ứng dụng có file mẫu riêng liệt kê đủ tên biến với giá
 | `VNPAY_API_URL` | api | API đối soát (querydr) và hoàn tiền (refund), phải cùng môi trường với `VNPAY_PAYMENT_URL`. Chỉ dùng khi đã có `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET` | `https://sandbox.vnpaytest.vn/merchant_webapi/api/transaction` |
 | `PAYMENT_EXPIRES_MINUTES` | api | Hạn thanh toán online | `15` |
 | `SHIPPING_FEE_PER_SELLER_ORDER` | api | Phí vận chuyển cố định (VND) | `30000` |
-| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | api (seed) | Tài khoản Admin ban đầu. Mật khẩu 8–72 ký tự, có chữ và số | `admin@example.com` |
+| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | api (seed) | Tài khoản Admin ban đầu. Mật khẩu 8–72 ký tự, có chữ và số; không nhận giá trị mẫu khi database nằm ngoài máy này | `admin@example.com` |
 | `SEED_USER_PASSWORD` | api (seed) | Mật khẩu chung của `seller1`, `seller2`, `customer@example.com`; chỉ dùng ở development và test, production không cần | – |
 | `NEXT_PUBLIC_API_URL` | web | URL backend mà trình duyệt gọi | `http://localhost:4000/api` |
 | `API_INTERNAL_URL` | web | Tùy chọn. URL backend cho Server Components khi web chạy trong Docker; để trống thì dùng `NEXT_PUBLIC_API_URL` | `http://api:4000/api` |
+| `API_PROXY_TARGET` | web | Tùy chọn. Địa chỉ backend (không có `/api`) để web chuyển tiếp `/api/*`; đặt kèm `NEXT_PUBLIC_API_URL=/api` (mục 6.6) | `https://api.example.com` |
+| `VISITOR_IP_HEADER` | web | Tùy chọn. Header chứa IP của khách do nền tảng ghi. Để trống thì lấy phần tử cuối của `X-Forwarded-For` | `cf-connecting-ip` |
 | `NEXT_PUBLIC_SITE_URL` | web | URL công khai của frontend, dùng cho canonical, Open Graph, `robots.txt`, `sitemap.xml` | `http://localhost:3000` |
 
 Tạo chuỗi ngẫu nhiên cho JWT secret:
@@ -198,8 +202,9 @@ Backend vẫn truy cập qua Prisma; chỉ cần đổi `DATABASE_URL`. Project 
 
 1. Trên Supabase Dashboard, bấm **Connect** và sao chép chuỗi **Session pooler** (cổng `5432`). Không dùng Transaction pooler (cổng `6543`) vì Prisma Migrate không chạy qua đó được.
 2. Trong `apps/api/.env`, đặt `DATABASE_URL` bằng chuỗi đó, thay mật khẩu database và thêm `?uselibpqcompat=true&sslmode=require` vào cuối để kết nối được mã hóa. Ký tự đặc biệt trong mật khẩu phải được mã hóa URL (ví dụ `@` thành `%40`).
-3. Đặt `SEED_ADMIN_PASSWORD` và `SEED_USER_PASSWORD` thành mật khẩu riêng, không dùng giá trị trong `.env.example` vì file đó công khai.
-4. Chạy:
+3. Đặt `SEED_ADMIN_PASSWORD` và `SEED_USER_PASSWORD` thành mật khẩu riêng. Seed từ chối giá trị trong `.env.example` vì file đó công khai.
+4. Đặt `DATABASE_POOL_MAX=5`: Session pooler mặc định chỉ nhận 15 kết nối cho mọi nơi đang dùng database. Vượt quá thì API báo `EMAXCONNSESSION`.
+5. Chạy:
 
 ```bash
 cd apps/api
@@ -208,7 +213,7 @@ npx prisma db seed
 npm run start:dev
 ```
 
-5. Mở `http://localhost:4000/api/health`, kết quả phải có `"db": "up"`.
+6. Mở `http://localhost:4000/api/health`, kết quả phải có `"db": "up"`.
 
 Lưu ý:
 
@@ -219,7 +224,7 @@ Lưu ý:
 
 ### 5.2 Chạy bản production bằng Docker với database Supabase
 
-`docker-compose.supabase.yml` dựng ba container `redis`, `api`, `web` từ đúng các Dockerfile dùng để triển khai. API lấy `DATABASE_URL`, khóa JWT, VNPay và Cloudinary trong `apps/api/.env`.
+`docker-compose.supabase.yml` dựng ba container `redis`, `api`, `web` từ đúng các Dockerfile dùng để triển khai. Trình duyệt chỉ làm việc với cổng 3000, web chuyển tiếp `/api/*` sang API giống như trên Render (mục 6.6). API lấy `DATABASE_URL`, khóa JWT, VNPay và Cloudinary trong `apps/api/.env`.
 
 Chuẩn bị: `apps/api/.env` đã điền như mục 5.1, kèm `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET` (bản production không khởi động nếu thiếu hai khóa này). Dừng các tiến trình đang chiếm cổng 3000 và 4000, kể cả container của `docker-compose.yml` (`docker compose down`).
 
@@ -227,7 +232,7 @@ Chuẩn bị: `apps/api/.env` đã điền như mục 5.1, kèm `VNPAY_TMN_CODE`
 # Ở thư mục gốc repo
 docker compose -f docker-compose.supabase.yml up -d --build --wait
 
-curl http://localhost:4000/api/health      # phải có "db":"up"
+curl http://localhost:3000/api/health      # phải có "db":"up"
 ```
 
 Mở `http://localhost:3000`. Các lệnh khác:
@@ -236,6 +241,7 @@ Mở `http://localhost:3000`. Các lệnh khác:
 |------|------|
 | Xem log | `logs -f api web` |
 | Áp dụng migration mới lên Supabase | `run --rm migrate` |
+| Đổi mật khẩu các tài khoản mẫu | `run --rm --build passwords` (mục 5.3) |
 | Dừng | `down` |
 
 - Mọi thao tác ghi thẳng vào Supabase: đơn đặt thử, tài khoản tạo thử đều là dữ liệu thật ở đó.
@@ -243,16 +249,34 @@ Mở `http://localhost:3000`. Các lệnh khác:
 - `NODE_ENV=production` nên Swagger tắt. Cookie refresh có thuộc tính `Secure`; Chrome, Edge và Firefox vẫn nhận cookie này trên `http://localhost`, Safari thì không.
 - Cổng chỉ mở cho chính máy đó (`127.0.0.1`), máy khác trong mạng không truy cập được.
 
+### 5.3 Đổi mật khẩu các tài khoản mẫu
+
+Seed giữ nguyên tài khoản đã có, nên sửa `SEED_*` trong `.env` rồi chạy lại seed không đổi được mật khẩu. Trước khi đưa hệ thống lên Internet, bốn tài khoản `admin`, `seller1`, `seller2`, `customer` phải có mật khẩu khác giá trị mẫu:
+
+1. Trong `apps/api/.env`, đặt `SEED_ADMIN_PASSWORD` và `SEED_USER_PASSWORD` thành mật khẩu mới: 8–72 ký tự, có chữ và số. Chỉ dùng chữ, số và các dấu `-`, `_`, `.`, `!`, vì `$`, `#` và dấu nháy có ý nghĩa riêng trong file `.env`.
+2. Chạy một trong hai lệnh:
+
+```bash
+# Chỉ cần Docker, ở thư mục gốc repo
+docker compose -f docker-compose.supabase.yml run --rm --build passwords
+
+# Hoặc khi đã cài Node.js
+cd apps/api && npm run seed:passwords
+```
+
+Lệnh in ra từng tài khoản đã đổi (không in mật khẩu) và đăng xuất mọi phiên cũ của chúng. Mật khẩu mẫu bị từ chối.
+
 ## 6. Triển khai production
 
 ### 6.1 Lựa chọn hạ tầng
 
 | Phương án | Ưu điểm | Nhược điểm |
 |-----------|---------|------------|
-| **A. Một VPS chạy Docker Compose** (đề xuất) | Giống hệt môi trường local; học được quy trình triển khai thực tế; có IP công khai cho IPN | Cần thuê VPS (khoảng 2 vCPU, 2–4GB RAM); tự quản lý |
-| **B. Dịch vụ managed miễn phí** (frontend trên Vercel, backend trên Render hoặc Railway, PostgreSQL trên Neon hoặc Supabase, Redis trên Upstash) | Không tốn phí, không quản lý server | Gói miễn phí hay ngủ khi không dùng nên demo có thể chậm; cấu hình phân tán ở nhiều nơi; frontend và backend khác domain nên cookie refresh (`SameSite=Lax`) không được gửi: phải cho Vercel chuyển tiếp `/api/*` sang backend để cả hai cùng domain. Backend không đặt trên Vercel được vì cần tiến trình chạy liên tục để hủy đơn quá hạn thanh toán |
+| **A. Một VPS chạy Docker Compose** | Giống hệt môi trường local; học được quy trình triển khai thực tế; có IP công khai cho IPN | Cần thuê VPS (khoảng 2 vCPU, 2–4GB RAM); tự quản lý |
+| **B. Render và Supabase, gói miễn phí** (nhóm chọn ngày 20/12/2026) | Không tốn phí, không quản lý server; HTTPS có sẵn; tự triển khai khi `main` có commit mới và CI đạt | Dịch vụ ngủ sau 15 phút không có người dùng, lần mở tiếp theo chờ khoảng một phút; CPU chỉ 0,1 nhân nên chậm hơn VPS |
+| **C. Frontend trên Vercel, backend trên Render hoặc Railway** | Frontend không ngủ | Quản lý ở hai nơi. Backend không đặt trên Vercel được vì cần tiến trình chạy liên tục để hủy đơn quá hạn thanh toán |
 
-Đề xuất phương án A nếu nhóm có VPS hoặc tín dụng sinh viên; nếu không thì dùng phương án B. Các bước dưới đây theo phương án A.
+Nhóm dùng phương án B cho bản demo, các bước ở mục 6.6. Mục 6.2 đến 6.5 dành cho phương án A, dùng khi có VPS. Ở phương án B và C, web và API khác domain nên cookie refresh (`SameSite=Lax`) không được gửi; web phải chuyển tiếp `/api/*` để trình duyệt chỉ thấy một domain.
 
 ### 6.2 Cấu hình khác biệt so với development
 
@@ -343,6 +367,62 @@ docker compose -f docker-compose.prod.yml up -d --build --wait
 
 Prisma không tự đảo ngược migration. Nếu phiên bản mới đã thay đổi schema theo cách không tương thích với code cũ, cần khôi phục database từ bản sao lưu (mục 7.2).
 
+### 6.6 Triển khai lên Render
+
+```mermaid
+flowchart LR
+    U["Trình duyệt"] -- "HTTPS" --> W["web (Render)"]
+    W -- "/api/* và SSR,<br/>kèm IP của khách + khóa chung" --> A["api (Render)"]
+    V["VNPay (IPN)"] -- "HTTPS" --> A
+    A --> P[("PostgreSQL<br/>(Supabase)")]
+    A --> R[("Key Value<br/>(Render)")]
+```
+
+`render.yaml` ở thư mục gốc khai báo đủ ba dịch vụ: `it4409-marketplace-web`, `it4409-marketplace-api` và `it4409-marketplace-cache`, đều ở Singapore và dùng gói miễn phí.
+
+**Trước khi bắt đầu**
+
+1. Đổi mật khẩu bốn tài khoản mẫu (mục 5.3).
+2. Áp dụng migration lên Supabase nếu có migration mới (mục 5.2). Gói miễn phí của Render không có bước tự chạy migration trước khi triển khai.
+3. Merge vào `main`, CI đạt.
+4. Dừng bản Docker trên máy (`docker compose -f docker-compose.supabase.yml down`), để không chiếm kết nối của Supabase.
+
+**Tạo dịch vụ**
+
+1. Đăng nhập [dashboard.render.com](https://dashboard.render.com) bằng GitHub và cho Render đọc repo này.
+2. **New > Blueprint**, chọn repo, nhánh `main`. Render đọc `render.yaml` và liệt kê ba dịch vụ.
+3. Điền các biến mà Render hỏi, lấy giá trị từ `apps/api/.env`:
+
+| Biến | Bắt buộc | Ghi chú |
+|------|----------|---------|
+| `DATABASE_URL` | Có | Chuỗi Session pooler, có `?uselibpqcompat=true&sslmode=require` ở cuối |
+| `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET` | Có | Thiếu thì API không khởi động ở production |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Không | Thiếu thì không tải ảnh lên được |
+
+`JWT_ACCESS_SECRET` và `PROXY_SHARED_SECRET` do Render sinh ngẫu nhiên, không phải điền.
+
+4. Bấm **Apply** (hoặc **Deploy Blueprint**) và chờ hai dịch vụ build xong.
+5. Mở từng dịch vụ và xem địa chỉ ở đầu trang. Nếu khác `https://it4409-marketplace-web.onrender.com` hoặc `https://it4409-marketplace-api.onrender.com` (tên đã có người dùng), sửa các dòng `[ĐỊA CHỈ]` trong `render.yaml` rồi đẩy lên `main`.
+
+**Kiểm tra**
+
+```bash
+curl https://it4409-marketplace-api.onrender.com/api/health   # "db":"up"
+curl https://it4409-marketplace-web.onrender.com/api/health   # cùng kết quả, đi qua web
+curl https://it4409-marketplace-web.onrender.com/robots.txt   # dòng Sitemap đúng domain
+```
+
+Sau đó đăng nhập, tải lại trang (phải vẫn đăng nhập), đặt một đơn COD, tải một ảnh lên. Khai báo IPN URL trong trang quản trị VNPay sandbox: `https://it4409-marketplace-api.onrender.com/api/payments/vnpay/ipn`.
+
+**Cần biết khi dùng gói miễn phí**
+
+- Dịch vụ ngủ sau 15 phút không có request. Web vừa thức thì gọi API ngay (`instrumentation.ts`) để hai bên khởi động song song. Trước buổi demo nên mở trang trước vài phút.
+- Khi API ngủ, đơn VNPay quá hạn chưa được hủy; API thức dậy thì xử lý trong vòng một phút.
+- Cả tài khoản Render có 750 giờ chạy miễn phí mỗi tháng, dùng chung cho các dịch vụ. Đừng đặt dịch vụ uptime gọi liên tục để giữ cả hai dịch vụ thức: 2 × 24 × 30 = 1.440 giờ. Buổi demo cần chạy ổn định thì nâng gói trong vài ngày.
+- Key Value chỉ là bộ nhớ đệm và mất dữ liệu khi khởi động lại. Hệ quả: người dùng vừa bị khóa có thể dùng nốt access token cũ, tối đa 15 phút.
+- Có migration mới: sao lưu, chạy `docker compose -f docker-compose.supabase.yml run --rm --build migrate` trên máy **trước** khi merge vào `main`.
+- Quay lại phiên bản trước: trong trang dịch vụ trên Render, mở **Events**, chọn bản cũ và bấm **Rollback**.
+
 ## 7. Vận hành
 
 ### 7.1 Giám sát
@@ -375,7 +455,7 @@ deploy/restore-db.sh backups/marketplace_20261220_020000.dump   # ghi đè toàn
 - [ ] Cổng PostgreSQL và Redis không mở ra Internet.
 - [ ] HTTPS hoạt động; HTTP tự chuyển hướng sang HTTPS.
 - [ ] `prisma migrate deploy` chạy thành công.
-- [ ] Tài khoản Admin đăng nhập được và đã đổi mật khẩu seed.
+- [ ] Bốn tài khoản mẫu đã đổi mật khẩu (mục 5.3); Admin đăng nhập được.
 - [ ] Upload ảnh lên Cloudinary hoạt động.
 - [ ] Thanh toán VNPay sandbox thành công; IPN cập nhật được trạng thái đơn.
 - [ ] Kịch bản nghiệm thu MVP (doc 02 mục 5) chạy trọn vẹn trên production.
@@ -395,6 +475,8 @@ deploy/restore-db.sh backups/marketplace_20261220_020000.dump   # ghi đè toàn
 | `prisma init` báo `A folder called prisma already exists` | Thư mục `apps/api/prisma` đã có sẵn | Xóa tạm `prisma/`, khởi tạo, rồi `git restore prisma` ([apps/README.md](../apps/README.md)) |
 | `git status` coi `apps/api` hoặc `apps/web` là một mục duy nhất, không thấy file bên trong | Công cụ khởi tạo đã tạo repo git lồng nhau | Xóa thư mục `.git` bên trong ứng dụng; lần sau dùng `--skip-git` hoặc `--disable-git` |
 | Cổng 5432, 3000 hoặc 4000 đã bị dùng | Có chương trình khác chiếm cổng | Dừng chương trình đó hoặc đổi cổng trong file `.env` của ứng dụng |
+| API báo `EMAXCONNSESSION: max clients reached in session mode` | Quá 15 kết nối tới Session pooler của Supabase | Đặt `DATABASE_POOL_MAX=5`, dừng bản API không dùng (ví dụ Docker trên máy) |
+| Trên Render, đăng nhập trả 403 `CROSS_SITE_REQUEST_REJECTED` | `CORS_ORIGIN` của API khác địa chỉ thật của web | Sửa các dòng `[ĐỊA CHỈ]` trong `render.yaml` (mục 6.6) |
 | Trình duyệt báo lỗi CORS | `CORS_ORIGIN` không khớp URL frontend | Sửa `apps/api/.env`, khởi động lại backend |
 | Đăng nhập xong, tải lại trang bị đăng xuất | Cookie refresh không được gửi | Kiểm tra `credentials: 'include'` ở frontend, `credentials: true` ở CORS, và thuộc tính `secure`/`sameSite` của cookie |
 | VNPay báo sai chữ ký | Sai `VNPAY_HASH_SECRET` hoặc sắp xếp tham số không đúng | Đối chiếu secret; sắp xếp tham số theo bảng chữ cái trước khi ký |

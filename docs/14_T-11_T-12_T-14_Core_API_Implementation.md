@@ -83,7 +83,7 @@
 | `PATCH` | `/api/seller/store` | `ApprovedSellerGuard` | `200` cập nhật tên và mô tả cửa hàng (giữ nguyên `slug` ổn định URL) |
 | `POST` | `/api/seller/store/logo` | `ApprovedSellerGuard` | `200` `{ logoUrl }`; kiểm tra file ảnh ≤ 5 MB + magic bytes và tải lên `marketplace/stores` |
 | `GET` | `/api/seller/stats/overview` | `ApprovedSellerGuard` | `200` tổng `revenue` (chỉ tính `seller_orders` trạng thái `COMPLETED`), `orderCount`, `pendingOrderCount`, `productCount`, `lowStockCount` (`quantity <= low_stock_threshold`); mặc định 30 ngày gần nhất |
-| `GET` | `/api/seller/stats/revenue` | `ApprovedSellerGuard` | `200` doanh thu và số đơn `COMPLETED` gom theo ngày (`YYYY-MM-DD` UTC), giới hạn khoảng tối đa **90 ngày** |
+| `GET` | `/api/seller/stats/revenue` | `ApprovedSellerGuard` | `200` doanh thu và số đơn `COMPLETED` gom theo ngày (`YYYY-MM-DD`, giờ Việt Nam), giới hạn khoảng tối đa **90 ngày** |
 | `GET` | `/api/seller/stats/top-products` | `ApprovedSellerGuard` | `200` top sản phẩm bán chạy (mặc định 5, tối đa 50) từ các đơn `COMPLETED`, dùng `Prisma.sql` tham số hóa 100% |
 
 ### 3.3 Vòng đời trạng thái người bán

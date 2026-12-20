@@ -57,6 +57,8 @@ Trình duyệt Chromium đi hết các trang và thao tác của từng vai trò
 
 Đợt này tìm thấy 7 lỗi (BUG-010 đến BUG-016, mục 4). Sau khi sửa, cả 135 bước chạy lại đều đạt. Test tự động tăng lên 501 unit (46 file) và 175 integration.
 
+Cùng ngày, sau khi sửa tiếp BUG-017 đến BUG-023 và thêm cấu hình Render (doc 09 mục 6.6), toàn bộ được chạy lại với web chuyển tiếp `/api` giống trên Render: 523 unit, 178 integration, 18/18 E2E và 135 bước theo vai trò đều đạt.
+
 ## 2. Kiểm thử hiệu năng và chịu tải
 
 **Môi trường.** Một máy ảo 2 vCPU (Xeon 2,3 GHz), 8 GB RAM chạy tất cả: PostgreSQL 16, Redis 7, một tiến trình API (bản production, Node.js 26) và máy sinh tải. Vì máy sinh tải giành CPU với hệ thống, kết quả thấp hơn khi chạy tách máy. Chưa đo trên Internet nên không có độ trễ mạng.
@@ -177,6 +179,13 @@ axe quét 37 trang ở hai khổ màn hình theo WCAG 2.2 mức A và AA. Trư�
 | BUG-014 | Số liệu tổng quan của Admin chậm tới 5 phút, hồ sơ người bán mới không hiện | Thấp | Thử theo vai trò | Đã sửa, còn 30 giây |
 | BUG-015 | Kiện hàng và thanh toán đang chờ đều ghi "Chờ duyệt"; nhiều chỗ lộ mã tiếng Anh như PENDING, HIDDEN | Thấp | Thử theo vai trò | Đã sửa, `fix(web)` |
 | BUG-016 | Bộ lọc đơn hàng và thông báo không bấm được bằng bàn phím; nút chọn sao khi sửa đánh giá không có tên; lỗi mã giảm giá cũ không mất khi chọn mã khác | Thấp | Thử theo vai trò | Đã sửa, `fix(web)` |
+| BUG-017 | Bấm vào thông báo đơn hàng, thanh toán, duyệt hồ sơ người bán không mở trang nào | Trung bình | Người dùng báo | Đã sửa, `fix(web)` |
+| BUG-018 | Thống kê và báo cáo chia ngày theo UTC: đơn hoàn tất trước 7 giờ sáng bị tính vào hôm trước. Mục "30 ngày" của Admin lấy 31 ngày | Trung bình | Đọc lại mã nguồn | Đã sửa, `fix(stats)` |
+| BUG-019 | Mở lại trình duyệt với nhiều tab thì có thể bị đăng xuất khỏi mọi thiết bị, vì các tab cùng refresh bằng một cookie | Trung bình | Doc 11 mục 9, tái hiện bằng test | Đã sửa, `fix(auth)` |
+| BUG-020 | Dò mật khẩu từ nhiều IP không bị chặn | Trung bình | Doc 19 mục 6.3 | Đã sửa, `fix(auth)` |
+| BUG-021 | Seed nhận mật khẩu mẫu công khai cho database dùng chung | Cao | Rà soát trước khi triển khai | Đã sửa, `fix(api)` |
+| BUG-022 | Khách chưa đăng nhập mở trang nào cũng gọi `/auth/refresh` và nhận lỗi 401 | Thấp | Đọc log | Đã sửa, `fix(web)` |
+| BUG-023 | Mỗi lượt mở `/products` ghi một lỗi `Date.now()` kèm stack trace vào log của web (trang vẫn chạy đúng) | Thấp | Đọc log | Đã sửa, `fix(web)` |
 
 ## 5. Triển khai và sao lưu
 
