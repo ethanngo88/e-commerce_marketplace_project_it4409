@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, ErrorCode } from '../../common/errors/error-codes';
 import { toCsv } from '../../common/utils/csv';
+import { resolveDateRange } from '../../common/utils/date-range';
 import {
   startOfVnDay,
   VN_TIME_ZONE,
@@ -9,7 +10,6 @@ import {
 } from '../../common/utils/vn-day';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { resolveDateRange } from '../sellers/sellers.service';
 import {
   AdminOrdersReportQueryDto,
   AdminRevenueQueryDto,
@@ -17,7 +17,7 @@ import {
 
 const DEFAULT_REPORT_DAYS = 30;
 /** Khoảng ngày tối đa của một lần xuất báo cáo. */
-export const MAX_REPORT_RANGE_DAYS = 366;
+const MAX_REPORT_RANGE_DAYS = 366;
 /** Số dòng tối đa của báo cáo đơn hàng; vượt thì yêu cầu thu hẹp khoảng ngày. */
 export const MAX_REPORT_ROWS = 50_000;
 const DAY_MS = 24 * 60 * 60 * 1000;

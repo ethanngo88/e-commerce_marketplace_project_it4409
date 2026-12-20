@@ -24,7 +24,7 @@ import {
   SellerOrderDto,
   UpdateSellerOrderStatusDto,
 } from './dto/order.dto';
-import { OrdersService } from './orders.service';
+import { SellerOrdersService } from './seller-orders.service';
 
 const sellerOrderIdPipe = new ParseUUIDPipe({
   exceptionFactory: () =>
@@ -40,7 +40,7 @@ const sellerOrderIdPipe = new ParseUUIDPipe({
 @UseGuards(ApprovedSellerGuard)
 @Controller('seller/orders')
 export class SellerOrdersController {
-  constructor(private readonly orders: OrdersService) {}
+  constructor(private readonly orders: SellerOrdersService) {}
 
   @Get()
   @ApiOperation({ summary: 'Danh sách đơn hàng của cửa hàng' })
@@ -49,7 +49,7 @@ export class SellerOrdersController {
     @CurrentStore('storeId') storeId: string,
     @Query() query: QuerySellerOrdersDto,
   ): Promise<Paginated<SellerOrderDto>> {
-    return this.orders.listSellerOrders(storeId, query);
+    return this.orders.list(storeId, query);
   }
 
   @Get(':id')
@@ -60,7 +60,7 @@ export class SellerOrdersController {
     @CurrentStore('storeId') storeId: string,
     @Param('id', sellerOrderIdPipe) sellerOrderId: string,
   ): Promise<SellerOrderDto> {
-    return this.orders.getSellerOrder(storeId, sellerOrderId);
+    return this.orders.getOne(storeId, sellerOrderId);
   }
 
   @Patch(':id/status')
@@ -76,6 +76,6 @@ export class SellerOrdersController {
     @Param('id', sellerOrderIdPipe) sellerOrderId: string,
     @Body() dto: UpdateSellerOrderStatusDto,
   ): Promise<SellerOrderDto> {
-    return this.orders.updateSellerOrderStatus(storeId, sellerOrderId, dto);
+    return this.orders.updateStatus(storeId, sellerOrderId, dto);
   }
 }

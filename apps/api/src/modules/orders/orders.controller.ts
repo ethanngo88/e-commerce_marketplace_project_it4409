@@ -22,6 +22,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { AppException, ErrorCode } from '../../common/errors/error-codes';
 import { Paginated } from '../../common/pagination/paginated';
+import { CheckoutService } from './checkout.service';
 import {
   CancelOrderDto,
   CreateOrderDto,
@@ -52,7 +53,10 @@ const sellerOrderIdPipe = uuidPipe('ID kiện hàng');
 @Roles(Role.CUSTOMER)
 @Controller('orders')
 export class OrdersController {
-  constructor(private readonly orders: OrdersService) {}
+  constructor(
+    private readonly checkout: CheckoutService,
+    private readonly orders: OrdersService,
+  ) {}
 
   @Post('preview')
   @HttpCode(HttpStatus.OK)
@@ -67,7 +71,7 @@ export class OrdersController {
     @CurrentUser('id') userId: string,
     @Body() dto: PreviewOrderDto,
   ): Promise<OrderPreviewDto> {
-    return this.orders.preview(userId, dto);
+    return this.checkout.preview(userId, dto);
   }
 
   @Post()
@@ -85,7 +89,7 @@ export class OrdersController {
     @Body() dto: CreateOrderDto,
     @Req() req: Request,
   ): Promise<CreateOrderResponseDto> {
-    return this.orders.create(
+    return this.checkout.create(
       userId,
       dto,
       req.ip ?? req.socket?.remoteAddress ?? '127.0.0.1',

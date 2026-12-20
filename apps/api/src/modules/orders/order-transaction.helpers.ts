@@ -1,9 +1,11 @@
 import {
+  OrderStatus,
   PaymentMethod,
   PaymentStatus,
   Prisma,
   SellerOrderStatus,
 } from '../../generated/prisma/client';
+import { findPaymentToRefund } from '../payments/refund.helpers';
 
 /**
  * Khóa dòng đơn hàng cho tới hết transaction. Mọi thao tác đổi trạng thái kiện hàng,
@@ -60,4 +62,67 @@ export async function settleCodPaymentIfFulfilled(
       data: { status: PaymentStatus.PAID, paidAt: now },
     });
   }
+}
+
+/**
+ * Cả đơn hoặc một phần đơn vừa bị hủy. Đã nhận tiền thì payment chờ hoàn; chưa nhận tiền
+ * và không còn kiện nào thì payment đang chờ bị đóng.
+ */
+export async function closePaymentsAfterCancel(
+  tx: Prisma.TransactionClient,
+  order: {
+    id: string;
+    payments: Array<{ id: string; status: PaymentStatus; paidAt: Date | null }>;
+  },
+  orderStatus: OrderStatus,
+): Promise<void> {
+  const paid = findPaymentToRefund(order.payments);
+  if (paid) {
+    await tx.payment.updateMany({
+      where: { id: paid.id, status: paid.status },
+      data: { status: PaymentStatus.REFUND_PENDING },
+    });
+  } else if (orderStatus === OrderStatus.CANCELLED) {
+    await tx.payment.updateMany({
+      where: { orderId: order.id, status: PaymentStatus.PENDING },
+      data: { status: PaymentStatus.CANCELLED },
+    });
+  }
+}
+
+/** Cộng số lượng đã bán của sản phẩm khi kiện hàng hoàn tất. */
+export async function increaseSoldCounts(
+  tx: Prisma.TransactionClient,
+  items: Array<{ productId: string; quantity: number }>,
+): Promise<void> {
+  const quantityByProduct = new Map<string, number>();
+  for (const { productId, quantity } of items) {
+    quantityByProduct.set(
+      productId,
+      (quantityByProduct.get(productId) ?? 0) + quantity,
+    );
+  }
+  for (const [id, quantity] of quantityByProduct) {
+    await tx.product.update({
+      where: { id },
+      data: { soldCount: { increment: quantity } },
+    });
+  }
+}
+
+/** Trạng thái của cả đơn suy ra từ trạng thái các kiện hàng (doc 04 mục 5.2). */
+export function computeOrderStatus(
+  current: OrderStatus,
+  sellerOrderStatuses: SellerOrderStatus[],
+): OrderStatus {
+  const active = sellerOrderStatuses.filter(
+    (status) => status !== SellerOrderStatus.CANCELLED,
+  );
+  if (sellerOrderStatuses.length > 0 && active.length === 0) {
+    return OrderStatus.CANCELLED;
+  }
+  const completed =
+    active.length > 0 &&
+    active.every((status) => status === SellerOrderStatus.COMPLETED);
+  return completed ? OrderStatus.COMPLETED : current;
 }
