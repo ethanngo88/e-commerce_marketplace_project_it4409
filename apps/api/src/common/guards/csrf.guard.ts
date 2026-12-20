@@ -7,6 +7,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import type { Request } from 'express';
 import { AppException, ErrorCode } from '../errors/error-codes';
+import { allowedOrigins, normalizeOrigin } from '../http/allowed-origins';
 
 /** Phương thức chỉ đọc: CORS đã chặn site khác đọc response, không cần kiểm tra thêm. */
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -42,10 +43,7 @@ export class CsrfGuard implements CanActivate {
   private readonly allowedOrigins: ReadonlySet<string>;
 
   constructor(config: ConfigService) {
-    const webOrigin = normalizeOrigin(
-      config.get<string>('CORS_ORIGIN', 'http://localhost:3000'),
-    );
-    this.allowedOrigins = new Set(webOrigin ? [webOrigin] : []);
+    this.allowedOrigins = new Set(allowedOrigins(config));
   }
 
   canActivate(context: ExecutionContext): boolean {
@@ -84,19 +82,6 @@ export class CsrfGuard implements CanActivate {
       );
     }
     return req.headers['sec-fetch-site'] !== 'cross-site';
-  }
-}
-
-/** `scheme://host[:port]` viết thường, hoặc `null` nếu không phải URL http(s) (kể cả "null"). */
-function normalizeOrigin(value: string): string | null {
-  try {
-    const url = new URL(value.trim());
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-      return null;
-    }
-    return url.origin;
-  } catch {
-    return null;
   }
 }
 

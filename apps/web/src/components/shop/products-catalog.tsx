@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Filter, Search, SlidersHorizontal, Star, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
+import { Pager } from "@/components/pager";
 import { ProductCard } from "@/components/shop/product-card";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -52,7 +53,6 @@ export function ProductsCatalog({ fixedStoreSlug }: ProductsCatalogProps) {
   const followedParam = searchParams.get("followed") === "true";
   const followedOnly = followedParam && canFilterFollowed;
   const sortParam = (searchParams.get("sort") as ProductSort | null) ?? "newest";
-  const pageParam = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
 
   const [keywordDraft, setKeywordDraft] = useState<{
     source: string;
@@ -482,35 +482,10 @@ export function ProductsCatalog({ fixedStoreSlug }: ProductsCatalogProps) {
                 ))}
               </div>
 
-              {meta && meta.totalPages > 1 ? (
-                <div className="flex items-center justify-center gap-2 pt-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={pageParam <= 1}
-                    onClick={() =>
-                      updateParams({ page: String(pageParam - 1) }, false)
-                    }
-                  >
-                    Trước
-                  </Button>
-                  <span className="px-2 text-sm text-muted-foreground">
-                    Trang {meta.page} / {meta.totalPages}
-                  </span>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={pageParam >= meta.totalPages}
-                    onClick={() =>
-                      updateParams({ page: String(pageParam + 1) }, false)
-                    }
-                  >
-                    Sau
-                  </Button>
-                </div>
-              ) : null}
+              <Pager
+                meta={meta}
+                onPageChange={(page) => updateParams({ page: String(page) }, false)}
+              />
             </>
           )}
         </div>

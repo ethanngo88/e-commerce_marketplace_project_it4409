@@ -43,8 +43,7 @@ export class NotificationsService {
     userId: string,
     query: QueryNotificationsDto,
   ): Promise<Paginated<NotificationDto>> {
-    const page = query.page ?? 1;
-    const limit = query.limit ?? 20;
+    const { page, limit } = query;
     const where: Prisma.NotificationWhereInput = {
       userId,
       ...(query.isRead !== undefined ? { isRead: query.isRead } : {}),

@@ -14,6 +14,8 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { type Feedback } from "@/components/feedback-banner";
+import { Pager } from "@/components/pager";
 import { StartChatButton } from "@/components/chat/start-chat-button";
 import { FollowStoreButton } from "@/components/shop/follow-store-button";
 import { MobileActionBar } from "@/components/shop/mobile-action-bar";
@@ -23,7 +25,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAuth } from "@/contexts/auth-context";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { formatDate, formatNumber, formatVnd } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type {
@@ -63,10 +65,7 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
     initialVariant?.id ?? null,
   );
   const [quantity, setQuantity] = useState(1);
-  const [actionMessage, setActionMessage] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [actionMessage, setActionMessage] = useState<Feedback | null>(null);
 
   const [reviewRatingFilter, setReviewRatingFilter] = useState<number | null>(
     null,
@@ -156,14 +155,10 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
         text: "Đã thêm sản phẩm vào giỏ hàng",
       });
     } catch (err) {
-      if (err instanceof ApiError) {
-        setActionMessage({ type: "error", text: err.message });
-      } else {
-        setActionMessage({
-          type: "error",
-          text: "Không thể thêm vào giỏ hàng, vui lòng thử lại",
-        });
-      }
+      setActionMessage({
+        type: "error",
+        text: errorMessage(err, "Không thể thêm vào giỏ hàng, vui lòng thử lại"),
+      });
     }
   }
 
@@ -620,31 +615,7 @@ export function ProductDetailView({ product }: ProductDetailViewProps) {
             </div>
           )}
 
-          {reviewMeta && reviewMeta.totalPages > 1 ? (
-            <div className="flex items-center justify-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={reviewPage <= 1}
-                onClick={() => setReviewPage((p) => Math.max(1, p - 1))}
-              >
-                Trước
-              </Button>
-              <span className="text-xs text-muted-foreground">
-                Trang {reviewMeta.page} / {reviewMeta.totalPages}
-              </span>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={reviewPage >= reviewMeta.totalPages}
-                onClick={() => setReviewPage((p) => p + 1)}
-              >
-                Sau
-              </Button>
-            </div>
-          ) : null}
+          <Pager meta={reviewMeta} onPageChange={setReviewPage} />
         </CardContent>
       </Card>
 

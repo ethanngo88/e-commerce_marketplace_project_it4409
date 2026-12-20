@@ -1,27 +1,8 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsInt, Max, Min } from 'class-validator';
+import { parseIntWithDefault } from '../dto/transforms';
 import { MAX_PAGE } from './paginated';
-
-/** Chuỗi số nguyên trong query → number; thiếu hoặc rỗng → giá trị mặc định. */
-export function parseIntWithDefault(value: unknown, fallback: number): unknown {
-  if (value === undefined || value === null || value === '') {
-    return fallback;
-  }
-  if (typeof value === 'number') {
-    return value;
-  }
-  if (typeof value === 'string') {
-    const trimmed = value.trim();
-    if (trimmed === '') {
-      return fallback;
-    }
-    if (/^-?\d+$/.test(trimmed)) {
-      return Number(trimmed);
-    }
-  }
-  return value;
-}
 
 /** Query `page` và `limit` dùng chung cho các danh sách phân trang (doc 05 mục 1.4). */
 export class PageQueryDto {

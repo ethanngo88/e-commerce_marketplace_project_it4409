@@ -2,10 +2,11 @@
 
 import { Download, FileSpreadsheet } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { type Feedback } from "@/components/feedback-banner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SELECT_CLASS } from "@/lib/admin-labels";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { isoDaysAgo } from "@/lib/format";
 
 const MAX_RANGE_DAYS = 366;
@@ -62,10 +63,7 @@ function ReportCard({
   const [to, setTo] = useState(() => isoDaysAgo(0));
   const [status, setStatus] = useState("");
   const [pending, setPending] = useState(false);
-  const [message, setMessage] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [message, setMessage] = useState<Feedback | null>(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -87,7 +85,7 @@ function ReportCard({
       setMessage({
         type: "error",
         text:
-          err instanceof ApiError ? err.message : "Không xuất được báo cáo",
+          errorMessage(err, "Không xuất được báo cáo"),
       });
     } finally {
       setPending(false);

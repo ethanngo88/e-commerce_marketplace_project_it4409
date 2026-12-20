@@ -2,7 +2,7 @@
  * Kiểu dữ liệu mã giảm giá, khớp DTO của backend (`apps/api/src/modules/vouchers/dto`).
  */
 
-export type VoucherScope = "PLATFORM" | "SHOP";
+type VoucherScope = "PLATFORM" | "SHOP";
 export type VoucherDiscountType = "FIXED_AMOUNT" | "PERCENTAGE" | "FREE_SHIPPING";
 export type VoucherState = "UPCOMING" | "ONGOING" | "USED_UP" | "EXPIRED" | "DISABLED";
 

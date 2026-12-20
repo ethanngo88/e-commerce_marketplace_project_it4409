@@ -5,16 +5,14 @@ import {
   ArrayMinSize,
   IsArray,
   IsEnum,
-  IsInt,
   IsOptional,
   IsString,
   IsUUID,
   Matches,
-  Max,
   MaxLength,
-  Min,
 } from 'class-validator';
-import { MAX_PAGE } from '../../../common/pagination/paginated';
+import { trimOptional } from '../../../common/dto/transforms';
+import { PageQueryDto } from '../../../common/pagination/page-query.dto';
 import {
   OrderStatus,
   PaymentMethod,
@@ -27,33 +25,6 @@ import {
   normalizeVoucherCode,
   VOUCHER_CODE_PATTERN,
 } from '../../vouchers/dto/voucher.dto';
-
-function trimOrUndefined(value: unknown): unknown {
-  if (typeof value !== 'string') {
-    return value;
-  }
-  const trimmed = value.trim();
-  return trimmed === '' ? undefined : trimmed;
-}
-
-function parseIntWithDefault(value: unknown, fallback: number): unknown {
-  if (value === undefined || value === null || value === '') {
-    return fallback;
-  }
-  if (typeof value === 'number') {
-    return value;
-  }
-  if (typeof value === 'string') {
-    const trimmed = value.trim();
-    if (trimmed === '') {
-      return fallback;
-    }
-    if (/^-?\d+$/.test(trimmed)) {
-      return Number(trimmed);
-    }
-  }
-  return value;
-}
 
 export class PreviewOrderDto {
   @ApiProperty({ type: [String], format: 'uuid', minItems: 1, maxItems: 50 })
@@ -98,7 +69,7 @@ export class CreateOrderDto extends PreviewOrderDto {
 
   @ApiPropertyOptional({ maxLength: 500 })
   @IsOptional()
-  @Transform(({ value }: { value: unknown }) => trimOrUndefined(value))
+  @Transform(({ value }: { value: unknown }) => trimOptional(value))
   @IsString({ message: 'Ghi chú phải là chuỗi ký tự' })
   @MaxLength(500, { message: 'Ghi chú tối đa 500 ký tự' })
   note?: string;
@@ -107,7 +78,7 @@ export class CreateOrderDto extends PreviewOrderDto {
 export class CancelOrderDto {
   @ApiPropertyOptional({ maxLength: 500 })
   @IsOptional()
-  @Transform(({ value }: { value: unknown }) => trimOrUndefined(value))
+  @Transform(({ value }: { value: unknown }) => trimOptional(value))
   @IsString({ message: 'Lý do hủy phải là chuỗi ký tự' })
   @MaxLength(500, { message: 'Lý do hủy tối đa 500 ký tự' })
   reason?: string;
@@ -129,41 +100,27 @@ export class UpdateSellerOrderStatusDto {
 
   @ApiPropertyOptional({ maxLength: 500 })
   @IsOptional()
-  @Transform(({ value }: { value: unknown }) => trimOrUndefined(value))
+  @Transform(({ value }: { value: unknown }) => trimOptional(value))
   @IsString({ message: 'Lý do phải là chuỗi ký tự' })
   @MaxLength(500, { message: 'Lý do tối đa 500 ký tự' })
   reason?: string;
 }
 
-export class QueryOrdersDto {
+export class QueryOrdersDto extends PageQueryDto {
   @ApiPropertyOptional({ enum: OrderStatus })
   @IsOptional()
-  @Transform(({ value }: { value: unknown }) => trimOrUndefined(value))
+  @Transform(({ value }: { value: unknown }) => trimOptional(value))
   @IsEnum(OrderStatus, {
     message:
       'status phải là PENDING_PAYMENT, PROCESSING, COMPLETED hoặc CANCELLED',
   })
   status?: OrderStatus;
-
-  @ApiPropertyOptional({ default: 1, minimum: 1, maximum: MAX_PAGE })
-  @Transform(({ value }: { value: unknown }) => parseIntWithDefault(value, 1))
-  @IsInt({ message: 'page phải là số nguyên' })
-  @Min(1, { message: 'page tối thiểu là 1' })
-  @Max(MAX_PAGE, { message: `page tối đa là ${MAX_PAGE}` })
-  page = 1;
-
-  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
-  @Transform(({ value }: { value: unknown }) => parseIntWithDefault(value, 20))
-  @IsInt({ message: 'limit phải là số nguyên' })
-  @Min(1, { message: 'limit tối thiểu là 1' })
-  @Max(100, { message: 'limit tối đa là 100' })
-  limit = 20;
 }
 
-export class QuerySellerOrdersDto {
+export class QuerySellerOrdersDto extends PageQueryDto {
   @ApiPropertyOptional({ enum: SellerOrderStatus })
   @IsOptional()
-  @Transform(({ value }: { value: unknown }) => trimOrUndefined(value))
+  @Transform(({ value }: { value: unknown }) => trimOptional(value))
   @IsEnum(SellerOrderStatus, {
     message:
       'status phải là PENDING, CONFIRMED, SHIPPING, DELIVERED, COMPLETED hoặc CANCELLED',
@@ -172,24 +129,10 @@ export class QuerySellerOrdersDto {
 
   @ApiPropertyOptional({ maxLength: 100 })
   @IsOptional()
-  @Transform(({ value }: { value: unknown }) => trimOrUndefined(value))
+  @Transform(({ value }: { value: unknown }) => trimOptional(value))
   @IsString({ message: 'q phải là chuỗi ký tự' })
   @MaxLength(100, { message: 'Từ khóa tối đa 100 ký tự' })
   q?: string;
-
-  @ApiPropertyOptional({ default: 1, minimum: 1, maximum: MAX_PAGE })
-  @Transform(({ value }: { value: unknown }) => parseIntWithDefault(value, 1))
-  @IsInt({ message: 'page phải là số nguyên' })
-  @Min(1, { message: 'page tối thiểu là 1' })
-  @Max(MAX_PAGE, { message: `page tối đa là ${MAX_PAGE}` })
-  page = 1;
-
-  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
-  @Transform(({ value }: { value: unknown }) => parseIntWithDefault(value, 20))
-  @IsInt({ message: 'limit phải là số nguyên' })
-  @Min(1, { message: 'limit tối thiểu là 1' })
-  @Max(100, { message: 'limit tối đa là 100' })
-  limit = 20;
 }
 
 export class OrderStoreDto {

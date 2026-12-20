@@ -4,12 +4,13 @@ import { useQuery } from "@tanstack/react-query";
 import { Package } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { Pager } from "@/components/pager";
 import { StatusBadge } from "@/components/dashboard/status-badge";
 import { AccountShell } from "@/components/shop/account-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { formatDateTime, formatVnd } from "@/lib/format";
 import type { OrderStatus, OrderSummary } from "@/types/shop";
 
@@ -85,9 +86,7 @@ function OrdersListContent() {
             data-testid="orders-error-state"
           >
             <p className="text-sm text-destructive">
-              {ordersQuery.error instanceof ApiError
-                ? ordersQuery.error.message
-                : "Không thể tải danh sách đơn hàng lúc này."}
+              {errorMessage(ordersQuery.error, "Không thể tải danh sách đơn hàng lúc này.")}
             </p>
             <Button
               type="button"
@@ -157,31 +156,7 @@ function OrdersListContent() {
           </div>
         )}
 
-        {meta && meta.totalPages > 1 ? (
-          <div className="flex items-center justify-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-            >
-              Trước
-            </Button>
-            <span className="text-xs text-muted-foreground">
-              Trang {meta.page} / {meta.totalPages}
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={page >= meta.totalPages}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Sau
-            </Button>
-          </div>
-        ) : null}
+        <Pager meta={meta} onPageChange={setPage} />
       </CardContent>
     </Card>
   );

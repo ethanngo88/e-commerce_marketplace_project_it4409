@@ -13,10 +13,6 @@ export function chatBasePath(scope: ChatScope): string {
   return scope === "customer" ? "/conversations" : "/seller/conversations";
 }
 
-export function chatPagePath(scope: ChatScope): string {
-  return scope === "customer" ? "/messages" : "/seller/messages";
-}
-
 export const chatKeys = {
   root: (scope: ChatScope) => ["chat", scope] as const,
   list: (scope: ChatScope) => ["chat", scope, "list"] as const,

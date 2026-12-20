@@ -12,7 +12,7 @@ export const DB_CONNECTION_TIMEOUT_MS = 5_000;
  * tối đa 5 giây. Đặt hàng gửi khoảng 25 câu lệnh lần lượt, nên khi database ở xa
  * (Supabase khác khu vực, mỗi câu lệnh trễ 250ms) nó vượt 5 giây và trả về lỗi 500.
  */
-export const DB_TRANSACTION_OPTIONS = { maxWait: 5_000, timeout: 20_000 };
+const DB_TRANSACTION_OPTIONS = { maxWait: 5_000, timeout: 20_000 };
 
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleDestroy {

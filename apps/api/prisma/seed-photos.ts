@@ -15,7 +15,7 @@ export interface SeedPhoto {
   author: string;
 }
 
-export const SEED_PHOTO_SIZE = 800;
+const SEED_PHOTO_SIZE = 800;
 
 export function unsplashPhotoUrl(photo: SeedPhoto): string {
   return `https://images.unsplash.com/photo-${photo.id}?auto=format&fit=crop&w=${SEED_PHOTO_SIZE}&h=${SEED_PHOTO_SIZE}&q=80`;

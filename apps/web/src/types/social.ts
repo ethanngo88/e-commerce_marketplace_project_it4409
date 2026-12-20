@@ -30,7 +30,7 @@ export interface StoreFollower {
 }
 
 export type ChatScope = "customer" | "seller";
-export type ChatParticipant = "CUSTOMER" | "SELLER";
+type ChatParticipant = "CUSTOMER" | "SELLER";
 
 /** `GET /api/conversations` và `GET /api/seller/conversations` (doc 05 mục 17). */
 export interface Conversation {
@@ -88,8 +88,3 @@ export interface ChatUnreadCount {
   messages: number;
 }
 
-export interface SendMessageInput {
-  body?: string;
-  productId?: string;
-  orderId?: string;
-}

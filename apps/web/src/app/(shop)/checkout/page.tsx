@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/contexts/auth-context";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, errorMessage } from "@/lib/api";
 import { formatVnd } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type {
@@ -190,7 +190,7 @@ function CheckoutContent() {
       setVoucherErrors((prev) => ({
         ...prev,
         [slotKey(slot)]:
-          err instanceof ApiError ? err.message : "Không thể áp mã giảm giá",
+          errorMessage(err, "Không thể áp mã giảm giá"),
       }));
     },
   });
@@ -235,7 +235,7 @@ function CheckoutContent() {
     },
     onError: (err) => {
       setAddrError(
-        err instanceof ApiError ? err.message : "Không thể thêm địa chỉ",
+        errorMessage(err, "Không thể thêm địa chỉ"),
       );
     },
   });
@@ -261,11 +261,7 @@ function CheckoutContent() {
       router.replace(`/orders/${result.order.id}`);
     },
     onError: (err) => {
-      if (err instanceof ApiError) {
-        setSubmitError(err.message);
-      } else {
-        setSubmitError("Không thể tạo đơn hàng, vui lòng thử lại");
-      }
+      setSubmitError(errorMessage(err, "Không thể tạo đơn hàng, vui lòng thử lại"));
     },
   });
 
@@ -351,9 +347,7 @@ function CheckoutContent() {
       <Card>
         <CardContent className="space-y-4 py-12 text-center">
           <p className="text-sm font-medium text-destructive">
-            {previewQuery.error instanceof ApiError
-              ? previewQuery.error.message
-              : "Không thể tính toán đơn hàng"}
+            {errorMessage(previewQuery.error, "Không thể tính toán đơn hàng")}
           </p>
           <div className="flex flex-wrap justify-center gap-2">
             {voucherFailed ? (

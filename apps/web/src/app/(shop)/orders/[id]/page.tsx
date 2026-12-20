@@ -23,7 +23,7 @@ import { SafeImage } from "@/components/shop/safe-image";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { formatDateTime, formatVnd } from "@/lib/format";
 import { packageAnchor } from "@/lib/notifications";
 import { cn } from "@/lib/utils";
@@ -123,7 +123,9 @@ function OrderDetailContent() {
 
   const [actionError, setActionError] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<
-    { type: "full" } | { type: "sellerOrder"; sellerOrderId: string; code: string } | null
+    | { type: "full" }
+    | { type: "sellerOrder"; sellerOrderId: string; code: string }
+    | null
   >(null);
   const [cancelReason, setCancelReason] = useState("");
 
@@ -159,9 +161,7 @@ function OrderDetailContent() {
       void queryClient.invalidateQueries({ queryKey: ["orders", "list"] });
     },
     onError: (err) => {
-      setActionError(
-        err instanceof ApiError ? err.message : "Không thể hủy đơn hàng",
-      );
+      setActionError(errorMessage(err, "Không thể hủy đơn hàng"));
       setCancelTarget(null);
     },
   });
@@ -177,11 +177,7 @@ function OrderDetailContent() {
       void queryClient.invalidateQueries({ queryKey: ["orders", "list"] });
     },
     onError: (err) => {
-      setActionError(
-        err instanceof ApiError
-          ? err.message
-          : "Không thể xác nhận đã nhận hàng",
-      );
+      setActionError(errorMessage(err, "Không thể xác nhận đã nhận hàng"));
     },
   });
 
@@ -195,9 +191,7 @@ function OrderDetailContent() {
     },
     onError: (err) => {
       setActionError(
-        err instanceof ApiError
-          ? err.message
-          : "Không thể tạo liên kết thanh toán lại",
+        errorMessage(err, "Không thể tạo liên kết thanh toán lại"),
       );
     },
   });
@@ -219,9 +213,7 @@ function OrderDetailContent() {
       void queryClient.invalidateQueries({ queryKey: ["reviews", "me"] });
     },
     onError: (err) => {
-      setReviewError(
-        err instanceof ApiError ? err.message : "Không thể gửi đánh giá",
-      );
+      setReviewError(errorMessage(err, "Không thể gửi đánh giá"));
     },
   });
 
@@ -259,9 +251,7 @@ function OrderDetailContent() {
       <Card>
         <CardContent className="space-y-3 py-12 text-center">
           <p className="text-sm text-destructive">
-            {orderQuery.error instanceof ApiError
-              ? orderQuery.error.message
-              : "Không tìm thấy đơn hàng"}
+            {errorMessage(orderQuery.error, "Không tìm thấy đơn hàng")}
           </p>
           <Button asChild variant="outline" size="sm">
             <Link href="/orders">Quay lại danh sách đơn hàng</Link>

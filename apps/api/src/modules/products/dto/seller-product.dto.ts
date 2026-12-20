@@ -18,31 +18,16 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { ProductStatus } from '../../../generated/prisma/client';
+import { trimOptional } from '../../../common/dto/transforms';
+import { PageQueryDto } from '../../../common/pagination/page-query.dto';
 import { IsOptionalNotNull } from '../../../common/validators/is-optional-not-null.decorator';
-import { MAX_PAGE } from '../../../common/pagination/paginated';
+import { ProductStatus } from '../../../generated/prisma/client';
 
 /** SKU: 1–50 ký tự gồm chữ, số, dấu gạch ngang (doc 05 mục 7.2). */
-export const SKU_REGEX = /^[A-Za-z0-9-]+$/;
+const SKU_REGEX = /^[A-Za-z0-9-]+$/;
 
 const trimString = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
-
-function trimOrUndefined(value: unknown): unknown {
-  if (typeof value !== 'string') return value;
-  const t = value.trim();
-  return t === '' ? undefined : t;
-}
-
-function parseOptionalInt(value: unknown, fallback: number): unknown {
-  if (value === undefined || value === null) return fallback;
-  if (typeof value === 'string') {
-    const t = value.trim();
-    if (t === '') return fallback;
-    return Number(t);
-  }
-  return value;
-}
 
 export class CreateVariantDto {
   @ApiProperty({ example: 'AT-DO-L', maxLength: 50 })
@@ -201,35 +186,19 @@ export class ReorderProductImagesDto {
   imageIds!: string[];
 }
 
-export class QuerySellerProductsDto {
+export class QuerySellerProductsDto extends PageQueryDto {
   @ApiPropertyOptional({ maxLength: 100 })
-  @Transform(({ value }: { value: unknown }) => trimOrUndefined(value))
+  @Transform(({ value }: { value: unknown }) => trimOptional(value))
   @IsOptional()
   @IsString({ message: 'Từ khóa tìm kiếm phải là chuỗi' })
   @MaxLength(100, { message: 'Từ khóa tìm kiếm tối đa 100 ký tự' })
   q?: string;
 
   @ApiPropertyOptional({ enum: ProductStatus })
-  @Transform(({ value }: { value: unknown }) => trimOrUndefined(value))
+  @Transform(({ value }: { value: unknown }) => trimOptional(value))
   @IsOptional()
   @IsEnum(ProductStatus, {
     message: 'status phải là DRAFT, ACTIVE, HIDDEN hoặc BANNED',
   })
   status?: ProductStatus;
-
-  @ApiPropertyOptional({ default: 1, minimum: 1 })
-  @Transform(({ value }: { value: unknown }) => parseOptionalInt(value, 1))
-  @IsOptional()
-  @IsInt({ message: 'page phải là số nguyên' })
-  @Min(1, { message: 'page tối thiểu là 1' })
-  @Max(MAX_PAGE, { message: `page tối đa là ${MAX_PAGE}` })
-  page: number = 1;
-
-  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
-  @Transform(({ value }: { value: unknown }) => parseOptionalInt(value, 20))
-  @IsOptional()
-  @IsInt({ message: 'limit phải là số nguyên' })
-  @Min(1, { message: 'limit tối thiểu là 1' })
-  @Max(100, { message: 'limit tối đa là 100' })
-  limit: number = 20;
 }

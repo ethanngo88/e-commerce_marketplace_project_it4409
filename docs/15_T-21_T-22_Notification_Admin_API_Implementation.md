@@ -26,7 +26,8 @@
 | `PAYMENT_SUCCEEDED` | `payment.succeeded` | Payments (M4 – T-19) | Orders, Notifications | `PAYMENT_SUCCEEDED` |
 | `PAYMENT_FAILED` | `payment.failed` | Payments (M4 – T-19) | Orders, Notifications | `PAYMENT_FAILED` |
 | `PAYMENT_EXPIRED` | `payment.expired` | Payments (M4 – T-19) | Orders, Notifications | `PAYMENT_FAILED` (`expired: true`) |
-| `REVIEW_CREATED`, `REVIEW_UPDATED` | `review.created`, `review.updated` | Reviews (M4 – T-20) | Products | *(tính lại rating sản phẩm)* |
+
+Hai event `review.*` đã bỏ ngày 20/12/2026 vì không có nơi nào lắng nghe: rating được tính lại ngay trong transaction ghi đánh giá.
 
 ```mermaid
 flowchart LR
@@ -69,6 +70,8 @@ flowchart LR
 ## 3. T-22 – Admin API (`apps/api/src/modules/admin/`)
 
 ### 3.1 Cấu trúc file
+
+Cập nhật 20/12/2026: `admin.service.ts` được chia thành `admin-accounts`, `admin-moderation`, `admin-orders`, `admin-payments` và `admin-stats`, mỗi file có unit test riêng. Endpoint không đổi.
 
 | File | Vai trò |
 |---|---|

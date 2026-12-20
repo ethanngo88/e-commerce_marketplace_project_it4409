@@ -12,13 +12,14 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import { useRef, useState, type FormEvent } from "react";
+import { FeedbackBanner, type Feedback } from "@/components/feedback-banner";
 import { ActionDialog } from "@/components/dashboard/action-dialog";
 import { StatusBadge } from "@/components/dashboard/status-badge";
 import { BANNER_THEMES, PromoBanner } from "@/components/shop/promo-banner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BANNER_THEME_LABEL, SELECT_CLASS } from "@/lib/admin-labels";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { getSafeRedirect } from "@/lib/safe-redirect";
 import { cn } from "@/lib/utils";
@@ -105,10 +106,7 @@ export default function AdminBannersPage() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [formError, setFormError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<AdminBanner | null>(null);
-  const [feedback, setFeedback] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const uploadTargetRef = useRef<string | null>(null);
 
@@ -122,7 +120,7 @@ export default function AdminBannersPage() {
   const onError = (fallback: string) => (err: unknown) =>
     setFeedback({
       type: "error",
-      text: err instanceof ApiError ? err.message : fallback,
+      text: errorMessage(err, fallback),
     });
   const refresh = (text: string) => {
     setFeedback({ type: "success", text });
@@ -139,7 +137,7 @@ export default function AdminBannersPage() {
       refresh(id ? `Đã lưu banner "${saved.title}".` : `Đã tạo banner "${saved.title}".`);
     },
     onError: (err) =>
-      setFormError(err instanceof ApiError ? err.message : "Không lưu được banner"),
+      setFormError(errorMessage(err, "Không lưu được banner")),
   });
 
   const toggleMutation = useMutation({
@@ -283,19 +281,7 @@ export default function AdminBannersPage() {
         </Button>
       </div>
 
-      {feedback ? (
-        <div
-          role="status"
-          data-testid="banner-feedback"
-          className={
-            feedback.type === "error"
-              ? "rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive"
-              : "rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300"
-          }
-        >
-          {feedback.text}
-        </div>
-      ) : null}
+      <FeedbackBanner feedback={feedback} testId="banner-feedback" />
 
       <section className="space-y-2">
         <h2 className="text-sm font-semibold text-muted-foreground">
@@ -327,9 +313,7 @@ export default function AdminBannersPage() {
           <div className="h-40 animate-pulse rounded-xl bg-muted" />
         ) : bannersQuery.isError ? (
           <p className="text-sm text-destructive">
-            {bannersQuery.error instanceof ApiError
-              ? bannersQuery.error.message
-              : "Không tải được danh sách banner"}
+            {errorMessage(bannersQuery.error, "Không tải được danh sách banner")}
           </p>
         ) : banners.length === 0 ? (
           <p className="text-sm text-muted-foreground">Chưa có banner nào.</p>

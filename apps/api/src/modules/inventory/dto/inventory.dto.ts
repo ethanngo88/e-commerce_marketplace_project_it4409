@@ -9,61 +9,19 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { MAX_PAGE } from '../../../common/pagination/paginated';
+import {
+  parseOptionalBoolean,
+  trimOptional,
+} from '../../../common/dto/transforms';
+import { PageQueryDto } from '../../../common/pagination/page-query.dto';
 import { IsOptionalNotNull } from '../../../common/validators/is-optional-not-null.decorator';
 
-function trimOrUndefined(value: unknown): unknown {
-  if (typeof value !== 'string') {
-    return value;
-  }
-  const trimmed = value.trim();
-  return trimmed === '' ? undefined : trimmed;
-}
-
-function parseIntWithDefault(value: unknown, fallback: number): unknown {
-  if (value === undefined || value === null || value === '') {
-    return fallback;
-  }
-  if (typeof value === 'number') {
-    return value;
-  }
-  if (typeof value === 'string') {
-    const trimmed = value.trim();
-    if (trimmed === '') {
-      return fallback;
-    }
-    if (/^-?\d+$/.test(trimmed)) {
-      return Number(trimmed);
-    }
-  }
-  return value;
-}
-
-function parseOptionalBoolean(value: unknown): unknown {
-  if (value === undefined || value === null || value === '') {
-    return undefined;
-  }
-  if (typeof value === 'boolean') {
-    return value;
-  }
-  if (typeof value === 'string') {
-    const normalized = value.trim().toLowerCase();
-    if (normalized === 'true' || normalized === '1') {
-      return true;
-    }
-    if (normalized === 'false' || normalized === '0') {
-      return false;
-    }
-  }
-  return value;
-}
-
-export class QueryInventoryDto {
+export class QueryInventoryDto extends PageQueryDto {
   @ApiPropertyOptional({
     description: 'Tìm kiếm theo tên sản phẩm, tên biến thể hoặc SKU',
     maxLength: 100,
   })
-  @Transform(({ value }: { value: unknown }) => trimOrUndefined(value))
+  @Transform(({ value }: { value: unknown }) => trimOptional(value))
   @IsOptional()
   @IsString({ message: 'Từ khóa tìm kiếm phải là chuỗi ký tự' })
   @MaxLength(100, { message: 'Từ khóa tìm kiếm tối đa 100 ký tự' })
@@ -76,20 +34,6 @@ export class QueryInventoryDto {
   @IsOptional()
   @IsBoolean({ message: 'lowStock phải là true hoặc false' })
   lowStock?: boolean;
-
-  @ApiPropertyOptional({ default: 1, minimum: 1, maximum: MAX_PAGE })
-  @Transform(({ value }: { value: unknown }) => parseIntWithDefault(value, 1))
-  @IsInt({ message: 'page phải là số nguyên' })
-  @Min(1, { message: 'page tối thiểu là 1' })
-  @Max(MAX_PAGE, { message: `page tối đa là ${MAX_PAGE}` })
-  page = 1;
-
-  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
-  @Transform(({ value }: { value: unknown }) => parseIntWithDefault(value, 20))
-  @IsInt({ message: 'limit phải là số nguyên' })
-  @Min(1, { message: 'limit tối thiểu là 1' })
-  @Max(100, { message: 'limit tối đa là 100' })
-  limit = 20;
 }
 
 export class UpdateInventoryDto {

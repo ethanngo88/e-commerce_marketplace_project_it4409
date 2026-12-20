@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/contexts/auth-context";
-import { ApiError } from "@/lib/api";
+import { errorMessage } from "@/lib/api";
 import { getSafeRedirect } from "@/lib/safe-redirect";
 
 /**
@@ -66,11 +66,7 @@ export function LoginForm() {
       const profile = await login(trimmedEmail, password);
       router.replace(destinationFor(profile.roles, explicitRedirect));
     } catch (err) {
-      if (err instanceof ApiError) {
-        setError(err.message);
-      } else {
-        setError("Không thể đăng nhập, vui lòng thử lại");
-      }
+      setError(errorMessage(err, "Không thể đăng nhập, vui lòng thử lại"));
     } finally {
       setSubmitting(false);
     }

@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/auth-context";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { FollowStatus } from "@/types/social";
@@ -71,7 +71,7 @@ export function FollowStoreButton({
     },
     onError: (err) => {
       setError(
-        err instanceof ApiError ? err.message : "Không thể cập nhật lúc này.",
+        errorMessage(err, "Không thể cập nhật lúc này."),
       );
     },
   });

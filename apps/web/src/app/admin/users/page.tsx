@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Lock, Search, Unlock } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { useAdminAuth } from "@/components/admin/admin-auth-provider";
+import { FeedbackBanner, type Feedback } from "@/components/feedback-banner";
 import { ActionDialog } from "@/components/dashboard/action-dialog";
 import {
   DataTable,
@@ -13,7 +13,8 @@ import { StatusBadge } from "@/components/dashboard/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { api, ApiError } from "@/lib/api";
+import { useAuth } from "@/contexts/auth-context";
+import { api, errorMessage } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import type { AdminUserItem, Role, UserStatus } from "@/types/admin";
 
@@ -24,17 +25,14 @@ const ROLE_LABELS: Record<Role, string> = {
 };
 
 export default function AdminUsersPage() {
-  const { user: currentAdmin } = useAdminAuth();
+  const { user: currentAdmin } = useAuth();
   const queryClient = useQueryClient();
   const [searchInput, setSearchInput] = useState("");
   const [q, setQ] = useState("");
   const [role, setRole] = useState<Role | "">("");
   const [status, setStatus] = useState<UserStatus | "">("");
   const [page, setPage] = useState(1);
-  const [feedback, setFeedback] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [pendingTarget, setPendingTarget] = useState<{
     user: AdminUserItem;
     nextStatus: UserStatus;
@@ -75,9 +73,7 @@ export default function AdminUsersPage() {
       setFeedback({
         type: "error",
         text:
-          err instanceof ApiError
-            ? err.message
-            : "Không thể cập nhật trạng thái tài khoản",
+          errorMessage(err, "Không thể cập nhật trạng thái tài khoản"),
       });
     },
   });
@@ -179,17 +175,7 @@ export default function AdminUsersPage() {
         </p>
       </div>
 
-      {feedback ? (
-        <div
-          className={
-            feedback.type === "error"
-              ? "rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive"
-              : "rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300"
-          }
-        >
-          {feedback.text}
-        </div>
-      ) : null}
+      <FeedbackBanner feedback={feedback} />
 
       <form
         onSubmit={handleSearch}
@@ -241,11 +227,7 @@ export default function AdminUsersPage() {
         rowKey={(row) => row.id}
         isLoading={usersQuery.isLoading}
         errorMessage={
-          usersQuery.error instanceof ApiError
-            ? usersQuery.error.message
-            : usersQuery.isError
-              ? "Không tải được danh sách người dùng"
-              : null
+          usersQuery.isError ? errorMessage(usersQuery.error, "Không tải được danh sách người dùng") : null
         }
         meta={usersQuery.data?.meta}
         onPageChange={setPage}

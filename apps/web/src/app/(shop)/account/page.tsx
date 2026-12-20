@@ -2,6 +2,7 @@
 
 import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
+import { type Feedback } from "@/components/feedback-banner";
 import { AccountShell } from "@/components/shop/account-shell";
 import { AvatarUploader } from "@/components/user/avatar-uploader";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/contexts/auth-context";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import type { AuthUserProfile } from "@/types/shop";
 
 function ProfileForms() {
@@ -24,18 +25,12 @@ function ProfileForms() {
   const [phoneDraft, setPhoneDraft] = useState<string | null>(null);
   const fullName = fullNameDraft ?? user?.fullName ?? "";
   const phone = phoneDraft ?? user?.phone ?? "";
-  const [profileMsg, setProfileMsg] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [profileMsg, setProfileMsg] = useState<Feedback | null>(null);
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmNewPassword, setConfirmNewPassword] = useState("");
-  const [pwMsg, setPwMsg] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [pwMsg, setPwMsg] = useState<Feedback | null>(null);
 
   const updateProfileMutation = useMutation({
     mutationFn: (payload: { fullName: string; phone: string | null }) =>
@@ -53,9 +48,7 @@ function ProfileForms() {
       setProfileMsg({
         type: "error",
         text:
-          err instanceof ApiError
-            ? err.message
-            : "Không thể cập nhật thông tin",
+          errorMessage(err, "Không thể cập nhật thông tin"),
       });
     },
   });
@@ -73,7 +66,7 @@ function ProfileForms() {
       setPwMsg({
         type: "error",
         text:
-          err instanceof ApiError ? err.message : "Không thể đổi mật khẩu",
+          errorMessage(err, "Không thể đổi mật khẩu"),
       });
     },
   });

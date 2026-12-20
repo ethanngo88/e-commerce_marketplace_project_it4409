@@ -8,7 +8,7 @@ import { formatChatTime } from "@/components/chat/message-bubble";
 import { SafeImage } from "@/components/shop/safe-image";
 import { UserAvatar } from "@/components/user/user-avatar";
 import { Button } from "@/components/ui/button";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import {
   CHAT_LIST_REFRESH_MS,
   chatBasePath,
@@ -114,9 +114,7 @@ export function ChatWorkspace({ scope, className }: ChatWorkspaceProps) {
           ) : listQuery.isError ? (
             <div className="flex flex-col items-center gap-3 p-6 text-center text-sm">
               <p className="text-destructive">
-                {listQuery.error instanceof ApiError
-                  ? listQuery.error.message
-                  : "Không tải được danh sách tin nhắn."}
+                {errorMessage(listQuery.error, "Không tải được danh sách tin nhắn.")}
               </p>
               <Button
                 type="button"

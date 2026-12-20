@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Megaphone, Send } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { FeedbackBanner, type Feedback } from "@/components/feedback-banner";
 import { ActionDialog } from "@/components/dashboard/action-dialog";
 import {
   DataTable,
@@ -15,7 +16,7 @@ import {
   SELECT_CLASS,
   TEXTAREA_CLASS,
 } from "@/lib/admin-labels";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import { getSafeRedirect } from "@/lib/safe-redirect";
 import type { AnnouncementAudience, AnnouncementItem } from "@/types/admin";
@@ -43,10 +44,7 @@ export default function AdminAnnouncementsPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [page, setPage] = useState(1);
-  const [feedback, setFeedback] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
 
   const historyQuery = useQuery({
     queryKey: ["admin", "announcements", { page }],
@@ -81,10 +79,7 @@ export default function AdminAnnouncementsPage() {
       setConfirming(false);
       setFeedback({
         type: "error",
-        text:
-          err instanceof ApiError
-            ? err.message
-            : "Không gửi được thông báo, vui lòng thử lại",
+        text: errorMessage(err, "Không gửi được thông báo, vui lòng thử lại"),
       });
     },
   });
@@ -169,19 +164,7 @@ export default function AdminAnnouncementsPage() {
         </p>
       </div>
 
-      {feedback ? (
-        <div
-          role="status"
-          data-testid="announcement-feedback"
-          className={
-            feedback.type === "error"
-              ? "rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive"
-              : "rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300"
-          }
-        >
-          {feedback.text}
-        </div>
-      ) : null}
+      <FeedbackBanner feedback={feedback} testId="announcement-feedback" />
 
       <form
         onSubmit={handleSubmit}
@@ -276,11 +259,12 @@ export default function AdminAnnouncementsPage() {
           rowKey={(row) => row.id}
           isLoading={historyQuery.isLoading}
           errorMessage={
-            historyQuery.error instanceof ApiError
-              ? historyQuery.error.message
-              : historyQuery.isError
-                ? "Không tải được lịch sử thông báo"
-                : null
+            historyQuery.isError
+              ? errorMessage(
+                  historyQuery.error,
+                  "Không tải được lịch sử thông báo",
+                )
+              : null
           }
           emptyMessage="Chưa gửi thông báo nào."
           meta={historyQuery.data?.meta}

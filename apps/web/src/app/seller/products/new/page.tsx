@@ -15,7 +15,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import type { CategoryTreeItem, SellerProductDetail } from "@/types/seller";
 
 const SKU_REGEX = /^[A-Za-z0-9-]+$/;
@@ -167,13 +167,9 @@ export default function NewSellerProductPage() {
     });
   }
 
-  const errorMessage =
+  const formError =
     clientError ??
-    (createMutation.error instanceof ApiError
-      ? createMutation.error.message
-      : createMutation.isError
-        ? "Không thể tạo sản phẩm."
-        : null);
+    (createMutation.isError ? errorMessage(createMutation.error, "Không thể tạo sản phẩm.") : null);
 
   return (
     <div className="space-y-5">
@@ -196,12 +192,12 @@ export default function NewSellerProductPage() {
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
-        {errorMessage ? (
+        {formError ? (
           <div
             role="alert"
             className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive"
           >
-            {errorMessage}
+            {formError}
           </div>
         ) : null}
 

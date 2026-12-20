@@ -12,15 +12,8 @@ import {
   AuditAction,
   AuditTarget,
 } from '../../../common/audit/audit-log.decorator';
+import { trimOptional } from '../../../common/dto/transforms';
 import { PageQueryDto } from '../../../common/pagination/page-query.dto';
-
-function trimOptional(value: unknown): unknown {
-  if (typeof value !== 'string') {
-    return value;
-  }
-  const trimmed = value.trim();
-  return trimmed === '' ? undefined : trimmed;
-}
 
 export class AuditLogQueryDto extends PageQueryDto {
   @ApiPropertyOptional({ enum: Object.values(AuditAction) })

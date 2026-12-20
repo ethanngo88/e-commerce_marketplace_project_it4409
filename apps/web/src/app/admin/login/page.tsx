@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { ShieldCheck } from "lucide-react";
-import { useAdminAuth } from "@/components/admin/admin-auth-provider";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -14,12 +13,13 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { ApiError } from "@/lib/api";
+import { useAuth } from "@/contexts/auth-context";
+import { errorMessage } from "@/lib/api";
 
 export default function AdminLoginPage() {
   const router = useRouter();
-  const { login } = useAdminAuth();
-  const [email, setEmail] = useState("admin@example.com");
+  const { login, logout } = useAuth();
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -29,14 +29,17 @@ export default function AdminLoginPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await login(email, password);
-      router.replace("/admin");
-    } catch (err) {
-      if (err instanceof ApiError) {
-        setError(err.message);
+      const user = await login(email, password);
+      if (user.roles.includes("ADMIN")) {
+        router.replace("/admin");
       } else {
-        setError("Không thể đăng nhập lúc này, vui lòng thử lại");
+        await logout();
+        setError("Tài khoản này không có quyền quản trị viên");
       }
+    } catch (err) {
+      setError(
+        errorMessage(err, "Không thể đăng nhập lúc này, vui lòng thử lại"),
+      );
     } finally {
       setSubmitting(false);
     }

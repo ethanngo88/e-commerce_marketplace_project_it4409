@@ -65,6 +65,19 @@ describe('CsrfGuard', () => {
     expect(run(post({ origin: 'HTTP://LOCALHOST:3000' }))).toBe(true);
   });
 
+  it('should allow every address listed in CORS_ORIGIN, and only those', () => {
+    const config = {
+      get: () => 'https://shop.example, https://shop.onrender.com/,rac',
+    } as unknown as ConfigService;
+    guard = new CsrfGuard(config);
+
+    expect(run(post({ origin: 'https://shop.example' }))).toBe(true);
+    expect(run(post({ origin: 'https://shop.onrender.com' }))).toBe(true);
+    expect(rejection(post({ origin: WEB })).code).toBe(
+      ErrorCode.CROSS_SITE_REQUEST_REJECTED,
+    );
+  });
+
   it('should allow writes from the API itself, e.g. Swagger UI', () => {
     expect(run(post({ origin: `http://${API_HOST}` }))).toBe(true);
   });

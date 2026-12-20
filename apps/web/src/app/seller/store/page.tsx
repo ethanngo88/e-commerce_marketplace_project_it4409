@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { ExternalLink, ImagePlus, Store } from "lucide-react";
 import Link from "next/link";
 import { useState, type ChangeEvent, type FormEvent } from "react";
+import { FeedbackBanner, type Feedback } from "@/components/feedback-banner";
 import { StatusBadge } from "@/components/dashboard/status-badge";
 import { useSellerProfile } from "@/components/seller/seller-shell-layout";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, errorMessage } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import type { StoreDto, UpdateStoreInput } from "@/types/seller";
 
@@ -109,10 +110,7 @@ export default function SellerStorePage() {
   const { profile, refreshSellerProfile } = useSellerProfile();
   const { seller, store } = profile;
 
-  const [feedback, setFeedback] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [logoWarning, setLogoWarning] = useState<string | null>(null);
 
   const updateStoreMutation = useMutation({
@@ -129,9 +127,7 @@ export default function SellerStorePage() {
       setFeedback({
         type: "error",
         text:
-          err instanceof ApiError
-            ? err.message
-            : "Không thể cập nhật thông tin cửa hàng.",
+          errorMessage(err, "Không thể cập nhật thông tin cửa hàng."),
       });
     },
   });
@@ -163,7 +159,7 @@ export default function SellerStorePage() {
       setFeedback({
         type: "error",
         text:
-          err instanceof ApiError ? err.message : "Không thể tải logo lên.",
+          errorMessage(err, "Không thể tải logo lên."),
       });
     },
   });
@@ -210,17 +206,7 @@ export default function SellerStorePage() {
         </Button>
       </div>
 
-      {feedback ? (
-        <div
-          className={
-            feedback.type === "error"
-              ? "rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive"
-              : "rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300"
-          }
-        >
-          {feedback.text}
-        </div>
-      ) : null}
+      <FeedbackBanner feedback={feedback} />
 
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Logo & thông tin pháp lý */}

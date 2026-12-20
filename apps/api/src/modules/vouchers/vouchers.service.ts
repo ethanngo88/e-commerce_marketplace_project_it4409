@@ -72,8 +72,7 @@ export class VouchersService {
     query: VoucherListQueryDto,
     now = new Date(),
   ): Promise<Paginated<VoucherDto>> {
-    const page = query.page ?? 1;
-    const limit = query.limit ?? 20;
+    const { page, limit } = query;
     const where: Prisma.VoucherWhereInput = {
       ...ownerWhere(owner),
       ...(query.q
@@ -464,7 +463,7 @@ function ownerWhere(owner: VoucherOwner): Prisma.VoucherWhereInput {
     : { scope: VoucherScope.PLATFORM };
 }
 
-export function voucherState(
+function voucherState(
   voucher: Pick<
     VoucherRecord,
     'isActive' | 'startsAt' | 'endsAt' | 'usageLimit' | 'usedCount'

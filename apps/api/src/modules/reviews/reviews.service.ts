@@ -1,7 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AppException, ErrorCode } from '../../common/errors/error-codes';
-import { DomainEvent } from '../../common/events/domain-events';
 import { Paginated } from '../../common/pagination/paginated';
 import {
   Prisma,
@@ -60,10 +58,7 @@ export function maskFullName(fullName: string): string {
 
 @Injectable()
 export class ReviewsService {
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly events: EventEmitter2,
-  ) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   async listForProduct(
     productId: string,
@@ -89,8 +84,7 @@ export class ReviewsService {
       );
     }
 
-    const page = query.page ?? 1;
-    const limit = query.limit ?? 20;
+    const { page, limit } = query;
     const where: Prisma.ReviewWhereInput = {
       productId,
       isHidden: false,
@@ -143,7 +137,7 @@ export class ReviewsService {
   }
 
   async create(userId: string, dto: CreateReviewDto): Promise<ReviewDto> {
-    const txResult = await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
       const orderItem = await tx.orderItem.findFirst({
         where: {
           id: dto.orderItemId,
@@ -199,18 +193,8 @@ export class ReviewsService {
 
       await recalculateProductRating(tx, orderItem.productId);
 
-      return {
-        review: toReviewDto(created, false),
-        productId: orderItem.productId,
-      };
+      return toReviewDto(created, false);
     });
-
-    this.events.emit(DomainEvent.REVIEW_CREATED, {
-      reviewId: txResult.review.id,
-      productId: txResult.productId,
-    });
-
-    return txResult.review;
   }
 
   async update(
@@ -218,7 +202,7 @@ export class ReviewsService {
     reviewId: string,
     dto: UpdateReviewDto,
   ): Promise<ReviewDto> {
-    const txResult = await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
       const existing = await tx.review.findFirst({
         where: { id: reviewId, userId },
         select: {
@@ -255,26 +239,15 @@ export class ReviewsService {
 
       await recalculateProductRating(tx, existing.productId);
 
-      return {
-        review: toReviewDto(updated, false),
-        productId: existing.productId,
-      };
+      return toReviewDto(updated, false);
     });
-
-    this.events.emit(DomainEvent.REVIEW_UPDATED, {
-      reviewId: txResult.review.id,
-      productId: txResult.productId,
-    });
-
-    return txResult.review;
   }
 
   async listMyReviews(
     userId: string,
     query: QueryMyReviewsDto,
   ): Promise<Paginated<MyReviewDto>> {
-    const page = query.page ?? 1;
-    const limit = query.limit ?? 20;
+    const { page, limit } = query;
     const where: Prisma.ReviewWhereInput = { userId };
 
     const [rows, total] = await Promise.all([
