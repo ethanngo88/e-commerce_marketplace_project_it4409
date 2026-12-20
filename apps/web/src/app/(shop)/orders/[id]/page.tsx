@@ -266,6 +266,11 @@ function OrderDetailContent() {
     (order.status === "PENDING_PAYMENT" || order.status === "PROCESSING") &&
     order.sellerOrders.every((so) => so.status === "PENDING");
 
+  // COD: khách chỉ trả tiền các kiện được giao, không trả kiện đã hủy.
+  const cancelledTotal = order.sellerOrders
+    .filter((so) => so.status === "CANCELLED")
+    .reduce((sum, so) => sum + so.total, 0);
+
   const canRetryPayment =
     order.paymentMethod === "VNPAY" && order.status === "PENDING_PAYMENT";
 
@@ -367,7 +372,7 @@ function OrderDetailContent() {
               <span className="text-muted-foreground">Phương thức:</span>
               <span className="font-medium">{order.paymentMethod}</span>
               {order.payment ? (
-                <StatusBadge status={order.payment.status} />
+                <StatusBadge status={order.payment.status} kind="payment" />
               ) : null}
             </div>
             <div className="flex justify-between text-muted-foreground">
@@ -383,6 +388,24 @@ function OrderDetailContent() {
               shopDiscount={order.shopDiscount}
               platformDiscount={order.platformDiscount}
             />
+            {order.paymentMethod === "COD" &&
+            cancelledTotal > 0 &&
+            cancelledTotal < order.total ? (
+              <div className="space-y-1" data-testid="order-cod-due">
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Kiện đã hủy</span>
+                  <span>−{formatVnd(cancelledTotal)}</span>
+                </div>
+                <div className="flex justify-between font-medium">
+                  <span>
+                    {order.payment?.status === "PAID"
+                      ? "Đã trả khi nhận hàng"
+                      : "Cần trả khi nhận hàng"}
+                  </span>
+                  <span>{formatVnd(order.total - cancelledTotal)}</span>
+                </div>
+              </div>
+            ) : null}
             {order.payment?.status === "PENDING" && order.payment.expiresAt ? (
               <p className="text-xs text-amber-700">
                 Hạn thanh toán: {formatDateTime(order.payment.expiresAt)}
@@ -449,7 +472,7 @@ function OrderDetailContent() {
                       label="Chat với shop"
                       size="sm"
                     />
-                    <StatusBadge status={so.status} />
+                    <StatusBadge status={so.status} kind="package" />
                   </div>
                 </div>
 

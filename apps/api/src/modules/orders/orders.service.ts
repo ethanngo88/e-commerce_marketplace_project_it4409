@@ -131,6 +131,7 @@ const ORDER_DETAIL_SELECT = {
     orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }],
     select: {
       id: true,
+      method: true,
       status: true,
       amount: true,
       expiresAt: true,

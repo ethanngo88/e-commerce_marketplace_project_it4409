@@ -1,4 +1,5 @@
 import {
+  PaymentMethod,
   PaymentStatus,
   RefundStatus,
   SellerOrderStatus,
@@ -18,6 +19,7 @@ interface PaymentOfOrder {
 }
 
 export interface RefundablePayment extends PaymentOfOrder {
+  method: PaymentMethod;
   amount: number;
   refunds: Array<{ amount: number; status: RefundStatus }>;
   order: {
@@ -72,6 +74,9 @@ export interface RefundSummary {
  *
  * Payment trả tiền cho đơn: hoàn đúng tổng tiền các kiện đã hủy, không hoàn cả `amount`
  * khi các kiện khác vẫn đang giao. Payment khách trả trùng: hoàn toàn bộ.
+ *
+ * COD: không bao giờ phải hoàn. Khách chỉ trả tiền cho kiện đã giao, mà kiện đã giao thì
+ * không hủy được nữa, nên kiện đã hủy là kiện khách chưa trả đồng nào.
  */
 export function summarizeRefund(payment: RefundablePayment): RefundSummary {
   const settled = SETTLED_STATUSES.has(payment.status);
@@ -82,9 +87,12 @@ export function summarizeRefund(payment: RefundablePayment): RefundSummary {
   const cancelledTotal = payment.order.sellerOrders
     .filter((so) => so.status === SellerOrderStatus.CANCELLED)
     .reduce((sum, so) => sum + so.total, 0);
-  const refundableAmount = isDuplicate
-    ? payment.amount
-    : Math.min(cancelledTotal, payment.amount);
+  let refundableAmount = Math.min(cancelledTotal, payment.amount);
+  if (payment.method === PaymentMethod.COD) {
+    refundableAmount = 0;
+  } else if (isDuplicate) {
+    refundableAmount = payment.amount;
+  }
 
   const refundedAmount = payment.refunds
     .filter((refund) => refund.status === RefundStatus.SUCCEEDED)

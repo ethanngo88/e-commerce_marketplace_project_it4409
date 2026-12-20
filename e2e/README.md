@@ -5,7 +5,7 @@
 | File | Kịch bản |
 |------|----------|
 | `tests/e2e-01-guest-browse.spec.ts` | E2E-01 Guest tìm kiếm, lọc danh mục và giá, mở chi tiết sản phẩm |
-| `tests/e2e-02-register-cod.spec.ts` | E2E-02 Đăng ký, thêm địa chỉ, giỏ 2 store, checkout COD, xem lịch sử đơn |
+| `tests/e2e-02-register-cod.spec.ts` | E2E-02 Đăng ký, thêm địa chỉ, giỏ 2 store, checkout COD, hủy một kiện, xem lịch sử đơn |
 | `tests/e2e-03-become-seller.spec.ts` | E2E-03 Gửi hồ sơ seller, Admin duyệt, tạo sản phẩm, upload ảnh, đăng bán |
 | `tests/e2e-04-fulfil-review.spec.ts` | E2E-04 Seller xác nhận → giao → đã giao, khách nhận hàng và viết review |
 | `tests/e2e-05-admin.spec.ts` | E2E-05 Admin khóa user (không đăng nhập được) và cấm sản phẩm (biến mất khỏi tìm kiếm) |
