@@ -34,12 +34,19 @@ export function formatDateTime(iso: string | null | undefined): string {
   });
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+/**
+ * Ngày `YYYY-MM-DD` theo giờ Việt Nam, cách hôm nay `days` ngày. Backend chia ngày của
+ * thống kê và báo cáo theo cùng múi giờ này.
+ */
 export function isoDaysAgo(days: number): string {
-  const date = new Date();
-  date.setUTCDate(date.getUTCDate() - days);
-  return date.toISOString().slice(0, 10);
+  return new Date(Date.now() + VN_OFFSET_MS - days * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
 }
 
 export function isoToday(): string {
-  return new Date().toISOString().slice(0, 10);
+  return isoDaysAgo(0);
 }

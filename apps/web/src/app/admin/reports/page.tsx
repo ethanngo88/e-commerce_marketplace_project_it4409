@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SELECT_CLASS } from "@/lib/admin-labels";
 import { api, ApiError } from "@/lib/api";
+import { isoDaysAgo } from "@/lib/format";
 
 const MAX_RANGE_DAYS = 366;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -19,11 +20,6 @@ const SELLER_ORDER_STATUSES: Array<{ value: string; label: string }> = [
   { value: "COMPLETED", label: "Hoàn tất" },
   { value: "CANCELLED", label: "Đã hủy" },
 ];
-
-/** Ngày (UTC) dạng YYYY-MM-DD, cách hôm nay `daysAgo` ngày. */
-function isoDay(daysAgo: number): string {
-  return new Date(Date.now() - daysAgo * DAY_MS).toISOString().slice(0, 10);
-}
 
 function rangeError(from: string, to: string): string | null {
   if (!from || !to) return "Vui lòng chọn đủ từ ngày và đến ngày";
@@ -62,8 +58,8 @@ function ReportCard({
   fallbackName: string;
   withStatus?: boolean;
 }) {
-  const [from, setFrom] = useState(() => isoDay(30));
-  const [to, setTo] = useState(() => isoDay(0));
+  const [from, setFrom] = useState(() => isoDaysAgo(30));
+  const [to, setTo] = useState(() => isoDaysAgo(0));
   const [status, setStatus] = useState("");
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<{
@@ -180,7 +176,7 @@ export default function AdminReportsPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Xuất báo cáo</h1>
         <p className="text-sm text-muted-foreground">
-          File CSV mở được bằng Excel hoặc Google Sheets. Ngày tính theo giờ UTC,
+          File CSV mở được bằng Excel hoặc Google Sheets. Ngày tính theo giờ Việt Nam,
           giống biểu đồ ở trang Tổng quan; mỗi lần xuất tối đa {MAX_RANGE_DAYS}{" "}
           ngày.
         </p>

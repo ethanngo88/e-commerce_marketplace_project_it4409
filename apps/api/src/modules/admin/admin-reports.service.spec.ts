@@ -54,7 +54,7 @@ describe('AdminReportsService', () => {
       [
         '"SO-1"',
         '"ORD-1"',
-        '"2026-12-01 08:30:00"',
+        '"2026-12-01 15:30:00"',
         '"Shop ""An"""',
         '"\'=HYPERLINK(""http://evil"")"',
         '"k@x.vn"',
@@ -66,7 +66,7 @@ describe('AdminReportsService', () => {
         '20000',
         '300000',
         '320000',
-        '"2026-12-03 09:00:00"',
+        '"2026-12-03 16:00:00"',
         '',
       ].join(','),
     );
@@ -108,7 +108,7 @@ describe('AdminReportsService', () => {
     });
 
     expect(parse(report.content)).toEqual([
-      '"Ngày (UTC)","Số kiện hoàn tất","Doanh thu (VND)","Giảm giá sàn (VND)","Giảm giá shop (VND)"',
+      '"Ngày","Số kiện hoàn tất","Doanh thu (VND)","Giảm giá sàn (VND)","Giảm giá shop (VND)"',
       '"2026-12-01",0,0,0,0',
       '"2026-12-02",2,500000,20000,10000',
       '"2026-12-03",0,0,0,0',
