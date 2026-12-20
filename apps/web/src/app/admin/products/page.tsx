@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ban, RotateCcw, Search, Star } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { FeedbackBanner, type Feedback } from "@/components/feedback-banner";
 import { ActionDialog } from "@/components/dashboard/action-dialog";
 import {
   DataTable,
@@ -11,7 +12,7 @@ import {
 import { StatusBadge } from "@/components/dashboard/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { formatVnd } from "@/lib/format";
 import type { AdminProductItem, ProductStatus } from "@/types/admin";
 
@@ -21,10 +22,7 @@ export default function AdminProductsPage() {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<ProductStatus | "">("");
   const [page, setPage] = useState(1);
-  const [feedback, setFeedback] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [dialogTarget, setDialogTarget] = useState<{
     product: AdminProductItem;
     nextStatus: "BANNED" | "HIDDEN";
@@ -72,9 +70,7 @@ export default function AdminProductsPage() {
       setFeedback({
         type: "error",
         text:
-          err instanceof ApiError
-            ? err.message
-            : "Không thể cập nhật trạng thái sản phẩm",
+          errorMessage(err, "Không thể cập nhật trạng thái sản phẩm"),
       });
     },
   });
@@ -172,17 +168,7 @@ export default function AdminProductsPage() {
         </p>
       </div>
 
-      {feedback ? (
-        <div
-          className={
-            feedback.type === "error"
-              ? "rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive"
-              : "rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300"
-          }
-        >
-          {feedback.text}
-        </div>
-      ) : null}
+      <FeedbackBanner feedback={feedback} />
 
       <form
         onSubmit={handleSearch}
@@ -222,11 +208,7 @@ export default function AdminProductsPage() {
         rowKey={(row) => row.id}
         isLoading={productsQuery.isLoading}
         errorMessage={
-          productsQuery.error instanceof ApiError
-            ? productsQuery.error.message
-            : productsQuery.isError
-              ? "Không tải được danh sách sản phẩm"
-              : null
+          productsQuery.isError ? errorMessage(productsQuery.error, "Không tải được danh sách sản phẩm") : null
         }
         meta={productsQuery.data?.meta}
         onPageChange={setPage}

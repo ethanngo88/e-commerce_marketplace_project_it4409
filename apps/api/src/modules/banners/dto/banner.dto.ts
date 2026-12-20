@@ -15,30 +15,18 @@ import {
   Matches,
   MaxLength,
 } from 'class-validator';
-import { IsOptionalNotNull } from '../../../common/validators/is-optional-not-null.decorator';
+import { trimNullable, trimString } from '../../../common/dto/transforms';
 import {
   INTERNAL_PATH_MESSAGE,
   INTERNAL_PATH_PATTERN,
 } from '../../../common/validators/internal-path';
+import { IsOptionalNotNull } from '../../../common/validators/is-optional-not-null.decorator';
 import { BannerTheme } from '../../../generated/prisma/client';
 
 /** Số banner tối đa trong bảng (cả đang tắt). */
 export const MAX_BANNERS = 20;
 /** Số banner tối đa trả cho trang chủ. */
 export const MAX_PUBLIC_BANNERS = 10;
-
-function trimString(value: unknown): unknown {
-  return typeof value === 'string' ? value.trim() : value;
-}
-
-/** Chuỗi rỗng sau khi trim thành `null` để xóa giá trị của cột cho phép NULL. */
-function trimNullable(value: unknown): unknown {
-  if (typeof value !== 'string') {
-    return value;
-  }
-  const trimmed = value.trim();
-  return trimmed === '' ? null : trimmed;
-}
 
 export class CreateBannerDto {
   @ApiPropertyOptional({ maxLength: 60, example: 'Tuần lễ công nghệ' })

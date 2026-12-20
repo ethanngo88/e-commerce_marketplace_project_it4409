@@ -32,7 +32,7 @@ import {
   UpdateVariantDto,
 } from './dto/seller-product.dto';
 
-export const MAX_VARIANTS_PER_PRODUCT = 30;
+const MAX_VARIANTS_PER_PRODUCT = 30;
 export const MAX_IMAGES_PER_PRODUCT = 8;
 const MAX_SLUG_ATTEMPTS = 5;
 
@@ -85,8 +85,7 @@ export class SellerProductsService {
     storeId: string,
     query: QuerySellerProductsDto,
   ): Promise<Paginated<SellerProductSummaryDto>> {
-    const page = query.page ?? 1;
-    const limit = query.limit ?? 20;
+    const { page, limit } = query;
     const where: Prisma.ProductWhereInput = {
       storeId,
       deletedAt: null,

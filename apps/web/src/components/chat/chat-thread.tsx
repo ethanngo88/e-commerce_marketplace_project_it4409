@@ -20,7 +20,7 @@ import {
 import { SafeImage } from "@/components/shop/safe-image";
 import { UserAvatar } from "@/components/user/user-avatar";
 import { Button } from "@/components/ui/button";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import {
   CHAT_POLL_INTERVAL_MS,
   chatBasePath,
@@ -295,7 +295,7 @@ export function ChatThread({
       void queryClient.invalidateQueries({ queryKey: chatKeys.list(scope) });
     } catch (err) {
       setSendError(
-        err instanceof ApiError ? err.message : "Không gửi được tin nhắn.",
+        errorMessage(err, "Không gửi được tin nhắn."),
       );
     } finally {
       setSending(false);

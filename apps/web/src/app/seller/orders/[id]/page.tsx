@@ -12,6 +12,7 @@ import {
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useState } from "react";
+import { FeedbackBanner, type Feedback } from "@/components/feedback-banner";
 import { ActionDialog } from "@/components/dashboard/action-dialog";
 import { StatusBadge } from "@/components/dashboard/status-badge";
 import { Badge } from "@/components/ui/badge";
@@ -23,7 +24,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { formatDateTime, formatVnd } from "@/lib/format";
 import type { SellerOrder } from "@/types/seller";
 
@@ -33,10 +34,7 @@ function SellerOrderDetailContent() {
 
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
-  const [feedback, setFeedback] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
 
   const orderQuery = useQuery({
     queryKey: ["seller", "orders", "detail", id],
@@ -73,10 +71,7 @@ function SellerOrderDetailContent() {
       setCancelOpen(false);
       setFeedback({
         type: "error",
-        text:
-          err instanceof ApiError
-            ? err.message
-            : "Không thể cập nhật trạng thái kiện hàng.",
+        text: errorMessage(err, "Không thể cập nhật trạng thái kiện hàng."),
       });
       void queryClient.invalidateQueries({
         queryKey: ["seller", "orders", "detail", id],
@@ -99,9 +94,7 @@ function SellerOrderDetailContent() {
       <Card>
         <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
           <p className="text-sm text-destructive">
-            {orderQuery.error instanceof ApiError
-              ? orderQuery.error.message
-              : "Không tìm thấy kiện hàng."}
+            {errorMessage(orderQuery.error, "Không tìm thấy kiện hàng.")}
           </p>
           <Button asChild variant="outline" size="sm">
             <Link href="/seller/orders">← Quay lại danh sách đơn hàng</Link>
@@ -233,17 +226,7 @@ function SellerOrderDetailContent() {
         </div>
       </div>
 
-      {feedback ? (
-        <div
-          className={
-            feedback.type === "error"
-              ? "rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive"
-              : "rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300"
-          }
-        >
-          {feedback.text}
-        </div>
-      ) : null}
+      <FeedbackBanner feedback={feedback} />
 
       {order.status === "CANCELLED" ? (
         <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
@@ -426,10 +409,7 @@ function SellerOrderDetailContent() {
         }
       >
         <div className="space-y-1.5">
-          <label
-            htmlFor="detail-cancel-reason"
-            className="text-sm font-medium"
-          >
+          <label htmlFor="detail-cancel-reason" className="text-sm font-medium">
             Lý do hủy <span className="text-destructive">*</span>
           </label>
           <textarea

@@ -72,8 +72,7 @@ export class ProductsService {
     query: QueryProductsDto,
     options: PublicProductSearchOptions = {},
   ): Promise<Paginated<ProductSummaryDto>> {
-    const page = query.page ?? 1;
-    const limit = query.limit ?? 20;
+    const { page, limit } = query;
     const sort = query.sort ?? ProductSort.NEWEST;
 
     if (

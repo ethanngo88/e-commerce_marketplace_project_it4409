@@ -11,6 +11,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { trimOptional } from '../../../common/dto/transforms';
 import { IsOptionalNotNull } from '../../../common/validators/is-optional-not-null.decorator';
 
 const trimString = ({ value }: { value: unknown }) =>
@@ -63,18 +64,12 @@ export class UpdateSellerStatusDto {
   reason?: string;
 }
 
-function emptyToUndefined(value: unknown): unknown {
-  if (typeof value !== 'string') return value;
-  const trimmed = value.trim();
-  return trimmed === '' ? undefined : trimmed;
-}
-
 export class SellerStatsRangeQueryDto {
   @ApiPropertyOptional({
     example: '2026-11-01',
     description: 'Ngày bắt đầu (YYYY-MM-DD)',
   })
-  @Transform(({ value }: { value: unknown }) => emptyToUndefined(value))
+  @Transform(({ value }: { value: unknown }) => trimOptional(value))
   @IsOptional()
   @IsDateString({}, { message: 'from phải là ngày hợp lệ theo chuẩn ISO 8601' })
   from?: string;
@@ -83,7 +78,7 @@ export class SellerStatsRangeQueryDto {
     example: '2026-11-30',
     description: 'Ngày kết thúc (YYYY-MM-DD)',
   })
-  @Transform(({ value }: { value: unknown }) => emptyToUndefined(value))
+  @Transform(({ value }: { value: unknown }) => trimOptional(value))
   @IsOptional()
   @IsDateString({}, { message: 'to phải là ngày hợp lệ theo chuẩn ISO 8601' })
   to?: string;
@@ -91,12 +86,12 @@ export class SellerStatsRangeQueryDto {
 
 export class SellerRevenueQueryDto {
   @ApiProperty({ example: '2026-11-01' })
-  @Transform(({ value }: { value: unknown }) => emptyToUndefined(value))
+  @Transform(({ value }: { value: unknown }) => trimOptional(value))
   @IsDateString({}, { message: 'from phải là ngày hợp lệ theo chuẩn ISO 8601' })
   from!: string;
 
   @ApiProperty({ example: '2026-11-30' })
-  @Transform(({ value }: { value: unknown }) => emptyToUndefined(value))
+  @Transform(({ value }: { value: unknown }) => trimOptional(value))
   @IsDateString({}, { message: 'to phải là ngày hợp lệ theo chuẩn ISO 8601' })
   to!: string;
 }
@@ -104,7 +99,7 @@ export class SellerRevenueQueryDto {
 export class SellerTopProductsQueryDto extends SellerStatsRangeQueryDto {
   @ApiPropertyOptional({ default: 5, minimum: 1, maximum: 50 })
   @Transform(({ value }: { value: unknown }) => {
-    const cleaned = emptyToUndefined(value);
+    const cleaned = trimOptional(value);
     if (cleaned === undefined) return 5;
     return typeof cleaned === 'string' ? Number(cleaned) : cleaned;
   })

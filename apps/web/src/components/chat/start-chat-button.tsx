@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useFollowStatus } from "@/components/shop/follow-store-button";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/auth-context";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { Conversation } from "@/types/social";
 
@@ -51,9 +51,7 @@ export function StartChatButton({
       router.push(`/messages?${params.toString()}`);
     },
     onError: (err) => {
-      setError(
-        err instanceof ApiError ? err.message : "Không thể mở cuộc trò chuyện.",
-      );
+      setError(errorMessage(err, "Không thể mở cuộc trò chuyện."));
     },
   });
 

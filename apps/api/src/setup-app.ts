@@ -2,6 +2,7 @@ import { ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
+import { allowedOrigins } from './common/http/allowed-origins';
 import { visitorIpFromProxy } from './common/http/visitor-ip';
 import {
   createRequestLogger,
@@ -28,7 +29,7 @@ export function configureApp(app: NestExpressApplication): void {
   app.use(helmet());
   app.use(cookieParser());
   app.enableCors({
-    origin: config.get<string>('CORS_ORIGIN', 'http://localhost:3000'),
+    origin: allowedOrigins(config),
     credentials: true,
     // Cho frontend đọc tên file của báo cáo CSV tải về và mã request khi báo lỗi.
     exposedHeaders: ['Content-Disposition', REQUEST_ID_HEADER],

@@ -8,23 +8,12 @@ import {
   Matches,
   MaxLength,
 } from 'class-validator';
+import { trimOptional, trimString } from '../../../common/dto/transforms';
 import {
   INTERNAL_PATH_MESSAGE,
   INTERNAL_PATH_PATTERN,
 } from '../../../common/validators/internal-path';
 import { AnnouncementAudience } from '../../../generated/prisma/client';
-
-function trimString(value: unknown): unknown {
-  return typeof value === 'string' ? value.trim() : value;
-}
-
-function trimOptional(value: unknown): unknown {
-  if (typeof value !== 'string') {
-    return value;
-  }
-  const trimmed = value.trim();
-  return trimmed === '' ? undefined : trimmed;
-}
 
 export class CreateAnnouncementDto {
   @ApiProperty({ maxLength: 120, example: 'Bảo trì hệ thống 23:00 tối nay' })

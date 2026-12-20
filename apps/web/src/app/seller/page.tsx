@@ -22,7 +22,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { formatNumber, formatVnd, isoDaysAgo, isoToday } from "@/lib/format";
 import type {
   DailyRevenuePoint,
@@ -102,9 +102,7 @@ export default function SellerOverviewPage() {
 
       {overviewQuery.isError ? (
         <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive">
-          {overviewQuery.error instanceof ApiError
-            ? overviewQuery.error.message
-            : "Không tải được số liệu tổng quan cửa hàng."}
+          {errorMessage(overviewQuery.error, "Không tải được số liệu tổng quan cửa hàng.")}
         </div>
       ) : null}
 

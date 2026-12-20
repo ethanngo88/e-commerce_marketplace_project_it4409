@@ -140,7 +140,7 @@ export interface AdminOrderSummary {
   createdAt: string;
 }
 
-export interface AdminSellerOrderItem {
+interface AdminSellerOrderItem {
   id: string;
   productId: string;
   variantId: string;

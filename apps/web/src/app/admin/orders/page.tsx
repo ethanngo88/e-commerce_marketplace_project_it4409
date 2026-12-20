@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Eye, Search, XCircle } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { FeedbackBanner, type Feedback } from "@/components/feedback-banner";
 import { ActionDialog } from "@/components/dashboard/action-dialog";
 import {
   DataTable,
@@ -13,7 +14,7 @@ import { OrderDiscountLines } from "@/components/shop/order-discount-lines";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { formatDateTime, formatVnd } from "@/lib/format";
 import type {
   AdminOrderDetail,
@@ -33,10 +34,7 @@ export default function AdminOrdersPage() {
     null,
   );
   const [cancelReason, setCancelReason] = useState("");
-  const [feedback, setFeedback] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
 
   const ordersQuery = useQuery({
     queryKey: ["admin", "orders", { q, status, page }],
@@ -74,7 +72,7 @@ export default function AdminOrdersPage() {
     onError: (err) => {
       setFeedback({
         type: "error",
-        text: err instanceof ApiError ? err.message : "Không thể hủy kiện hàng",
+        text: errorMessage(err, "Không thể hủy kiện hàng"),
       });
     },
   });
@@ -94,10 +92,7 @@ export default function AdminOrdersPage() {
     onError: (err) => {
       setFeedback({
         type: "error",
-        text:
-          err instanceof ApiError
-            ? err.message
-            : "Không thể hoàn tất kiện hàng",
+        text: errorMessage(err, "Không thể hoàn tất kiện hàng"),
       });
     },
   });
@@ -191,17 +186,7 @@ export default function AdminOrdersPage() {
         </p>
       </div>
 
-      {feedback ? (
-        <div
-          className={
-            feedback.type === "error"
-              ? "rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive"
-              : "rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300"
-          }
-        >
-          {feedback.text}
-        </div>
-      ) : null}
+      <FeedbackBanner feedback={feedback} />
 
       <form
         onSubmit={handleSearch}
@@ -241,11 +226,12 @@ export default function AdminOrdersPage() {
         rowKey={(row) => row.id}
         isLoading={ordersQuery.isLoading}
         errorMessage={
-          ordersQuery.error instanceof ApiError
-            ? ordersQuery.error.message
-            : ordersQuery.isError
-              ? "Không tải được danh sách đơn hàng"
-              : null
+          ordersQuery.isError
+            ? errorMessage(
+                ordersQuery.error,
+                "Không tải được danh sách đơn hàng",
+              )
+            : null
         }
         emptyMessage="Chưa có đơn hàng nào."
         meta={ordersQuery.data?.meta}

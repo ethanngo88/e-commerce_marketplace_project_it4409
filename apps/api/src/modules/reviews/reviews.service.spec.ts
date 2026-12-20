@@ -1,7 +1,5 @@
-import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DeepMockProxy, mockDeep } from 'jest-mock-extended';
 import { ErrorCode } from '../../common/errors/error-codes';
-import { DomainEvent } from '../../common/events/domain-events';
 import { SellerOrderStatus } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { QueryMyReviewsDto, QueryProductReviewsDto } from './dto/review.dto';
@@ -13,7 +11,6 @@ import {
 
 describe('ReviewsService', () => {
   let prisma: DeepMockProxy<PrismaService>;
-  let events: DeepMockProxy<EventEmitter2>;
   let service: ReviewsService;
 
   const userId = 'user-1';
@@ -34,11 +31,10 @@ describe('ReviewsService', () => {
 
   beforeEach(() => {
     prisma = mockDeep<PrismaService>();
-    events = mockDeep<EventEmitter2>();
     prisma.$transaction.mockImplementation(
       (fn: (tx: typeof prisma) => unknown) => fn(prisma) as never,
     );
-    service = new ReviewsService(prisma, events);
+    service = new ReviewsService(prisma);
   });
 
   describe('maskFullName', () => {
@@ -128,7 +124,7 @@ describe('ReviewsService', () => {
       });
     });
 
-    it('should create review, recalculate product rating in transaction, and emit REVIEW_CREATED', async () => {
+    it('should create review and recalculate product rating in transaction', async () => {
       prisma.orderItem.findFirst.mockResolvedValue({
         id: orderItemId,
         productId,
@@ -152,10 +148,6 @@ describe('ReviewsService', () => {
       expect(prisma.product.update).toHaveBeenCalledWith({
         where: { id: productId },
         data: { ratingCount: 3, ratingAvg: 4.67 },
-      });
-      expect(events.emit).toHaveBeenCalledWith(DomainEvent.REVIEW_CREATED, {
-        reviewId,
-        productId,
       });
     });
   });
@@ -187,7 +179,7 @@ describe('ReviewsService', () => {
       });
     });
 
-    it('should update review within 7 days, recalculate rating, and emit REVIEW_UPDATED', async () => {
+    it('should update review within 7 days and recalculate rating', async () => {
       prisma.review.findFirst.mockResolvedValue({
         id: reviewId,
         productId,
@@ -211,10 +203,6 @@ describe('ReviewsService', () => {
       expect(prisma.product.update).toHaveBeenCalledWith({
         where: { id: productId },
         data: { ratingCount: 2, ratingAvg: 4.5 },
-      });
-      expect(events.emit).toHaveBeenCalledWith(DomainEvent.REVIEW_UPDATED, {
-        reviewId,
-        productId,
       });
     });
   });

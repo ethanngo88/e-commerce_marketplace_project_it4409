@@ -14,7 +14,7 @@ import {
   AUDIT_TARGET_LABEL,
   SELECT_CLASS,
 } from "@/lib/admin-labels";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import type { AuditLogItem } from "@/types/admin";
 
@@ -224,11 +224,7 @@ export default function AdminAuditLogsPage() {
         rowKey={(row) => row.id}
         isLoading={logsQuery.isLoading}
         errorMessage={
-          logsQuery.error instanceof ApiError
-            ? logsQuery.error.message
-            : logsQuery.isError
-              ? "Không tải được nhật ký thao tác"
-              : null
+          logsQuery.isError ? errorMessage(logsQuery.error, "Không tải được nhật ký thao tác") : null
         }
         emptyMessage="Chưa có thao tác nào phù hợp."
         meta={logsQuery.data?.meta}

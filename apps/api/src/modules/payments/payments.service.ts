@@ -111,7 +111,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly config: ConfigService,
+    config: ConfigService,
     private readonly events: EventEmitter2,
     private readonly codProvider: CodProvider,
     private readonly vnpayProvider: VnpayProvider,

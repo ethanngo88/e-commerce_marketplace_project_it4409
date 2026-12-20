@@ -8,13 +8,11 @@ import type {
 
 export type {
   DailyRevenuePoint,
-  PaymentMethod,
   ProductStatus,
   SellerOrderStatus,
-  SellerStatus,
 };
 
-export interface SellerDto {
+interface SellerDto {
   id: string;
   userId: string;
   businessName: string;
@@ -79,7 +77,7 @@ export interface SellerTopProduct {
   revenue: number;
 }
 
-export interface CategoryItem {
+interface CategoryItem {
   id: string;
   parentId: string | null;
   name: string;
@@ -147,7 +145,7 @@ export interface SellerInventoryUpdateResponse {
   updatedAt: string;
 }
 
-export interface SellerOrderItem {
+interface SellerOrderItem {
   id: string;
   productId: string;
   variantId: string;

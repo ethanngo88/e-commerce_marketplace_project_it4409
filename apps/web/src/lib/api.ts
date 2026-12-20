@@ -8,7 +8,7 @@
  * - Trên trình duyệt, gặp 401 thì gọi `POST /auth/refresh` một lần rồi thử lại request.
  *
  * Ví dụ:
- *   const health = await api.get<HealthStatus>("/health");
+ *   const categories = await api.get<CategoryTreeItem[]>("/categories");
  *   const page = await api.getPage<ProductSummary>("/products", { query: { q: "áo", page: 2 } });
  *   await api.post("/cart/items", { variantId, quantity: 1 });
  */
@@ -49,6 +49,11 @@ export class ApiError extends Error {
     super(message);
     this.name = "ApiError";
   }
+}
+
+/** Thông báo tiếng Việt của backend, hoặc `fallback` nếu lỗi không đến từ backend. */
+export function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof ApiError ? error.message : fallback;
 }
 
 // ---------------------------------------------------------------------------

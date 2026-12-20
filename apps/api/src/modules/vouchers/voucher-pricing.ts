@@ -25,7 +25,7 @@ export interface PricingGroupInput {
   shippingFee: number;
 }
 
-export interface PricedGroup extends PricingGroupInput {
+interface PricedGroup extends PricingGroupInput {
   shopDiscount: number;
   platformDiscount: number;
   /** Khách trả cho phần đơn = subtotal + shippingFee - shopDiscount - platformDiscount. */

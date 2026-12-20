@@ -2,12 +2,12 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Role } from '../../common/auth/auth-user';
 import { AppException, ErrorCode } from '../../common/errors/error-codes';
-import { appendSlugSuffix, slugify } from '../../common/utils/slugify';
 import {
-  endOfVnDay,
-  startOfVnDay,
-  VN_TIME_ZONE,
-} from '../../common/utils/vn-day';
+  DEFAULT_RANGE_DAYS,
+  resolveDateRange,
+} from '../../common/utils/date-range';
+import { appendSlugSuffix, slugify } from '../../common/utils/slugify';
+import { VN_TIME_ZONE } from '../../common/utils/vn-day';
 import { Prisma, SellerStatus } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CloudinaryService } from '../../upload/cloudinary.service';
@@ -34,8 +34,6 @@ import {
 } from './dto/update-store.dto';
 
 const MAX_SLUG_ATTEMPTS = 5;
-const DAY_MS = 24 * 60 * 60 * 1000;
-const DEFAULT_STATS_DAYS = 30;
 const MAX_REVENUE_RANGE_DAYS = 90;
 
 /** Chuyển trạng thái hợp lệ của hồ sơ seller (doc 05 mục 14.2). */
@@ -399,7 +397,7 @@ export class SellersService {
     const { fromDate, toDate } = resolveDateRange(
       query.from,
       query.to,
-      DEFAULT_STATS_DAYS,
+      DEFAULT_RANGE_DAYS,
     );
 
     const [
@@ -464,7 +462,7 @@ export class SellersService {
     const { fromDate, toDate } = resolveDateRange(
       query.from,
       query.to,
-      DEFAULT_STATS_DAYS,
+      DEFAULT_RANGE_DAYS,
       MAX_REVENUE_RANGE_DAYS,
     );
 
@@ -503,7 +501,7 @@ export class SellersService {
     const { fromDate, toDate } = resolveDateRange(
       query.from,
       query.to,
-      DEFAULT_STATS_DAYS,
+      DEFAULT_RANGE_DAYS,
     );
     const limit = query.limit ?? 5;
 
@@ -539,67 +537,6 @@ export class SellersService {
       revenue: Number(row.revenue),
     }));
   }
-}
-
-export function resolveDateRange(
-  from?: string,
-  to?: string,
-  defaultDays = DEFAULT_STATS_DAYS,
-  maxDays?: number,
-): { fromDate: Date; toDate: Date } {
-  const now = new Date();
-  const toDate = to ? parseEndOfDay(to) : now;
-  const fromDate = from
-    ? parseStartOfDay(from)
-    : new Date(toDate.getTime() - defaultDays * DAY_MS);
-
-  if (Number.isNaN(fromDate.getTime()) || Number.isNaN(toDate.getTime())) {
-    throw new AppException(
-      ErrorCode.VALIDATION_ERROR,
-      'Khoảng ngày không hợp lệ',
-      HttpStatus.BAD_REQUEST,
-    );
-  }
-
-  if (fromDate.getTime() > toDate.getTime()) {
-    throw new AppException(
-      ErrorCode.VALIDATION_ERROR,
-      'Ngày bắt đầu không được lớn hơn ngày kết thúc',
-      HttpStatus.BAD_REQUEST,
-      [{ field: 'from', message: 'from không được lớn hơn to' }],
-    );
-  }
-
-  if (maxDays !== undefined) {
-    const diffDays = (toDate.getTime() - fromDate.getTime()) / DAY_MS;
-    if (diffDays > maxDays + 1) {
-      throw new AppException(
-        ErrorCode.VALIDATION_ERROR,
-        `Khoảng thời gian thống kê tối đa là ${maxDays} ngày`,
-        HttpStatus.BAD_REQUEST,
-        [
-          {
-            field: 'to',
-            message: `Khoảng thời gian tối đa là ${maxDays} ngày`,
-          },
-        ],
-      );
-    }
-  }
-
-  return { fromDate, toDate };
-}
-
-function parseStartOfDay(input: string): Date {
-  return /^\d{4}-\d{2}-\d{2}$/.test(input)
-    ? startOfVnDay(input)
-    : new Date(input);
-}
-
-function parseEndOfDay(input: string): Date {
-  return /^\d{4}-\d{2}-\d{2}$/.test(input)
-    ? endOfVnDay(input)
-    : new Date(input);
 }
 
 function sellerNotFound(): AppException {

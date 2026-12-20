@@ -45,7 +45,7 @@ const STATUS_META: Record<string, { label: string; tone: Tone }> = {
 };
 
 /** Cùng một mã trạng thái nhưng mỗi loại đối tượng gọi một tên khác. */
-export type StatusKind = "user" | "product" | "package" | "payment";
+type StatusKind = "user" | "product" | "package" | "payment";
 
 const KIND_LABELS: Record<StatusKind, Record<string, string>> = {
   user: { BANNED: "Đã khóa" },

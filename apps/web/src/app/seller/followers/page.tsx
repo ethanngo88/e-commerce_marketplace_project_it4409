@@ -7,7 +7,7 @@ import {
   type DataTableColumn,
 } from "@/components/dashboard/data-table";
 import { UserAvatar } from "@/components/user/user-avatar";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import type { StoreFollower } from "@/types/social";
 
@@ -60,11 +60,12 @@ export default function SellerFollowersPage() {
         rowKey={(row) => row.userId}
         isLoading={followersQuery.isLoading}
         errorMessage={
-          followersQuery.error instanceof ApiError
-            ? followersQuery.error.message
-            : followersQuery.isError
-              ? "Không tải được danh sách người theo dõi."
-              : null
+          followersQuery.isError
+            ? errorMessage(
+                followersQuery.error,
+                "Không tải được danh sách người theo dõi.",
+              )
+            : null
         }
         emptyMessage="Chưa có ai theo dõi cửa hàng."
         meta={followersQuery.data?.meta}

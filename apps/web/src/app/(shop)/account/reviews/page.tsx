@@ -4,13 +4,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Star } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { Pager } from "@/components/pager";
 import { ActionDialog } from "@/components/dashboard/action-dialog";
 import { AccountShell } from "@/components/shop/account-shell";
 import { SafeImage } from "@/components/shop/safe-image";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { MyReviewItem } from "@/types/shop";
@@ -48,7 +49,7 @@ function MyReviewsContent() {
     },
     onError: (err) => {
       setError(
-        err instanceof ApiError ? err.message : "Không thể cập nhật đánh giá",
+        errorMessage(err, "Không thể cập nhật đánh giá"),
       );
     },
   });
@@ -87,9 +88,7 @@ function MyReviewsContent() {
         ) : reviewsQuery.isError ? (
           <div className="flex flex-col items-center gap-3 py-12 text-center">
             <p className="text-sm text-destructive">
-              {reviewsQuery.error instanceof ApiError
-                ? reviewsQuery.error.message
-                : "Không thể tải danh sách đánh giá lúc này."}
+              {errorMessage(reviewsQuery.error, "Không thể tải danh sách đánh giá lúc này.")}
             </p>
             <Button
               type="button"
@@ -177,31 +176,7 @@ function MyReviewsContent() {
           </div>
         )}
 
-        {meta && meta.totalPages > 1 ? (
-          <div className="flex items-center justify-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-            >
-              Trước
-            </Button>
-            <span className="text-xs text-muted-foreground">
-              Trang {meta.page} / {meta.totalPages}
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={page >= meta.totalPages}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Sau
-            </Button>
-          </div>
-        ) : null}
+        <Pager meta={meta} onPageChange={setPage} />
       </CardContent>
 
       <ActionDialog

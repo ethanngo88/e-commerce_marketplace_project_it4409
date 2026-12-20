@@ -18,7 +18,7 @@ export interface SeedCategory {
   children?: SeedCategory[];
 }
 
-export interface SeedVariant {
+interface SeedVariant {
   sku: string;
   name: string;
   attributes: Record<string, string>;

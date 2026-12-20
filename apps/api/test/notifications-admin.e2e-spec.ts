@@ -74,15 +74,13 @@ describe('Notifications (T-21) & Admin (T-22) API (e2e)', () => {
       updateMany: jest.fn(),
     },
     sellerOrder: {
-      findUnique: jest.fn(),
+      findFirst: jest.fn(),
       findUniqueOrThrow: jest.fn(),
       update: jest.fn(),
       updateMany: jest.fn(),
       aggregate: jest.fn(),
     },
-    inventory: {
-      updateMany: jest.fn(),
-    },
+    $executeRaw: jest.fn().mockResolvedValue(1),
     // Các đơn trong spec này không dùng voucher: hủy đơn không có lượt nào để trả.
     voucherRedemption: {
       findMany: jest.fn().mockResolvedValue([]),
@@ -332,7 +330,7 @@ describe('Notifications (T-21) & Admin (T-22) API (e2e)', () => {
         .send({})
         .expect(400);
 
-      prismaMock.sellerOrder.findUnique.mockResolvedValue({
+      prismaMock.sellerOrder.findFirst.mockResolvedValue({
         id: soId,
         code: 'ORD-001-1',
         orderId: 'ord-1',
@@ -372,7 +370,6 @@ describe('Notifications (T-21) & Admin (T-22) API (e2e)', () => {
         store: { id: 'store-1', name: 'Shop A', slug: 'shop-a' },
         items: [],
       });
-      prismaMock.inventory.updateMany.mockResolvedValue({ count: 1 });
       prismaMock.order.updateMany.mockResolvedValue({ count: 1 });
       prismaMock.payment.updateMany.mockResolvedValue({ count: 1 });
       prismaMock.notification.create.mockResolvedValue({});

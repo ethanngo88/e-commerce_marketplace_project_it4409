@@ -80,7 +80,7 @@ Mỗi ứng dụng có file mẫu riêng liệt kê đủ tên biến với giá
 | `DATABASE_POOL_MAX` | api | Số kết nối PostgreSQL tối đa của một tiến trình API. Dùng Supabase thì đặt `5` (mục 5.1) | `10` |
 | `REDIS_URL` | api | Chuỗi kết nối Redis | `redis://localhost:6379` |
 | `API_PORT` | api | Cổng backend | `4000` |
-| `CORS_ORIGIN` | api | Origin frontend được phép | `http://localhost:3000` |
+| `CORS_ORIGIN` | api | Địa chỉ của web được phép gọi API; nhiều địa chỉ thì cách nhau bằng dấu phẩy | `http://localhost:3000` |
 | `TRUST_PROXY_HOPS` | api | Số reverse proxy đứng trước backend, dùng để lấy IP thật của client cho rate limit. Để `0` khi không có proxy, nếu không client có thể giả IP | `0` |
 | `PROXY_SHARED_SECRET` | api, web | Tùy chọn. Khóa chung để API tin IP của khách do web chuyển tới, khi web và API là hai dịch vụ công khai riêng (mục 6.6) | chuỗi ngẫu nhiên ≥ 32 ký tự |
 | `THROTTLE_LIMIT` | api | Số request tối đa mỗi phút trên một IP. Chỉ nâng khi chạy Playwright E2E (`e2e/README.md`) | `100` |
@@ -117,7 +117,7 @@ Backend kiểm tra biến môi trường khi khởi động (validation trong `C
 
 ## 4. Chạy ở môi trường development
 
-Việc khởi tạo hai ứng dụng được hướng dẫn ở [apps/README.md](../apps/README.md). Phần dưới đây là quy trình sau khi khởi tạo xong.
+Quy ước viết code của hai ứng dụng ở [apps/README.md](../apps/README.md). Phần dưới đây là quy trình sau khi khởi tạo xong.
 
 Cách làm việc hằng ngày: chạy PostgreSQL và Redis bằng Docker, chạy `api` và `web` trực tiếp bằng Node.js để có hot reload.
 
@@ -378,7 +378,7 @@ flowchart LR
     A --> R[("Key Value<br/>(Render)")]
 ```
 
-`render.yaml` ở thư mục gốc khai báo đủ ba dịch vụ: `it4409-marketplace-web`, `it4409-marketplace-api` và `it4409-marketplace-cache`, đều ở Singapore và dùng gói miễn phí.
+`render.yaml` ở thư mục gốc khai báo đủ ba dịch vụ: `it4409-marketplace-web`, `it4409-marketplace-api` và `it4409-marketplace-cache`, đều ở Singapore, dùng gói miễn phí và nằm trong một project riêng tên `it4409-marketplace`. Tên miền của web là `ecommerce4409.xyz`.
 
 **Trước khi bắt đầu**
 
@@ -389,8 +389,8 @@ flowchart LR
 
 **Tạo dịch vụ**
 
-1. Đăng nhập [dashboard.render.com](https://dashboard.render.com) bằng GitHub và cho Render đọc repo này.
-2. **New > Blueprint**, chọn repo, nhánh `main`. Render đọc `render.yaml` và liệt kê ba dịch vụ.
+1. Đăng nhập [dashboard.render.com](https://dashboard.render.com).
+2. **New > Blueprint**. Repo nằm trong danh sách thì bấm **Connect**. Không có (repo của người khác) thì điền `https://github.com/ethanngo88/e-commerce_marketplace_project_it4409` vào ô **Public Git Repository**. Chọn nhánh `main`; Render đọc `render.yaml` và liệt kê ba dịch vụ sẽ tạo.
 3. Điền các biến mà Render hỏi, lấy giá trị từ `apps/api/.env`:
 
 | Biến | Bắt buộc | Ghi chú |
@@ -401,21 +401,31 @@ flowchart LR
 
 `JWT_ACCESS_SECRET` và `PROXY_SHARED_SECRET` do Render sinh ngẫu nhiên, không phải điền.
 
-4. Bấm **Apply** (hoặc **Deploy Blueprint**) và chờ hai dịch vụ build xong.
-5. Mở từng dịch vụ và xem địa chỉ ở đầu trang. Nếu khác `https://it4409-marketplace-web.onrender.com` hoặc `https://it4409-marketplace-api.onrender.com` (tên đã có người dùng), sửa các dòng `[ĐỊA CHỈ]` trong `render.yaml` rồi đẩy lên `main`.
+4. Bấm **Deploy Blueprint** và chờ hai dịch vụ build xong.
+5. Mở từng dịch vụ và xem địa chỉ ở đầu trang. Nếu API khác `https://it4409-marketplace-api.onrender.com` (tên đã có người dùng) thì sửa `API_PROXY_TARGET` trong `render.yaml`; web khác `https://it4409-marketplace-web.onrender.com` thì sửa `CORS_ORIGIN`.
+
+**Trỏ tên miền** (quản lý ở Mắt Bão)
+
+| Loại | Tên | Giá trị |
+|------|-----|---------|
+| `A` | `@` | `216.24.57.1` |
+| `CNAME` | `www` | `it4409-marketplace-web.onrender.com` |
+
+Xóa các bản ghi `A`, `AAAA`, `CNAME` cũ của `@` và `www`, kể cả bản ghi trang chờ của nhà đăng ký. Sau đó mở dịch vụ web trên Render, mục **Settings > Custom Domains**, bấm **Verify**. Render tự cấp chứng chỉ HTTPS và chuyển `www` về tên miền chính. Trong lúc chờ DNS, địa chỉ `https://it4409-marketplace-web.onrender.com` vẫn dùng được.
 
 **Kiểm tra**
 
 ```bash
 curl https://it4409-marketplace-api.onrender.com/api/health   # "db":"up"
-curl https://it4409-marketplace-web.onrender.com/api/health   # cùng kết quả, đi qua web
-curl https://it4409-marketplace-web.onrender.com/robots.txt   # dòng Sitemap đúng domain
+curl https://ecommerce4409.xyz/api/health                     # cùng kết quả, đi qua web
+curl https://ecommerce4409.xyz/robots.txt                     # dòng Sitemap đúng domain
 ```
 
 Sau đó đăng nhập, tải lại trang (phải vẫn đăng nhập), đặt một đơn COD, tải một ảnh lên. Khai báo IPN URL trong trang quản trị VNPay sandbox: `https://it4409-marketplace-api.onrender.com/api/payments/vnpay/ipn`.
 
 **Cần biết khi dùng gói miễn phí**
 
+- Dịch vụ tạo từ ô **Public Git Repository** không tự cập nhật khi `main` có code mới: mở từng dịch vụ và bấm **Manual Deploy > Deploy latest commit**. Muốn tự cập nhật thì chủ repo cài ứng dụng [Render trên GitHub](https://github.com/apps/render) cho repo này.
 - Dịch vụ ngủ sau 15 phút không có request. Web vừa thức thì gọi API ngay (`instrumentation.ts`) để hai bên khởi động song song. Trước buổi demo nên mở trang trước vài phút.
 - Khi API ngủ, đơn VNPay quá hạn chưa được hủy; API thức dậy thì xử lý trong vòng một phút.
 - Cả tài khoản Render có 750 giờ chạy miễn phí mỗi tháng, dùng chung cho các dịch vụ. Đừng đặt dịch vụ uptime gọi liên tục để giữ cả hai dịch vụ thức: 2 × 24 × 30 = 1.440 giờ. Buổi demo cần chạy ổn định thì nâng gói trong vài ngày.
@@ -471,12 +481,9 @@ deploy/restore-db.sh backups/marketplace_20261220_020000.dump   # ghi đè toàn
 | Lỗi kiểu dữ liệu Prisma sau khi pull | Chưa sinh lại client hoặc chưa chạy migration | `npx prisma migrate dev`, rồi `npx prisma generate` |
 | Lệnh `prisma` báo không có `migrate` hay `generate` | Đã cài nhầm Prisma 8 qua `npm install prisma@latest` | Trả `prisma` và `@prisma/client` trong `package.json` về bản 7, chạy lại `npm install` |
 | Jest báo `ERR_REQUIRE_ASYNC_MODULE` | Node.js thấp hơn 24.9 | Nâng Node.js lên 24.x mới nhất hoặc 26.x |
-| create-next-app báo `The directory web contains files that could conflict` | Thư mục `apps/web` đã có các thư mục giữ chỗ | Xóa tạm `apps/web`, khởi tạo, rồi `git restore web` ([apps/README.md](../apps/README.md)) |
-| `prisma init` báo `A folder called prisma already exists` | Thư mục `apps/api/prisma` đã có sẵn | Xóa tạm `prisma/`, khởi tạo, rồi `git restore prisma` ([apps/README.md](../apps/README.md)) |
-| `git status` coi `apps/api` hoặc `apps/web` là một mục duy nhất, không thấy file bên trong | Công cụ khởi tạo đã tạo repo git lồng nhau | Xóa thư mục `.git` bên trong ứng dụng; lần sau dùng `--skip-git` hoặc `--disable-git` |
 | Cổng 5432, 3000 hoặc 4000 đã bị dùng | Có chương trình khác chiếm cổng | Dừng chương trình đó hoặc đổi cổng trong file `.env` của ứng dụng |
 | API báo `EMAXCONNSESSION: max clients reached in session mode` | Quá 15 kết nối tới Session pooler của Supabase | Đặt `DATABASE_POOL_MAX=5`, dừng bản API không dùng (ví dụ Docker trên máy) |
-| Trên Render, đăng nhập trả 403 `CROSS_SITE_REQUEST_REJECTED` | `CORS_ORIGIN` của API khác địa chỉ thật của web | Sửa các dòng `[ĐỊA CHỈ]` trong `render.yaml` (mục 6.6) |
+| Trên Render, đăng nhập trả 403 `CROSS_SITE_REQUEST_REJECTED` | Địa chỉ đang mở không có trong `CORS_ORIGIN` của API | Thêm địa chỉ đó vào `CORS_ORIGIN` trong `render.yaml` (mục 6.6) |
 | Trình duyệt báo lỗi CORS | `CORS_ORIGIN` không khớp URL frontend | Sửa `apps/api/.env`, khởi động lại backend |
 | Đăng nhập xong, tải lại trang bị đăng xuất | Cookie refresh không được gửi | Kiểm tra `credentials: 'include'` ở frontend, `credentials: true` ở CORS, và thuộc tính `secure`/`sameSite` của cookie |
 | VNPay báo sai chữ ký | Sai `VNPAY_HASH_SECRET` hoặc sắp xếp tham số không đúng | Đối chiếu secret; sắp xếp tham số theo bảng chữ cái trước khi ký |

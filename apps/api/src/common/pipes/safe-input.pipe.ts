@@ -32,7 +32,7 @@ export class SafeInputPipe implements PipeTransform {
   }
 }
 
-export function assertSafeInput(root: unknown, rootPath = ''): void {
+function assertSafeInput(root: unknown, rootPath = ''): void {
   const pending = [{ value: root, path: rootPath, depth: 0 }];
 
   for (let node = pending.pop(); node; node = pending.pop()) {

@@ -2,8 +2,8 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, type ReactNode } from "react";
 import {
   CreditCard,
   FileSpreadsheet,
@@ -20,10 +20,6 @@ import {
   Ticket,
   Users,
 } from "lucide-react";
-import {
-  AdminAuthProvider,
-  useAdminAuth,
-} from "@/components/admin/admin-auth-provider";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { UserAvatar } from "@/components/user/user-avatar";
 import {
@@ -31,25 +27,36 @@ import {
   type DashboardNavItem,
 } from "@/components/dashboard/dashboard-shell";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/contexts/auth-context";
 import { api } from "@/lib/api";
 import type { AdminStatsOverview } from "@/types/admin";
 
-function AdminWorkspaceGate({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
-  const { user, status, logout } = useAdminAuth();
+/** Khung của `/admin/*`: chỉ Admin đi qua được, người khác về trang đăng nhập quản trị. */
+export function AdminShellLayout({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const isLoginPage = usePathname() === "/admin/login";
+  const { user, status, hasRole, logout } = useAuth();
+  const isAdmin = hasRole("ADMIN");
+
+  useEffect(() => {
+    if (status === "loading" || isAdmin !== isLoginPage) {
+      return;
+    }
+    router.replace(isAdmin ? "/admin" : "/admin/login");
+  }, [status, isAdmin, isLoginPage, router]);
 
   const overviewQuery = useQuery({
     queryKey: ["admin", "stats", "overview"],
     queryFn: ({ signal }) =>
       api.get<AdminStatsOverview>("/admin/stats/overview", { signal }),
-    enabled: status === "authenticated" && pathname !== "/admin/login",
+    enabled: isAdmin && !isLoginPage,
   });
 
-  if (pathname === "/admin/login") {
+  if (isLoginPage) {
     return <>{children}</>;
   }
 
-  if (status === "loading" || status === "unauthenticated") {
+  if (!isAdmin) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-muted/20 p-4 text-sm text-muted-foreground">
         Đang kiểm tra phiên quản trị...
@@ -113,13 +120,5 @@ function AdminWorkspaceGate({ children }: { children: ReactNode }) {
     >
       {children}
     </DashboardShell>
-  );
-}
-
-export function AdminShellLayout({ children }: { children: ReactNode }) {
-  return (
-    <AdminAuthProvider>
-      <AdminWorkspaceGate>{children}</AdminWorkspaceGate>
-    </AdminAuthProvider>
   );
 }

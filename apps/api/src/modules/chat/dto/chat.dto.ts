@@ -10,7 +10,10 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { parseIntWithDefault } from '../../../common/pagination/page-query.dto';
+import {
+  parseIntWithDefault,
+  trimString,
+} from '../../../common/dto/transforms';
 import { IsOptionalNotNull } from '../../../common/validators/is-optional-not-null.decorator';
 import {
   ChatParticipant,
@@ -18,15 +21,11 @@ import {
 } from '../../../generated/prisma/client';
 
 /** Độ dài tối đa của một tin nhắn (khớp CHECK chk_messages_body_length). */
-export const MAX_MESSAGE_LENGTH = 2000;
+const MAX_MESSAGE_LENGTH = 2000;
 /** Số ký tự của tin cuối lưu trong `conversations.last_message_preview`. */
 export const MESSAGE_PREVIEW_LENGTH = 120;
-export const DEFAULT_MESSAGE_PAGE_SIZE = 30;
-export const MAX_MESSAGE_PAGE_SIZE = 100;
-
-function trimString(value: unknown): unknown {
-  return typeof value === 'string' ? value.trim() : value;
-}
+const DEFAULT_MESSAGE_PAGE_SIZE = 30;
+const MAX_MESSAGE_PAGE_SIZE = 100;
 
 // ---------------------------------------------------------------------------
 // Request

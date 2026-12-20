@@ -1,5 +1,6 @@
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DeepMockProxy, mockDeep } from 'jest-mock-extended';
+import { resolveDateRange } from '../../common/utils/date-range';
 import { Prisma, SellerStatus } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CloudinaryService } from '../../upload/cloudinary.service';
@@ -10,7 +11,7 @@ import {
   SellerTopProductsQueryDto,
   UpdateStoreDto,
 } from './dto/update-store.dto';
-import { resolveDateRange, SellersService } from './sellers.service';
+import { SellersService } from './sellers.service';
 
 describe('SellersService (T-12)', () => {
   let prisma: DeepMockProxy<PrismaService>;

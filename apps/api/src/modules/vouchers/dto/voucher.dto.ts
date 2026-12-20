@@ -17,7 +17,8 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
-import { MAX_PAGE } from '../../../common/pagination/paginated';
+import { trimOptional, trimString } from '../../../common/dto/transforms';
+import { PageQueryDto } from '../../../common/pagination/page-query.dto';
 import { IsOptionalNotNull } from '../../../common/validators/is-optional-not-null.decorator';
 import {
   VoucherDiscountType,
@@ -27,14 +28,14 @@ import {
 /** Mã viết hoa, 4–20 ký tự chữ hoặc số (khớp CHECK chk_vouchers_code_format). */
 export const VOUCHER_CODE_PATTERN = /^[A-Z0-9]{4,20}$/;
 /** Số tiền tối đa của một trường tiền trong voucher (VND). */
-export const MAX_VOUCHER_MONEY = 100_000_000;
+const MAX_VOUCHER_MONEY = 100_000_000;
 export const MIN_VOUCHER_MONEY = 1_000;
-export const MAX_VOUCHER_USAGE_LIMIT = 1_000_000;
-export const MAX_VOUCHER_PER_USER_LIMIT = 100;
+const MAX_VOUCHER_USAGE_LIMIT = 1_000_000;
+const MAX_VOUCHER_PER_USER_LIMIT = 100;
 /** Tối đa số mã trong một lần đặt hàng: 1 mã của sàn + 1 mã cho mỗi cửa hàng (tối đa 50). */
 export const MAX_VOUCHER_CODES_PER_ORDER = 51;
 
-export const VOUCHER_STATES = [
+const VOUCHER_STATES = [
   'UPCOMING',
   'ONGOING',
   'USED_UP',
@@ -46,28 +47,6 @@ export type VoucherState = (typeof VOUCHER_STATES)[number];
 
 export function normalizeVoucherCode(value: unknown): unknown {
   return typeof value === 'string' ? value.trim().toUpperCase() : value;
-}
-
-function trimString(value: unknown): unknown {
-  return typeof value === 'string' ? value.trim() : value;
-}
-
-function trimOrUndefined(value: unknown): unknown {
-  if (typeof value !== 'string') {
-    return value;
-  }
-  const trimmed = value.trim();
-  return trimmed === '' ? undefined : trimmed;
-}
-
-function parseIntWithDefault(value: unknown, fallback: number): unknown {
-  if (value === undefined || value === null || value === '') {
-    return fallback;
-  }
-  if (typeof value === 'string' && /^-?\d+$/.test(value.trim())) {
-    return Number(value.trim());
-  }
-  return value;
 }
 
 /** `storeIds=a,b` hoặc `storeIds=a&storeIds=b` → mảng id không rỗng. */
@@ -266,31 +245,17 @@ export class UpdateVoucherDto {
   isActive?: boolean;
 }
 
-export class VoucherListQueryDto {
-  @ApiPropertyOptional({ default: 1, minimum: 1, maximum: MAX_PAGE })
-  @Transform(({ value }: { value: unknown }) => parseIntWithDefault(value, 1))
-  @IsInt({ message: 'page phải là số nguyên' })
-  @Min(1, { message: 'page phải lớn hơn hoặc bằng 1' })
-  @Max(MAX_PAGE, { message: `page tối đa là ${MAX_PAGE}` })
-  page: number = 1;
-
-  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
-  @Transform(({ value }: { value: unknown }) => parseIntWithDefault(value, 20))
-  @IsInt({ message: 'limit phải là số nguyên' })
-  @Min(1, { message: 'limit phải lớn hơn hoặc bằng 1' })
-  @Max(100, { message: 'limit tối đa là 100' })
-  limit: number = 20;
-
+export class VoucherListQueryDto extends PageQueryDto {
   @ApiPropertyOptional({ description: 'Tìm theo mã hoặc tên' })
   @IsOptional()
-  @Transform(({ value }: { value: unknown }) => trimOrUndefined(value))
+  @Transform(({ value }: { value: unknown }) => trimOptional(value))
   @IsString({ message: 'q phải là chuỗi ký tự' })
   @MaxLength(100, { message: 'Từ khóa tìm kiếm tối đa 100 ký tự' })
   q?: string;
 
   @ApiPropertyOptional({ enum: VOUCHER_STATES })
   @IsOptional()
-  @Transform(({ value }: { value: unknown }) => trimOrUndefined(value))
+  @Transform(({ value }: { value: unknown }) => trimOptional(value))
   @IsIn(VOUCHER_STATES, {
     message: 'state phải là UPCOMING, ONGOING, USED_UP, EXPIRED hoặc DISABLED',
   })

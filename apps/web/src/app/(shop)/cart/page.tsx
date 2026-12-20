@@ -18,7 +18,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAuth } from "@/contexts/auth-context";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { formatVnd } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Cart, CartItem } from "@/types/shop";
@@ -69,9 +69,7 @@ export default function CartPage() {
     },
     onError: (err) => {
       setErrorMsg(
-        err instanceof ApiError
-          ? err.message
-          : "Không thể cập nhật số lượng sản phẩm",
+        errorMessage(err, "Không thể cập nhật số lượng sản phẩm"),
       );
     },
   });
@@ -84,7 +82,7 @@ export default function CartPage() {
     },
     onError: (err) => {
       setErrorMsg(
-        err instanceof ApiError ? err.message : "Không thể xóa sản phẩm",
+        errorMessage(err, "Không thể xóa sản phẩm"),
       );
     },
   });
@@ -102,7 +100,7 @@ export default function CartPage() {
     },
     onError: (err) => {
       setErrorMsg(
-        err instanceof ApiError ? err.message : "Không thể xóa giỏ hàng",
+        errorMessage(err, "Không thể xóa giỏ hàng"),
       );
     },
   });
@@ -125,9 +123,7 @@ export default function CartPage() {
       <Card data-testid="cart-error-state">
         <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
           <p className="text-sm text-destructive">
-            {cartQuery.error instanceof ApiError
-              ? cartQuery.error.message
-              : "Không thể tải giỏ hàng lúc này."}
+            {errorMessage(cartQuery.error, "Không thể tải giỏ hàng lúc này.")}
           </p>
           <Button
             type="button"

@@ -27,7 +27,11 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { AppException, ErrorCode } from '../../common/errors/error-codes';
 import { Paginated } from '../../common/pagination/paginated';
 import { ProductStatus } from '../../generated/prisma/client';
-import { AdminService } from './admin.service';
+import { AdminAccountsService } from './admin-accounts.service';
+import { AdminModerationService } from './admin-moderation.service';
+import { AdminOrdersService } from './admin-orders.service';
+import { AdminPaymentsService } from './admin-payments.service';
+import { AdminStatsService } from './admin-stats.service';
 import {
   AdminCancelSellerOrderDto,
   AdminRefundPaymentDto,
@@ -86,7 +90,13 @@ const refundIdPipe = uuidPipe('ID yêu cầu hoàn tiền');
 @Roles(Role.ADMIN)
 @Controller('admin')
 export class AdminController {
-  constructor(private readonly admin: AdminService) {}
+  constructor(
+    private readonly accounts: AdminAccountsService,
+    private readonly moderation: AdminModerationService,
+    private readonly orders: AdminOrdersService,
+    private readonly payments: AdminPaymentsService,
+    private readonly stats: AdminStatsService,
+  ) {}
 
   // ===========================================================================
   // 14.1 NGƯỜI DÙNG
@@ -98,7 +108,7 @@ export class AdminController {
   listUsers(
     @Query() query: AdminUsersQueryDto,
   ): Promise<Paginated<AdminUserItemDto>> {
-    return this.admin.listUsers(query);
+    return this.accounts.listUsers(query);
   }
 
   @Get('users/:id')
@@ -108,7 +118,7 @@ export class AdminController {
   getUserDetail(
     @Param('id', userIdPipe) userId: string,
   ): Promise<AdminUserDetailDto> {
-    return this.admin.getUserDetail(userId);
+    return this.accounts.getUserDetail(userId);
   }
 
   @Patch('users/:id/status')
@@ -127,7 +137,7 @@ export class AdminController {
     @Param('id', userIdPipe) targetUserId: string,
     @Body() dto: UpdateUserStatusDto,
   ): Promise<AdminUserItemDto> {
-    return this.admin.updateUserStatus(adminUserId, targetUserId, dto);
+    return this.accounts.updateUserStatus(adminUserId, targetUserId, dto);
   }
 
   // ===========================================================================
@@ -140,7 +150,7 @@ export class AdminController {
   listSellers(
     @Query() query: AdminSellersQueryDto,
   ): Promise<Paginated<AdminSellerSummaryDto>> {
-    return this.admin.listSellers(query);
+    return this.accounts.listSellers(query);
   }
 
   @Get('sellers/:id')
@@ -150,7 +160,7 @@ export class AdminController {
   getSellerDetail(
     @Param('id', sellerIdPipe) sellerId: string,
   ): Promise<AdminSellerDetailDto> {
-    return this.admin.getSellerDetail(sellerId);
+    return this.accounts.getSellerDetail(sellerId);
   }
 
   // ===========================================================================
@@ -163,7 +173,7 @@ export class AdminController {
   listProducts(
     @Query() query: AdminProductsQueryDto,
   ): Promise<Paginated<AdminProductItemDto>> {
-    return this.admin.listProducts(query);
+    return this.moderation.listProducts(query);
   }
 
   @Patch('products/:id/status')
@@ -178,7 +188,7 @@ export class AdminController {
     @Param('id', productIdPipe) productId: string,
     @Body() dto: UpdateAdminProductStatusDto,
   ): Promise<{ id: string; status: ProductStatus }> {
-    return this.admin.updateProductStatus(productId, dto);
+    return this.moderation.updateProductStatus(productId, dto);
   }
 
   @Get('reviews')
@@ -187,7 +197,7 @@ export class AdminController {
   listReviews(
     @Query() query: AdminReviewsQueryDto,
   ): Promise<Paginated<AdminReviewItemDto>> {
-    return this.admin.listReviews(query);
+    return this.moderation.listReviews(query);
   }
 
   @Patch('reviews/:id/visibility')
@@ -204,7 +214,7 @@ export class AdminController {
     @Param('id', reviewIdPipe) reviewId: string,
     @Body() dto: UpdateReviewVisibilityDto,
   ): Promise<AdminReviewItemDto> {
-    return this.admin.updateReviewVisibility(reviewId, dto);
+    return this.moderation.updateReviewVisibility(reviewId, dto);
   }
 
   // ===========================================================================
@@ -217,7 +227,7 @@ export class AdminController {
   listOrders(
     @Query() query: AdminOrdersQueryDto,
   ): Promise<Paginated<AdminOrderSummaryDto>> {
-    return this.admin.listOrders(query);
+    return this.orders.listOrders(query);
   }
 
   @Get('orders/:id')
@@ -229,7 +239,7 @@ export class AdminController {
   getOrderDetail(
     @Param('id', orderIdPipe) orderId: string,
   ): Promise<AdminOrderDetailDto> {
-    return this.admin.getOrderDetail(orderId);
+    return this.orders.getOrderDetail(orderId);
   }
 
   @Post('seller-orders/:id/cancel')
@@ -246,7 +256,7 @@ export class AdminController {
     @Param('id', sellerOrderIdPipe) sellerOrderId: string,
     @Body() dto: AdminCancelSellerOrderDto,
   ): Promise<AdminSellerOrderDto> {
-    return this.admin.cancelSellerOrder(sellerOrderId, dto);
+    return this.orders.cancelSellerOrder(sellerOrderId, dto);
   }
 
   @Post('seller-orders/:id/complete')
@@ -264,7 +274,7 @@ export class AdminController {
   completeSellerOrder(
     @Param('id', sellerOrderIdPipe) sellerOrderId: string,
   ): Promise<AdminSellerOrderDto> {
-    return this.admin.completeSellerOrder(sellerOrderId);
+    return this.orders.completeSellerOrder(sellerOrderId);
   }
 
   @Get('payments')
@@ -273,7 +283,7 @@ export class AdminController {
   listPayments(
     @Query() query: AdminPaymentsQueryDto,
   ): Promise<Paginated<AdminPaymentItemDto>> {
-    return this.admin.listPayments(query);
+    return this.payments.listPayments(query);
   }
 
   @Patch('payments/:id/refund')
@@ -295,7 +305,7 @@ export class AdminController {
     @Param('id', paymentIdPipe) paymentId: string,
     @Body() dto: AdminRefundPaymentDto,
   ): Promise<AdminPaymentItemDto> {
-    return this.admin.refundPayment(adminId, paymentId, dto);
+    return this.payments.refundPayment(adminId, paymentId, dto);
   }
 
   @Post('payments/:id/refund/vnpay')
@@ -326,7 +336,7 @@ export class AdminController {
     @Param('id', paymentIdPipe) paymentId: string,
     @Body() dto: AdminRefundPaymentDto,
   ): Promise<AdminPaymentItemDto> {
-    return this.admin.refundPaymentViaVnpay(adminId, paymentId, dto);
+    return this.payments.refundPaymentViaVnpay(adminId, paymentId, dto);
   }
 
   @Patch('payments/:id/refunds/:refundId')
@@ -349,7 +359,7 @@ export class AdminController {
     @Param('refundId', refundIdPipe) refundId: string,
     @Body() dto: AdminResolveRefundDto,
   ): Promise<AdminPaymentItemDto> {
-    return this.admin.resolveRefund(paymentId, refundId, dto);
+    return this.payments.resolveRefund(paymentId, refundId, dto);
   }
 
   // ===========================================================================
@@ -358,11 +368,11 @@ export class AdminController {
 
   @Get('stats/overview')
   @ApiOperation({
-    summary: 'Thống kê tổng quan toàn sàn (cache Redis 5 phút)',
+    summary: 'Thống kê tổng quan toàn sàn (cache Redis 30 giây)',
   })
   @ApiResponse({ status: 200, type: AdminStatsOverviewDto })
   getOverviewStats(): Promise<AdminStatsOverviewDto> {
-    return this.admin.getOverviewStats();
+    return this.stats.getOverviewStats();
   }
 
   @Get('stats/revenue')
@@ -371,7 +381,7 @@ export class AdminController {
   getDailyRevenue(
     @Query() query: AdminRevenueQueryDto,
   ): Promise<AdminDailyRevenueDto[]> {
-    return this.admin.getDailyRevenue(query);
+    return this.stats.getDailyRevenue(query);
   }
 
   @Get('stats/top-stores')
@@ -380,6 +390,6 @@ export class AdminController {
   getTopStores(
     @Query() query: AdminTopStoresQueryDto,
   ): Promise<AdminTopStoreDto[]> {
-    return this.admin.getTopStores(query);
+    return this.stats.getTopStores(query);
   }
 }

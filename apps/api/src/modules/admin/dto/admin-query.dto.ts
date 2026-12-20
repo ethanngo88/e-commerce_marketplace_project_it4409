@@ -13,7 +13,12 @@ import {
   Min,
 } from 'class-validator';
 import { Role } from '../../../common/auth/auth-user';
-import { MAX_PAGE } from '../../../common/pagination/paginated';
+import {
+  parseIntWithDefault,
+  parseOptionalBoolean,
+  trimOptional,
+} from '../../../common/dto/transforms';
+import { PageQueryDto } from '../../../common/pagination/page-query.dto';
 import {
   OrderStatus,
   PaymentStatus,
@@ -23,69 +28,7 @@ import {
   UserStatus,
 } from '../../../generated/prisma/client';
 
-function trimOptional(value: unknown): unknown {
-  if (typeof value !== 'string') {
-    return value;
-  }
-  const trimmed = value.trim();
-  return trimmed === '' ? undefined : trimmed;
-}
-
-function parseIntWithDefault(value: unknown, fallback: number): unknown {
-  if (value === undefined || value === null || value === '') {
-    return fallback;
-  }
-  if (typeof value === 'number') {
-    return value;
-  }
-  if (typeof value === 'string') {
-    const trimmed = value.trim();
-    if (trimmed === '') {
-      return fallback;
-    }
-    if (/^-?\d+$/.test(trimmed)) {
-      return Number(trimmed);
-    }
-  }
-  return value;
-}
-
-function parseOptionalBoolean(value: unknown): unknown {
-  if (value === undefined || value === null || value === '') {
-    return undefined;
-  }
-  if (typeof value === 'boolean') {
-    return value;
-  }
-  if (typeof value === 'string') {
-    const normalized = value.trim().toLowerCase();
-    if (normalized === 'true' || normalized === '1') {
-      return true;
-    }
-    if (normalized === 'false' || normalized === '0') {
-      return false;
-    }
-  }
-  return value;
-}
-
-export class AdminPaginationDto {
-  @ApiPropertyOptional({ default: 1, minimum: 1, maximum: MAX_PAGE })
-  @Transform(({ value }) => parseIntWithDefault(value, 1))
-  @IsInt({ message: 'page phải là số nguyên' })
-  @Min(1, { message: 'page phải lớn hơn hoặc bằng 1' })
-  @Max(MAX_PAGE, { message: `page tối đa là ${MAX_PAGE}` })
-  page = 1;
-
-  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
-  @Transform(({ value }) => parseIntWithDefault(value, 20))
-  @IsInt({ message: 'limit phải là số nguyên' })
-  @Min(1, { message: 'limit phải lớn hơn hoặc bằng 1' })
-  @Max(100, { message: 'limit tối đa là 100' })
-  limit = 20;
-}
-
-export class AdminUsersQueryDto extends AdminPaginationDto {
+export class AdminUsersQueryDto extends PageQueryDto {
   @ApiPropertyOptional({ description: 'Tìm theo email hoặc họ tên' })
   @IsOptional()
   @Transform(({ value }) => trimOptional(value))
@@ -106,7 +49,7 @@ export class AdminUsersQueryDto extends AdminPaginationDto {
   status?: UserStatus;
 }
 
-export class AdminSellersQueryDto extends AdminPaginationDto {
+export class AdminSellersQueryDto extends PageQueryDto {
   @ApiPropertyOptional({
     description: 'Tìm theo tên doanh nghiệp, cửa hàng hoặc email',
   })
@@ -125,7 +68,7 @@ export class AdminSellersQueryDto extends AdminPaginationDto {
   status?: SellerStatus;
 }
 
-export class AdminProductsQueryDto extends AdminPaginationDto {
+export class AdminProductsQueryDto extends PageQueryDto {
   @ApiPropertyOptional({
     description: 'Tìm theo tên sản phẩm hoặc tên cửa hàng',
   })
@@ -156,7 +99,7 @@ export class AdminProductsQueryDto extends AdminPaginationDto {
   categoryId?: string;
 }
 
-export class AdminReviewsQueryDto extends AdminPaginationDto {
+export class AdminReviewsQueryDto extends PageQueryDto {
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
   @Transform(({ value }) => trimOptional(value))
@@ -170,7 +113,7 @@ export class AdminReviewsQueryDto extends AdminPaginationDto {
   isHidden?: boolean;
 }
 
-export class AdminOrdersQueryDto extends AdminPaginationDto {
+export class AdminOrdersQueryDto extends PageQueryDto {
   @ApiPropertyOptional({ description: 'Tìm theo mã đơn hàng hoặc email khách' })
   @IsOptional()
   @Transform(({ value }) => trimOptional(value))
@@ -200,7 +143,7 @@ export class AdminOrdersQueryDto extends AdminPaginationDto {
   to?: string;
 }
 
-export class AdminPaymentsQueryDto extends AdminPaginationDto {
+export class AdminPaymentsQueryDto extends PageQueryDto {
   @ApiPropertyOptional({ enum: PaymentStatus })
   @IsOptional()
   @Transform(({ value }) => trimOptional(value))

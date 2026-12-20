@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/contexts/auth-context";
-import { api, ApiError, refreshAccessToken } from "@/lib/api";
+import { api, ApiError, errorMessage, refreshAccessToken } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import type {
   RegisterSellerInput,
@@ -279,9 +279,7 @@ export default function SellerRegisterPage() {
       <Card>
         <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
           <p className="text-sm text-destructive">
-            {profileQuery.error instanceof ApiError
-              ? profileQuery.error.message
-              : "Không thể tải hồ sơ người bán."}
+            {errorMessage(profileQuery.error, "Không thể tải hồ sơ người bán.")}
           </p>
           <Button
             type="button"
@@ -329,11 +327,7 @@ export default function SellerRegisterPage() {
             }}
             isPending={registerMutation.isPending}
             errorText={
-              registerMutation.error instanceof ApiError
-                ? registerMutation.error.message
-                : registerMutation.isError
-                  ? "Đăng ký người bán thất bại."
-                  : null
+              registerMutation.isError ? errorMessage(registerMutation.error, "Đăng ký người bán thất bại.") : null
             }
             submitLabel="Gửi hồ sơ đăng ký"
             onSubmit={(values) => {
@@ -521,11 +515,7 @@ export default function SellerRegisterPage() {
             }}
             isPending={resubmitMutation.isPending}
             errorText={
-              resubmitMutation.error instanceof ApiError
-                ? resubmitMutation.error.message
-                : resubmitMutation.isError
-                  ? "Không thể cập nhật hồ sơ."
-                  : null
+              resubmitMutation.isError ? errorMessage(resubmitMutation.error, "Không thể cập nhật hồ sơ.") : null
             }
             submitLabel="Cập nhật & Gửi lại xét duyệt"
             onSubmit={(values) => {
