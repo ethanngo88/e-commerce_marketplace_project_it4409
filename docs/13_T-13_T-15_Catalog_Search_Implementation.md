@@ -92,7 +92,7 @@ flowchart LR
 Các điểm kỹ thuật cốt lõi đã áp dụng:
 - **Tìm kiếm tiếng Việt không dấu (`q`) an toàn & nhanh:**
   - Khi không có `q`: truy vấn bằng Prisma ORM tiêu chuẩn, tận dụng các composite index trên `products`.
-  - Khi có `q`: tách tối đa 10 token, escape ký tự wildcard PostgreSQL `LIKE` (`\`, `%`, `_`) và dùng `Prisma.sql` tham số hóa 100% với điều kiện `f_unaccent(lower(p.name)) LIKE '%' || f_unaccent(lower($token)) || '%' ESCAPE '\'` — tận dụng trực tiếp GIN trigram index `products_name_trgm_idx` (chống SQL injection hoàn toàn).
+  - Khi có `q`: tách tối đa 10 token, escape ký tự wildcard PostgreSQL `LIKE` (`\`, `%`, `_`) và dùng `Prisma.sql` tham số hóa 100% với điều kiện `f_unaccent(lower(p.name)) LIKE '%' || f_unaccent(lower($token)) || '%' ESCAPE '\'` — tận dụng trực tiếp GIN trigram index `products_name_trgm_idx` (chống SQL injection hoàn toàn). Từ 20/12/2026 thêm điều kiện biểu thức chính quy để token phải đứng đầu một từ (`wordStartsWithUnaccented`).
   - Sau khi lấy `total` và danh sách `id[]` đúng thứ tự của trang hiện tại, nạp chi tiết summary bằng `findMany` và bảo toàn đúng thứ tự ID từ SQL.
 - **Lọc `categorySlug` gồm cả danh mục con:** gọi `CategoriesService.resolveActiveCategoryIdsBySlug()`; nếu slug không tồn tại hoặc danh mục đang tắt → trả ngay trang rỗng `Paginated.of([], page, limit, 0)`.
 - **Chống bẫy chuyển kiểu query string (rút kinh nghiệm từ [doc 10](10_Phase1-3_Issues_and_Solutions.md) mục 3.1):**

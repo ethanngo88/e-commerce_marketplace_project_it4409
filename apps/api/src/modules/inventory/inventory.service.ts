@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, ErrorCode } from '../../common/errors/error-codes';
 import { Paginated } from '../../common/pagination/paginated';
+import { containsUnaccented } from '../../common/utils/text-search';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
@@ -13,11 +14,6 @@ import {
 export interface StockAdjustmentItem {
   variantId: string;
   quantity: number;
-}
-
-/** Escape ký tự wildcard của PostgreSQL LIKE (`\`, `%`, `_`). */
-function escapeLikePattern(term: string): string {
-  return term.replace(/[\\%_]/g, (char) => `\\${char}`);
 }
 
 @Injectable()
@@ -41,10 +37,13 @@ export class InventoryService {
     ];
 
     if (query.q) {
-      const pattern = `%${escapeLikePattern(query.q)}%`;
-      conditions.push(
-        Prisma.sql`(p.name ILIKE ${pattern} ESCAPE '\\' OR pv.name ILIKE ${pattern} ESCAPE '\\' OR pv.sku ILIKE ${pattern} ESCAPE '\\')`,
-      );
+      const term = query.q;
+      const matches = [
+        Prisma.sql`p.name`,
+        Prisma.sql`pv.name`,
+        Prisma.sql`pv.sku`,
+      ].map((column) => containsUnaccented(column, term));
+      conditions.push(Prisma.sql`(${Prisma.join(matches, ' OR ')})`);
     }
 
     if (query.lowStock === true) {

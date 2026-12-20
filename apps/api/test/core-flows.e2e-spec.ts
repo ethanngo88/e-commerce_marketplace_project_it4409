@@ -486,6 +486,92 @@ describe('Core flows (T-29: IT-01..IT-05, IT-18..IT-20) Real-DB Integration (e2e
         .expect(200);
       expect(none.body.data).toHaveLength(0);
     });
+
+    it('should match the start of a word and treat special characters as text', async () => {
+      const category = await createTestCategory(prisma);
+      const seller = await createTestSellerWithStore(prisma, {
+        email: 's18b@test.local',
+        storeName: 'Shop Tổng Hợp',
+        storeSlug: 'shop-tong-hop',
+      });
+      const names = [
+        'Áo len (áo ấm)',
+        'Sách Giao tiếp',
+        'Bộ dao inox',
+        'C++ 50%',
+      ];
+      for (const [index, name] of names.entries()) {
+        await createTestProduct(prisma, {
+          storeId: seller.store.id,
+          categoryId: category.id,
+          name,
+          slug: `it18b-${index}`,
+          price: 100000,
+          stock: 3,
+        });
+      }
+
+      const cases: Array<[string, string[]]> = [
+        ['ao', ['Áo len (áo ấm)']],
+        ['áo am', ['Áo len (áo ấm)']],
+        ['dao', ['Bộ dao inox']],
+        ['(ao', ['Áo len (áo ấm)']],
+        ['c++', ['C++ 50%']],
+        ['50%', ['C++ 50%']],
+        ['.*', []],
+        ['\\', []],
+        // Ngoặc toàn khổ: unaccent đổi thành "(" thường.
+        ['（ao', ['Áo len (áo ấm)']],
+      ];
+      for (const [q, expected] of cases) {
+        const res = await http().get('/api/products').query({ q }).expect(200);
+        const found = (res.body.data as Array<{ name: string }>).map(
+          (p) => p.name,
+        );
+        expect({ q, found }).toEqual({ q, found: expected });
+      }
+    });
+
+    it('should ignore diacritics in the admin and seller lists too', async () => {
+      const category = await createTestCategory(prisma);
+      const seller = await createTestSellerWithStore(prisma, {
+        email: 's18c@test.local',
+        storeName: 'Bình Minh Tech',
+        storeSlug: 'binh-minh-tech',
+      });
+      await createTestProduct(prisma, {
+        storeId: seller.store.id,
+        categoryId: category.id,
+        name: 'Đèn ngủ gỗ',
+        slug: 'den-ngu-go',
+        price: 279000,
+        stock: 3,
+      });
+      const admin = await createAdminToken();
+      const sellerToken = await signAccessToken(jwt, seller.user, [
+        Role.CUSTOMER,
+        Role.SELLER,
+      ]);
+
+      const total = async (path: string, token: string, q: string) => {
+        const res = await http()
+          .get(path)
+          .query({ q })
+          .set('Authorization', `Bearer ${token}`)
+          .expect(200);
+        return res.body.meta.total as number;
+      };
+      for (const q of ['den ngu', 'ĐÈN NGỦ', 'đèn']) {
+        expect(await total('/api/admin/products', admin, q)).toBe(1);
+        expect(await total('/api/seller/products', sellerToken, q)).toBe(1);
+        expect(await total('/api/seller/inventory', sellerToken, q)).toBe(1);
+      }
+      expect(await total('/api/admin/products', admin, 'binh minh')).toBe(1);
+      expect(await total('/api/admin/sellers', admin, 'binh minh')).toBe(1);
+      expect(await total('/api/admin/products', admin, 'khong co')).toBe(0);
+      // Từ khóa có dấu thì tìm đúng dấu.
+      expect(await total('/api/admin/products', admin, 'đen')).toBe(0);
+    });
   });
 
   describe('IT-19: admin bans a user', () => {

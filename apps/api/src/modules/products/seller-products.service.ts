@@ -7,6 +7,7 @@ import {
 } from '../../common/events/domain-events';
 import { Paginated } from '../../common/pagination/paginated';
 import { appendSlugSuffix, slugify } from '../../common/utils/slugify';
+import { findIdsIgnoringAccents } from '../../common/utils/text-search';
 import { Prisma, ProductStatus } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
@@ -92,10 +93,19 @@ export class SellerProductsService {
       ...(query.status ? { status: query.status } : {}),
       ...(query.q
         ? {
-            name: {
-              contains: query.q,
-              mode: 'insensitive',
-            },
+            OR: [
+              { name: { contains: query.q, mode: 'insensitive' } },
+              {
+                id: {
+                  in: await findIdsIgnoringAccents(this.prisma, query.q, {
+                    from: Prisma.sql`(SELECT * FROM products WHERE store_id = ${storeId}::uuid) p`,
+                    id: Prisma.sql`p.id`,
+                    createdAt: Prisma.sql`p.created_at`,
+                    columns: [Prisma.sql`p.name`],
+                  }),
+                },
+              },
+            ],
           }
         : {}),
     };

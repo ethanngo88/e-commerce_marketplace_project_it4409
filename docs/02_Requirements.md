@@ -90,7 +90,7 @@ Mức ưu tiên: **M** = MVP, **E** = mở rộng.
 
 | ID | Yêu cầu | Ưu tiên |
 |----|---------|---------|
-| FR-SEARCH-01 | Tìm theo từ khóa trên tên sản phẩm, không phân biệt hoa thường và dấu tiếng Việt. | M |
+| FR-SEARCH-01 | Tìm theo từ khóa trên tên sản phẩm, không phân biệt hoa thường và dấu tiếng Việt. Mỗi từ khóa khớp từ đầu một từ: "ao" ra "Áo thun", không ra "Sách giao tiếp". | M |
 | FR-SEARCH-02 | Lọc theo danh mục (gồm cả danh mục con), khoảng giá, rating tối thiểu, store. | M |
 | FR-SEARCH-03 | Sắp xếp: mới nhất, giá tăng/giảm, bán chạy, rating. | M |
 | FR-SEARCH-04 | Phân trang, mặc định 20, tối đa 100 mỗi trang. | M |

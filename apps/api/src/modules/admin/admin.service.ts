@@ -4,6 +4,7 @@ import { Role } from '../../common/auth/auth-user';
 import { AppException, ErrorCode } from '../../common/errors/error-codes';
 import { DomainEvent } from '../../common/events/domain-events';
 import { Paginated } from '../../common/pagination/paginated';
+import { findIdsIgnoringAccents } from '../../common/utils/text-search';
 import {
   OrderStatus,
   PaymentMethod,
@@ -208,6 +209,16 @@ export class AdminService {
             OR: [
               { email: { contains: query.q, mode: 'insensitive' } },
               { fullName: { contains: query.q, mode: 'insensitive' } },
+              {
+                id: {
+                  in: await findIdsIgnoringAccents(this.prisma, query.q, {
+                    from: Prisma.sql`users u`,
+                    id: Prisma.sql`u.id`,
+                    createdAt: Prisma.sql`u.created_at`,
+                    columns: [Prisma.sql`u.full_name`],
+                  }),
+                },
+              },
             ],
           }
         : {}),
@@ -330,6 +341,20 @@ export class AdminService {
               {
                 user: { fullName: { contains: query.q, mode: 'insensitive' } },
               },
+              {
+                id: {
+                  in: await findIdsIgnoringAccents(this.prisma, query.q, {
+                    from: Prisma.sql`sellers s JOIN users u ON u.id = s.user_id LEFT JOIN stores st ON st.seller_id = s.id`,
+                    id: Prisma.sql`s.id`,
+                    createdAt: Prisma.sql`s.created_at`,
+                    columns: [
+                      Prisma.sql`s.business_name`,
+                      Prisma.sql`st.name`,
+                      Prisma.sql`u.full_name`,
+                    ],
+                  }),
+                },
+              },
             ],
           }
         : {}),
@@ -451,6 +476,16 @@ export class AdminService {
             OR: [
               { name: { contains: query.q, mode: 'insensitive' } },
               { store: { name: { contains: query.q, mode: 'insensitive' } } },
+              {
+                id: {
+                  in: await findIdsIgnoringAccents(this.prisma, query.q, {
+                    from: Prisma.sql`products p JOIN stores st ON st.id = p.store_id`,
+                    id: Prisma.sql`p.id`,
+                    createdAt: Prisma.sql`p.created_at`,
+                    columns: [Prisma.sql`p.name`, Prisma.sql`st.name`],
+                  }),
+                },
+              },
             ],
           }
         : {}),
