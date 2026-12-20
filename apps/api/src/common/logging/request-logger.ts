@@ -16,7 +16,7 @@ export interface RequestWithId extends AuthenticatedRequest {
   requestId?: string;
 }
 
-export interface RequestLogEntry {
+interface RequestLogEntry {
   requestId: string;
   method: string;
   path: string;

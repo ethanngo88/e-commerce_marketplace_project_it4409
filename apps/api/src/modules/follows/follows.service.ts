@@ -14,7 +14,7 @@ import {
 } from './dto/follow.dto';
 
 /** Số người theo dõi đọc ra mỗi lượt khi gửi thông báo hàng loạt. */
-export const FOLLOWER_BATCH_SIZE = 500;
+const FOLLOWER_BATCH_SIZE = 500;
 
 function storeNotFound(): AppException {
   return new AppException(

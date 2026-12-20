@@ -8,19 +8,8 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
+import { trimOptional, trimString } from '../../../common/dto/transforms';
 import { UserStatus } from '../../../generated/prisma/client';
-
-function trimString(value: unknown): unknown {
-  return typeof value === 'string' ? value.trim() : value;
-}
-
-function trimOptional(value: unknown): unknown {
-  if (typeof value !== 'string') {
-    return value;
-  }
-  const trimmed = value.trim();
-  return trimmed === '' ? undefined : trimmed;
-}
 
 export enum AdminProductTargetStatus {
   BANNED = 'BANNED',

@@ -16,8 +16,6 @@ export const DomainEvent = {
   PAYMENT_FAILED: 'payment.failed',
   PAYMENT_EXPIRED: 'payment.expired',
   PAYMENT_REFUNDED: 'payment.refunded',
-  REVIEW_CREATED: 'review.created',
-  REVIEW_UPDATED: 'review.updated',
   PRODUCT_PUBLISHED: 'product.published',
 } as const;
 
@@ -50,7 +48,7 @@ export interface SellerRejectedEvent {
   reason?: string | null;
 }
 
-export interface OrderCreatedSellerOrderItem {
+interface OrderCreatedSellerOrderItem {
   sellerOrderId: string;
   code: string;
   storeId: string;
@@ -113,11 +111,6 @@ export interface PaymentRefundedEvent {
   amount: number;
   /** true: hoàn về thẻ/tài khoản qua VNPay; false: Admin hoàn thủ công. */
   viaVnpay: boolean;
-}
-
-export interface ReviewChangedEvent {
-  reviewId: string;
-  productId: string;
 }
 
 /**

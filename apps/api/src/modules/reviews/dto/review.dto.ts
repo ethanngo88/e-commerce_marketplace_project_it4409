@@ -9,58 +9,12 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { MAX_PAGE } from '../../../common/pagination/paginated';
+import {
+  parseOptionalNumber,
+  trimNullable,
+} from '../../../common/dto/transforms';
+import { PageQueryDto } from '../../../common/pagination/page-query.dto';
 import { IsOptionalNotNull } from '../../../common/validators/is-optional-not-null.decorator';
-
-function parseIntWithDefault(value: unknown, fallback: number): unknown {
-  if (value === undefined || value === null || value === '') {
-    return fallback;
-  }
-  if (typeof value === 'number') {
-    return value;
-  }
-  if (typeof value === 'string') {
-    const trimmed = value.trim();
-    if (trimmed === '') {
-      return fallback;
-    }
-    if (/^-?\d+$/.test(trimmed)) {
-      return Number(trimmed);
-    }
-  }
-  return value;
-}
-
-function parseOptionalInt(value: unknown): unknown {
-  if (value === undefined || value === null) {
-    return undefined;
-  }
-  if (typeof value === 'string') {
-    const trimmed = value.trim();
-    if (trimmed === '') {
-      return undefined;
-    }
-    if (/^-?\d+$/.test(trimmed)) {
-      return Number(trimmed);
-    }
-    return Number(trimmed);
-  }
-  return value;
-}
-
-function trimCommentOrNull(value: unknown): unknown {
-  if (value === undefined) {
-    return undefined;
-  }
-  if (value === null) {
-    return null;
-  }
-  if (typeof value !== 'string') {
-    return value;
-  }
-  const trimmed = value.trim();
-  return trimmed === '' ? null : trimmed;
-}
 
 export class CreateReviewDto {
   @ApiProperty({ format: 'uuid' })
@@ -75,7 +29,7 @@ export class CreateReviewDto {
 
   @ApiPropertyOptional({ maxLength: 1000 })
   @IsOptional()
-  @Transform(({ value }: { value: unknown }) => trimCommentOrNull(value))
+  @Transform(({ value }: { value: unknown }) => trimNullable(value))
   @IsString({ message: 'Nội dung đánh giá phải là chuỗi ký tự' })
   @MaxLength(1000, { message: 'Nội dung đánh giá tối đa 1.000 ký tự' })
   comment?: string;
@@ -91,51 +45,23 @@ export class UpdateReviewDto {
 
   @ApiPropertyOptional({ maxLength: 1000, nullable: true })
   @IsOptional()
-  @Transform(({ value }: { value: unknown }) => trimCommentOrNull(value))
+  @Transform(({ value }: { value: unknown }) => trimNullable(value))
   @IsString({ message: 'Nội dung đánh giá phải là chuỗi ký tự' })
   @MaxLength(1000, { message: 'Nội dung đánh giá tối đa 1.000 ký tự' })
   comment?: string | null;
 }
 
-export class QueryProductReviewsDto {
+export class QueryProductReviewsDto extends PageQueryDto {
   @ApiPropertyOptional({ minimum: 1, maximum: 5 })
-  @Transform(({ value }: { value: unknown }) => parseOptionalInt(value))
+  @Transform(({ value }: { value: unknown }) => parseOptionalNumber(value))
   @IsOptional()
   @IsInt({ message: 'rating phải là số nguyên từ 1 đến 5' })
   @Min(1, { message: 'rating tối thiểu là 1' })
   @Max(5, { message: 'rating tối đa là 5' })
   rating?: number;
-
-  @ApiPropertyOptional({ default: 1, minimum: 1, maximum: MAX_PAGE })
-  @Transform(({ value }: { value: unknown }) => parseIntWithDefault(value, 1))
-  @IsInt({ message: 'page phải là số nguyên' })
-  @Min(1, { message: 'page tối thiểu là 1' })
-  @Max(MAX_PAGE, { message: `page tối đa là ${MAX_PAGE}` })
-  page = 1;
-
-  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
-  @Transform(({ value }: { value: unknown }) => parseIntWithDefault(value, 20))
-  @IsInt({ message: 'limit phải là số nguyên' })
-  @Min(1, { message: 'limit tối thiểu là 1' })
-  @Max(100, { message: 'limit tối đa là 100' })
-  limit = 20;
 }
 
-export class QueryMyReviewsDto {
-  @ApiPropertyOptional({ default: 1, minimum: 1, maximum: MAX_PAGE })
-  @Transform(({ value }: { value: unknown }) => parseIntWithDefault(value, 1))
-  @IsInt({ message: 'page phải là số nguyên' })
-  @Min(1, { message: 'page tối thiểu là 1' })
-  @Max(MAX_PAGE, { message: `page tối đa là ${MAX_PAGE}` })
-  page = 1;
-
-  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
-  @Transform(({ value }: { value: unknown }) => parseIntWithDefault(value, 20))
-  @IsInt({ message: 'limit phải là số nguyên' })
-  @Min(1, { message: 'limit tối thiểu là 1' })
-  @Max(100, { message: 'limit tối đa là 100' })
-  limit = 20;
-}
+export class QueryMyReviewsDto extends PageQueryDto {}
 
 export class ReviewUserDto {
   @ApiProperty()

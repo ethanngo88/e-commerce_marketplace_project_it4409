@@ -1,9 +1,9 @@
+import type { NextFunction, Request, Response } from 'express';
 import { timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
-import type { NextFunction, Request, Response } from 'express';
 
-export const VISITOR_IP_HEADER = 'x-visitor-ip';
-export const PROXY_SECRET_HEADER = 'x-proxy-secret';
+const VISITOR_IP_HEADER = 'x-visitor-ip';
+const PROXY_SECRET_HEADER = 'x-proxy-secret';
 
 /**
  * Nhận IP của khách do web chuyển tới (docs/09 mục 6.6).

@@ -27,8 +27,7 @@ export class InventoryService {
     storeId: string,
     query: QueryInventoryDto,
   ): Promise<Paginated<InventoryItemDto>> {
-    const page = query.page ?? 1;
-    const limit = query.limit ?? 20;
+    const { page, limit } = query;
     const offset = (page - 1) * limit;
 
     const conditions: Prisma.Sql[] = [

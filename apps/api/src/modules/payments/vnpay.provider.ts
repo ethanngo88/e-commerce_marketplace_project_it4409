@@ -17,7 +17,7 @@ export const DEV_VNPAY_HASH_SECRET = 'DEV_ONLY_VNPAY_HASH_SECRET_32_CHARS_01';
 
 const GMT7_OFFSET_MS = 7 * 60 * 60 * 1000;
 /** Thời gian chờ tối đa một lần gọi querydr; quá hạn thì coi như chưa biết kết quả. */
-export const VNPAY_QUERY_TIMEOUT_MS = 5_000;
+const VNPAY_QUERY_TIMEOUT_MS = 5_000;
 /**
  * Thời gian chờ một lần gọi refund. Dài hơn querydr: quá hạn thì không biết VNPay đã
  * nhận yêu cầu hay chưa, Admin phải kiểm tra lại bằng tay.
@@ -148,7 +148,7 @@ export type VnpayRefundResult =
  * Chuẩn hóa chuỗi query/param theo đúng đặc tả VNPay 2.1.0:
  * encodeURIComponent và thay `%20` bằng `+`.
  */
-export function vnpayEncode(value: string): string {
+function vnpayEncode(value: string): string {
   return encodeURIComponent(value).replace(/%20/g, '+');
 }
 
@@ -271,7 +271,7 @@ export class VnpayProvider implements PaymentProvider {
    */
   private readonly apiEnabled: boolean;
 
-  constructor(private readonly config: ConfigService) {
+  constructor(config: ConfigService) {
     const nodeEnv = readOptionalConfig(config, 'NODE_ENV') ?? 'development';
     const tmnCode = readOptionalConfig(config, 'VNPAY_TMN_CODE');
     const hashSecret = readOptionalConfig(config, 'VNPAY_HASH_SECRET');
