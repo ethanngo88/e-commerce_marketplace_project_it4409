@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import type { Address } from "@/types/shop";
 
 const EMPTY_FORM = {
@@ -51,7 +51,7 @@ function AddressesManager() {
     },
     onError: (err) => {
       setFormError(
-        err instanceof ApiError ? err.message : "Không thể lưu địa chỉ",
+        errorMessage(err, "Không thể lưu địa chỉ"),
       );
     },
   });
@@ -65,7 +65,7 @@ function AddressesManager() {
     },
     onError: (err) => {
       setPageError(
-        err instanceof ApiError ? err.message : "Không thể đặt mặc định",
+        errorMessage(err, "Không thể đặt mặc định"),
       );
     },
   });
@@ -78,7 +78,7 @@ function AddressesManager() {
     },
     onError: (err) => {
       setPageError(
-        err instanceof ApiError ? err.message : "Không thể xóa địa chỉ",
+        errorMessage(err, "Không thể xóa địa chỉ"),
       );
     },
   });
@@ -170,9 +170,7 @@ function AddressesManager() {
         ) : addressesQuery.isError ? (
           <div className="flex flex-col items-center gap-3 py-10 text-center">
             <p className="text-sm text-destructive">
-              {addressesQuery.error instanceof ApiError
-                ? addressesQuery.error.message
-                : "Không thể tải danh sách địa chỉ lúc này."}
+              {errorMessage(addressesQuery.error, "Không thể tải danh sách địa chỉ lúc này.")}
             </p>
             <Button
               type="button"

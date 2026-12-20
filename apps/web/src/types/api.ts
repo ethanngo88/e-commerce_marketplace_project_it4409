@@ -10,19 +10,19 @@ export interface PaginationMeta {
   [key: string]: unknown;
 }
 
-export interface ApiSuccess<T> {
+interface ApiSuccess<T> {
   success: true;
   data: T;
   meta?: PaginationMeta;
 }
 
-export interface ApiErrorBody {
+interface ApiErrorBody {
   code: string;
   message: string;
   details?: unknown;
 }
 
-export interface ApiFailure {
+interface ApiFailure {
   success: false;
   error: ApiErrorBody;
 }
@@ -33,16 +33,4 @@ export type ApiResponse<T> = ApiSuccess<T> | ApiFailure;
 export interface Paginated<T> {
   data: T[];
   meta: PaginationMeta;
-}
-
-/** Phần tử của `details` khi `code = VALIDATION_ERROR`. */
-export interface ValidationErrorDetail {
-  field: string;
-  message: string;
-}
-
-/** `GET /api/health` (doc 05 mục 2). */
-export interface HealthStatus {
-  status: "ok";
-  db: "up";
 }

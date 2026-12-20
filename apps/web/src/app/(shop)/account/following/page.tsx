@@ -4,12 +4,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Heart, Package, Store, Users } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { Pager } from "@/components/pager";
 import { AccountShell } from "@/components/shop/account-shell";
 import { followStatusKey } from "@/components/shop/follow-store-button";
 import { SafeImage } from "@/components/shop/safe-image";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { formatDate, formatNumber } from "@/lib/format";
 import type { FollowedStore, FollowStatus } from "@/types/social";
 
@@ -42,7 +43,7 @@ function FollowingList() {
     },
     onError: (err) => {
       setError(
-        err instanceof ApiError ? err.message : "Không thể bỏ theo dõi lúc này.",
+        errorMessage(err, "Không thể bỏ theo dõi lúc này."),
       );
     },
   });
@@ -73,9 +74,7 @@ function FollowingList() {
         ) : listQuery.isError ? (
           <div className="flex flex-col items-center gap-3 py-12 text-center">
             <p className="text-sm text-destructive">
-              {listQuery.error instanceof ApiError
-                ? listQuery.error.message
-                : "Không tải được danh sách cửa hàng."}
+              {errorMessage(listQuery.error, "Không tải được danh sách cửa hàng.")}
             </p>
             <Button
               type="button"
@@ -149,31 +148,7 @@ function FollowingList() {
           </div>
         )}
 
-        {meta && meta.totalPages > 1 ? (
-          <div className="flex items-center justify-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-            >
-              Trước
-            </Button>
-            <span className="text-xs text-muted-foreground">
-              Trang {meta.page} / {meta.totalPages}
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={page >= meta.totalPages}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Sau
-            </Button>
-          </div>
-        ) : null}
+        <Pager meta={meta} onPageChange={setPage} />
       </CardContent>
     </Card>
   );

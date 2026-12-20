@@ -14,7 +14,7 @@ import { StatusBadge } from "@/components/dashboard/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAuth } from "@/contexts/auth-context";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { formatVnd } from "@/lib/format";
 import type {
   OrderDetail,
@@ -85,9 +85,7 @@ function CheckoutResultContent() {
     },
     onError: (err) => {
       setRetryError(
-        err instanceof ApiError
-          ? err.message
-          : "Không thể tạo liên kết thanh toán lại",
+        errorMessage(err, "Không thể tạo liên kết thanh toán lại"),
       );
     },
   });
@@ -125,9 +123,7 @@ function CheckoutResultContent() {
           <div className="space-y-1">
             <h1 className="text-xl font-bold">Xác thực thanh toán thất bại</h1>
             <p className="text-sm text-muted-foreground">
-              {returnQuery.error instanceof ApiError
-                ? returnQuery.error.message
-                : "Chữ ký giao dịch không hợp lệ hoặc giao dịch không tồn tại."}
+              {errorMessage(returnQuery.error, "Chữ ký giao dịch không hợp lệ hoặc giao dịch không tồn tại.")}
             </p>
           </div>
           <Button asChild>

@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/contexts/auth-context";
-import { ApiError } from "@/lib/api";
+import { errorMessage } from "@/lib/api";
 import { getSafeRedirect } from "@/lib/safe-redirect";
 
 export function RegisterForm() {
@@ -85,11 +85,7 @@ export function RegisterForm() {
       });
       router.replace(redirectTo);
     } catch (err) {
-      if (err instanceof ApiError) {
-        setFormError(err.message);
-      } else {
-        setFormError("Không thể đăng ký, vui lòng thử lại");
-      }
+      setFormError(errorMessage(err, "Không thể đăng ký, vui lòng thử lại"));
     } finally {
       setSubmitting(false);
     }

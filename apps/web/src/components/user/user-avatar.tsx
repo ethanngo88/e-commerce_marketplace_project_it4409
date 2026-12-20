@@ -5,7 +5,7 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 
 /** Chữ cái đầu của từ đầu và từ cuối trong họ tên, ví dụ "Trần Thị Bình" → "TB". */
-export function initialsOf(name: string | null | undefined): string {
+function initialsOf(name: string | null | undefined): string {
   const words = (name ?? "").trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return "?";
   const first = words[0][0] ?? "";

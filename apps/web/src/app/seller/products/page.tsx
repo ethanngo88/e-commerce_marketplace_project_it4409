@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { FeedbackBanner } from "@/components/feedback-banner";
 import { ActionDialog } from "@/components/dashboard/action-dialog";
 import {
   DataTable,
@@ -21,7 +22,7 @@ import {
 import { StatusBadge } from "@/components/dashboard/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { formatDate, formatVnd } from "@/lib/format";
 import type { ProductStatus, SellerProductSummary } from "@/types/seller";
 
@@ -81,9 +82,7 @@ export default function SellerProductsPage() {
       setFeedback({
         type: "error",
         text:
-          err instanceof ApiError
-            ? err.message
-            : "Không thể cập nhật trạng thái sản phẩm.",
+          errorMessage(err, "Không thể cập nhật trạng thái sản phẩm."),
         productId: vars.id,
       });
     },
@@ -106,7 +105,7 @@ export default function SellerProductsPage() {
       setFeedback({
         type: "error",
         text:
-          err instanceof ApiError ? err.message : "Không thể xóa sản phẩm.",
+          errorMessage(err, "Không thể xóa sản phẩm."),
       });
     },
   });
@@ -247,24 +246,15 @@ export default function SellerProductsPage() {
         </Button>
       </div>
 
-      {feedback ? (
-        <div
-          className={
-            feedback.type === "error"
-              ? "flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive"
-              : "rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300"
-          }
-        >
-          <span>{feedback.text}</span>
-          {feedback.type === "error" && feedback.productId ? (
-            <Button asChild variant="outline" size="xs">
-              <Link href={`/seller/products/${feedback.productId}`}>
-                Mở trang chi tiết
-              </Link>
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
+      <FeedbackBanner feedback={feedback}>
+        {feedback?.productId ? (
+          <Button asChild variant="outline" size="xs">
+            <Link href={`/seller/products/${feedback.productId}`}>
+              Mở trang chi tiết
+            </Link>
+          </Button>
+        ) : null}
+      </FeedbackBanner>
 
       <form
         onSubmit={handleSearch}
@@ -306,11 +296,7 @@ export default function SellerProductsPage() {
         rowKey={(row) => row.id}
         isLoading={productsQuery.isLoading}
         errorMessage={
-          productsQuery.error instanceof ApiError
-            ? productsQuery.error.message
-            : productsQuery.isError
-              ? "Không tải được danh sách sản phẩm."
-              : null
+          productsQuery.isError ? errorMessage(productsQuery.error, "Không tải được danh sách sản phẩm.") : null
         }
         emptyMessage="Cửa hàng chưa có sản phẩm nào."
         meta={productsQuery.data?.meta}

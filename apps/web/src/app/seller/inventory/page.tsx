@@ -5,6 +5,7 @@ import { AlertTriangle, Pencil, Search } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
+import { FeedbackBanner, type Feedback } from "@/components/feedback-banner";
 import { ActionDialog } from "@/components/dashboard/action-dialog";
 import {
   DataTable,
@@ -13,7 +14,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { formatNumber } from "@/lib/format";
 import type {
   SellerInventoryItem,
@@ -43,10 +44,7 @@ function SellerInventoryContent() {
   const [qtyInput, setQtyInput] = useState("0");
   const [thresholdInput, setThresholdInput] = useState("5");
   const [modalError, setModalError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
 
   const inventoryQuery = useQuery({
     queryKey: ["seller", "inventory", { q, lowStockOnly, page }],
@@ -85,9 +83,7 @@ function SellerInventoryContent() {
       void queryClient.invalidateQueries({ queryKey: ["seller", "stats"] });
     },
     onError: (err) => {
-      setModalError(
-        err instanceof ApiError ? err.message : "Không thể cập nhật tồn kho.",
-      );
+      setModalError(errorMessage(err, "Không thể cập nhật tồn kho."));
     },
   });
 
@@ -215,17 +211,7 @@ function SellerInventoryContent() {
         </p>
       </div>
 
-      {feedback ? (
-        <div
-          className={
-            feedback.type === "error"
-              ? "rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive"
-              : "rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300"
-          }
-        >
-          {feedback.text}
-        </div>
-      ) : null}
+      <FeedbackBanner feedback={feedback} />
 
       <form
         onSubmit={handleSearch}
@@ -264,11 +250,12 @@ function SellerInventoryContent() {
         rowKey={(row) => row.variantId}
         isLoading={inventoryQuery.isLoading}
         errorMessage={
-          inventoryQuery.error instanceof ApiError
-            ? inventoryQuery.error.message
-            : inventoryQuery.isError
-              ? "Không tải được danh sách tồn kho."
-              : null
+          inventoryQuery.isError
+            ? errorMessage(
+                inventoryQuery.error,
+                "Không tải được danh sách tồn kho.",
+              )
+            : null
         }
         emptyMessage="Không có biến thể nào phù hợp."
         meta={inventoryQuery.data?.meta}

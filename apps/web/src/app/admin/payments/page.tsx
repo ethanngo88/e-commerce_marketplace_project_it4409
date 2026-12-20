@@ -11,7 +11,7 @@ import {
 import { StatusBadge } from "@/components/dashboard/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { formatDateTime, formatVnd } from "@/lib/format";
 import type {
   AdminPaymentItem,
@@ -130,7 +130,7 @@ export default function AdminPaymentsPage() {
     onError: (err) => {
       setFeedback({
         type: "error",
-        text: err instanceof ApiError ? err.message : "Không thể hoàn tiền",
+        text: errorMessage(err, "Không thể hoàn tiền"),
       });
     },
     onSettled: () => {
@@ -301,11 +301,7 @@ export default function AdminPaymentsPage() {
         rowKey={(row) => row.id}
         isLoading={paymentsQuery.isLoading}
         errorMessage={
-          paymentsQuery.error instanceof ApiError
-            ? paymentsQuery.error.message
-            : paymentsQuery.isError
-              ? "Không tải được danh sách thanh toán"
-              : null
+          paymentsQuery.isError ? errorMessage(paymentsQuery.error, "Không tải được danh sách thanh toán") : null
         }
         emptyMessage="Chưa có giao dịch thanh toán nào."
         meta={paymentsQuery.data?.meta}

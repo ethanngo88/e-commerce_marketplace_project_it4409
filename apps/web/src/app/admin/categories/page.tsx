@@ -3,13 +3,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderPlus, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { FeedbackBanner, type Feedback } from "@/components/feedback-banner";
 import { ActionDialog } from "@/components/dashboard/action-dialog";
 import { StatusBadge } from "@/components/dashboard/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import type { AdminCategoryNode } from "@/types/admin";
 
 interface CategoryFormState {
@@ -28,10 +29,7 @@ export default function AdminCategoriesPage() {
   const [deleteTarget, setDeleteTarget] = useState<AdminCategoryNode | null>(
     null,
   );
-  const [feedback, setFeedback] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
 
   const categoriesQuery = useQuery({
     queryKey: ["admin", "categories"],
@@ -66,7 +64,7 @@ export default function AdminCategoriesPage() {
       setFeedback({
         type: "error",
         text:
-          err instanceof ApiError ? err.message : "Không thể lưu danh mục",
+          errorMessage(err, "Không thể lưu danh mục"),
       });
     },
   });
@@ -83,7 +81,7 @@ export default function AdminCategoriesPage() {
       setFeedback({
         type: "error",
         text:
-          err instanceof ApiError ? err.message : "Không thể xóa danh mục",
+          errorMessage(err, "Không thể xóa danh mục"),
       });
     },
   });
@@ -124,17 +122,7 @@ export default function AdminCategoriesPage() {
         </Button>
       </div>
 
-      {feedback ? (
-        <div
-          className={
-            feedback.type === "error"
-              ? "rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive"
-              : "rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300"
-          }
-        >
-          {feedback.text}
-        </div>
-      ) : null}
+      <FeedbackBanner feedback={feedback} />
 
       {categoriesQuery.isLoading ? (
         <div className="space-y-3">
@@ -145,9 +133,7 @@ export default function AdminCategoriesPage() {
       ) : categoriesQuery.isError ? (
         <Card>
           <CardContent className="py-10 text-center text-sm text-destructive">
-            {categoriesQuery.error instanceof ApiError
-              ? categoriesQuery.error.message
-              : "Không tải được cây danh mục"}
+            {errorMessage(categoriesQuery.error, "Không tải được cây danh mục")}
           </CardContent>
         </Card>
       ) : roots.length === 0 ? (

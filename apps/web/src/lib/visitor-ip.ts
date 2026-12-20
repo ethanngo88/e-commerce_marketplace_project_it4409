@@ -7,7 +7,7 @@
  *   `cf-connecting-ip`: Cloudflare luôn ghi đè header này, còn `X-Forwarded-For` ở đó có
  *   thêm IP của các tầng trung gian.
  */
-export function visitorIp(headers: Headers): string | null {
+function visitorIp(headers: Headers): string | null {
   const custom = process.env.VISITOR_IP_HEADER;
   const ip = custom
     ? headers.get(custom)

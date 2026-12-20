@@ -3,12 +3,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Power, Search, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { FeedbackBanner, type Feedback } from "@/components/feedback-banner";
 import { ActionDialog } from "@/components/dashboard/action-dialog";
 import { DataTable, type DataTableColumn } from "@/components/dashboard/data-table";
 import { StatusBadge } from "@/components/dashboard/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import {
   describeDiscount,
@@ -163,10 +164,7 @@ export function VoucherManager({ endpoint, title, description }: VoucherManagerP
   const [form, setForm] = useState<VoucherForm | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Voucher | null>(null);
-  const [feedback, setFeedback] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
 
   const listKey = ["vouchers", endpoint];
   const vouchersQuery = useQuery({
@@ -179,8 +177,6 @@ export function VoucherManager({ endpoint, title, description }: VoucherManagerP
   });
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: listKey });
-  const errorText = (err: unknown, fallback: string) =>
-    err instanceof ApiError ? err.message : fallback;
 
   const saveMutation = useMutation({
     mutationFn: ({ id, body }: { id: string | null; body: Record<string, unknown> }) =>
@@ -195,7 +191,7 @@ export function VoucherManager({ endpoint, title, description }: VoucherManagerP
       });
       void refresh();
     },
-    onError: (err) => setFormError(errorText(err, "Không thể lưu mã giảm giá")),
+    onError: (err) => setFormError(errorMessage(err, "Không thể lưu mã giảm giá")),
   });
 
   const toggleMutation = useMutation({
@@ -209,7 +205,7 @@ export function VoucherManager({ endpoint, title, description }: VoucherManagerP
       void refresh();
     },
     onError: (err) =>
-      setFeedback({ type: "error", text: errorText(err, "Không thể đổi trạng thái mã") }),
+      setFeedback({ type: "error", text: errorMessage(err, "Không thể đổi trạng thái mã") }),
   });
 
   const deleteMutation = useMutation({
@@ -221,7 +217,7 @@ export function VoucherManager({ endpoint, title, description }: VoucherManagerP
     },
     onError: (err) => {
       setDeleteTarget(null);
-      setFeedback({ type: "error", text: errorText(err, "Không thể xóa mã giảm giá") });
+      setFeedback({ type: "error", text: errorMessage(err, "Không thể xóa mã giảm giá") });
     },
   });
 
@@ -352,18 +348,7 @@ export function VoucherManager({ endpoint, title, description }: VoucherManagerP
         </Button>
       </div>
 
-      {feedback ? (
-        <div
-          role="status"
-          className={
-            feedback.type === "error"
-              ? "rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive"
-              : "rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300"
-          }
-        >
-          {feedback.text}
-        </div>
-      ) : null}
+      <FeedbackBanner feedback={feedback} />
 
       <form
         onSubmit={handleSearch}
@@ -404,7 +389,7 @@ export function VoucherManager({ endpoint, title, description }: VoucherManagerP
         isLoading={vouchersQuery.isLoading}
         errorMessage={
           vouchersQuery.isError
-            ? errorText(vouchersQuery.error, "Không tải được danh sách mã giảm giá")
+            ? errorMessage(vouchersQuery.error, "Không tải được danh sách mã giảm giá")
             : null
         }
         emptyMessage="Chưa có mã giảm giá nào."

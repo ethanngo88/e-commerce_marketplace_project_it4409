@@ -4,9 +4,7 @@ import type {
   OrderStatus,
   PaymentMethod,
   PaymentStatus,
-  Role,
   SellerOrderStatus,
-  SellerStatus,
 } from "@/types/admin";
 import type { AppliedVoucher, OrderVoucher } from "@/types/voucher";
 
@@ -15,13 +13,10 @@ export type {
   NotificationItem,
   OrderStatus,
   PaymentMethod,
-  PaymentStatus,
-  Role,
   SellerOrderStatus,
-  SellerStatus,
 };
 
-export interface CategoryItem {
+interface CategoryItem {
   id: string;
   parentId: string | null;
   name: string;
@@ -34,12 +29,7 @@ export interface CategoryTreeItem extends CategoryItem {
   children: CategoryItem[];
 }
 
-export interface CategoryDetail extends CategoryItem {
-  parent: { id: string; name: string; slug: string } | null;
-  children: CategoryItem[];
-}
-
-export interface ProductStoreSummary {
+interface ProductStoreSummary {
   id: string;
   name: string;
   slug: string;
@@ -57,13 +47,13 @@ export interface ProductSummary {
   store: ProductStoreSummary;
 }
 
-export interface ProductImage {
+interface ProductImage {
   id: string;
   url: string;
   sortOrder: number;
 }
 
-export interface ProductVariantPublic {
+interface ProductVariantPublic {
   id: string;
   sku: string;
   name: string;
@@ -126,7 +116,7 @@ export interface CartItem {
   available: boolean;
 }
 
-export interface CartGroup {
+interface CartGroup {
   store: { id: string; name: string; slug: string };
   items: CartItem[];
 }
@@ -137,7 +127,7 @@ export interface Cart {
   groups: CartGroup[];
 }
 
-export interface OrderPreviewItem {
+interface OrderPreviewItem {
   cartItemId: string;
   variantId: string;
   productId: string;
@@ -150,7 +140,7 @@ export interface OrderPreviewItem {
   lineTotal: number;
 }
 
-export interface OrderPreviewGroup {
+interface OrderPreviewGroup {
   store: { id: string; name: string; slug: string };
   items: OrderPreviewItem[];
   subtotal: number;
@@ -202,7 +192,7 @@ export interface OrderDetailItem {
   reviewed: boolean;
 }
 
-export interface OrderDetailSellerOrder {
+interface OrderDetailSellerOrder {
   id: string;
   code: string;
   status: SellerOrderStatus;
@@ -254,7 +244,7 @@ export interface CreateOrderResult {
   paymentUrl: string | null;
 }
 
-export interface PaymentDto {
+interface PaymentDto {
   id: string;
   orderId: string;
   method: PaymentMethod;

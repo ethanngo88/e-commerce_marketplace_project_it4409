@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ban, CheckCircle2, RotateCcw, Search, XCircle } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { FeedbackBanner, type Feedback } from "@/components/feedback-banner";
 import { ActionDialog } from "@/components/dashboard/action-dialog";
 import {
   DataTable,
@@ -11,7 +12,7 @@ import {
 import { StatusBadge } from "@/components/dashboard/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import type { AdminSellerItem, SellerStatus } from "@/types/admin";
 
@@ -31,10 +32,7 @@ export default function AdminSellersPage() {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<SellerStatus | "">("PENDING");
   const [page, setPage] = useState(1);
-  const [feedback, setFeedback] = useState<{
-    type: "success" | "error";
-    text: string;
-  } | null>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [dialogState, setDialogState] = useState<{
     seller: AdminSellerItem;
     target: AdminTargetSellerStatus;
@@ -85,9 +83,7 @@ export default function AdminSellersPage() {
       setFeedback({
         type: "error",
         text:
-          err instanceof ApiError
-            ? err.message
-            : "Không thể cập nhật trạng thái người bán",
+          errorMessage(err, "Không thể cập nhật trạng thái người bán"),
       });
     },
   });
@@ -217,17 +213,7 @@ export default function AdminSellersPage() {
         </p>
       </div>
 
-      {feedback ? (
-        <div
-          className={
-            feedback.type === "error"
-              ? "rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive"
-              : "rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300"
-          }
-        >
-          {feedback.text}
-        </div>
-      ) : null}
+      <FeedbackBanner feedback={feedback} />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1 rounded-lg border bg-card p-1">
@@ -267,11 +253,7 @@ export default function AdminSellersPage() {
         rowKey={(row) => row.id}
         isLoading={sellersQuery.isLoading}
         errorMessage={
-          sellersQuery.error instanceof ApiError
-            ? sellersQuery.error.message
-            : sellersQuery.isError
-              ? "Không tải được danh sách người bán"
-              : null
+          sellersQuery.isError ? errorMessage(sellersQuery.error, "Không tải được danh sách người bán") : null
         }
         emptyMessage="Không có hồ sơ người bán nào trong mục này."
         meta={sellersQuery.data?.meta}

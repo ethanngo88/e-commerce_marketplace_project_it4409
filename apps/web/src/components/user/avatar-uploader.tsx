@@ -3,10 +3,11 @@
 import { useMutation } from "@tanstack/react-query";
 import { Camera, Loader2, Trash2 } from "lucide-react";
 import { useRef, useState, type ChangeEvent } from "react";
+import type { Feedback } from "@/components/feedback-banner";
 import { UserAvatar } from "@/components/user/user-avatar";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/auth-context";
-import { api, ApiError } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { AuthUserProfile } from "@/types/shop";
 
@@ -14,13 +15,12 @@ import type { AuthUserProfile } from "@/types/shop";
 const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 
-type Feedback = { type: "success" | "error"; text: string } | null;
 
 /** Đổi hoặc gỡ ảnh đại diện ở trang Hồ sơ cá nhân. */
 export function AvatarUploader() {
   const { user, refreshUser } = useAuth();
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const [feedback, setFeedback] = useState<Feedback>(null);
+  const [feedback, setFeedback] = useState<Feedback | null>(null);
 
   const uploadMutation = useMutation({
     mutationFn: (file: File) => {
@@ -36,7 +36,7 @@ export function AvatarUploader() {
       setFeedback({
         type: "error",
         text:
-          err instanceof ApiError ? err.message : "Không thể tải ảnh lên.",
+          errorMessage(err, "Không thể tải ảnh lên."),
       });
     },
   });
@@ -50,7 +50,7 @@ export function AvatarUploader() {
     onError: (err) => {
       setFeedback({
         type: "error",
-        text: err instanceof ApiError ? err.message : "Không thể gỡ ảnh.",
+        text: errorMessage(err, "Không thể gỡ ảnh."),
       });
     },
   });
