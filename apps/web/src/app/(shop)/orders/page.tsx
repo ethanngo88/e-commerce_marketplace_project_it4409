@@ -50,14 +50,20 @@ function OrdersListContent() {
             <Badge
               key={tab.value}
               variant={statusFilter === tab.value ? "default" : "outline"}
-              className="cursor-pointer px-3 py-1"
-              onClick={() => {
-                setStatusFilter(tab.value);
-                setPage(1);
-              }}
-              data-testid={`orders-tab-${tab.value}`}
+              className="h-6 cursor-pointer px-3 py-1"
+              asChild
             >
-              {tab.label}
+              <button
+                type="button"
+                aria-pressed={statusFilter === tab.value}
+                onClick={() => {
+                  setStatusFilter(tab.value);
+                  setPage(1);
+                }}
+                data-testid={`orders-tab-${tab.value}`}
+              >
+                {tab.label}
+              </button>
             </Badge>
           ))}
         </div>
@@ -118,7 +124,10 @@ function OrdersListContent() {
                     <span className="font-semibold">{order.code}</span>
                     <StatusBadge status={order.status} />
                     {order.latestPaymentStatus ? (
-                      <StatusBadge status={order.latestPaymentStatus} />
+                      <StatusBadge
+                        status={order.latestPaymentStatus}
+                        kind="payment"
+                      />
                     ) : null}
                   </div>
                   <p className="text-xs text-muted-foreground">

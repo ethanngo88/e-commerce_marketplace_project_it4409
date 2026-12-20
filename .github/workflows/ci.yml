@@ -184,6 +184,24 @@ jobs:
         working-directory: e2e
         run: npm test
 
+      # Bản Docker dùng database bên ngoài (docs/09 mục 5.2). PostgreSQL của stack trên
+      # đóng vai Supabase: container API gọi ra ngoài mạng của nó qua IP của máy chủ Docker.
+      - name: Start the external database stack
+        run: |
+          docker compose stop api web redis
+          host="$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')"
+          sed -i \
+            -e "s|^DATABASE_URL=.*|DATABASE_URL=postgresql://postgres:postgres@${host}:5432/marketplace_dev|" \
+            -e "s|^VNPAY_TMN_CODE=.*|VNPAY_TMN_CODE=CITEST00|" \
+            -e "s|^VNPAY_HASH_SECRET=.*|VNPAY_HASH_SECRET=$(openssl rand -hex 16)|" \
+            apps/api/.env
+          docker compose -f docker-compose.supabase.yml up -d --build --wait
+          curl -fsS http://localhost:4000/api/health | grep -q '"db":"up"'
+
+      - name: Run the checkout scenarios on it
+        working-directory: e2e
+        run: npx playwright test e2e-01 e2e-02 --project=chromium
+
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v4
@@ -194,4 +212,6 @@ jobs:
 
       - name: Container logs
         if: failure()
-        run: docker compose logs --no-color --tail=200 api web
+        run: |
+          docker compose logs --no-color --tail=200 api web
+          docker compose -f docker-compose.supabase.yml logs --no-color --tail=200

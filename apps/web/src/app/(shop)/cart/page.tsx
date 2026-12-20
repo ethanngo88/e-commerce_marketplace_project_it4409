@@ -386,7 +386,12 @@ export default function CartPage() {
                               onClick={() =>
                                 updateQtyMutation.mutate({
                                   id: item.id,
-                                  quantity: item.quantity - 1,
+                                  // Kho còn ít hơn số trong giỏ thì về thẳng số còn lại:
+                                  // giảm từng chiếc sẽ bị backend từ chối.
+                                  quantity: Math.min(
+                                    item.quantity - 1,
+                                    item.stock,
+                                  ),
                                 })
                               }
                               aria-label="Giảm số lượng"

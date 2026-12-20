@@ -174,7 +174,7 @@ export default function SellerProductsPage() {
     {
       key: "status",
       header: "Trạng thái",
-      cell: (row) => <StatusBadge status={row.status} />,
+      cell: (row) => <StatusBadge status={row.status} kind="product" />,
     },
     {
       key: "actions",
@@ -289,10 +289,10 @@ export default function SellerProductsPage() {
           data-testid="seller-products-status-filter"
         >
           <option value="">Tất cả trạng thái</option>
-          <option value="ACTIVE">Đang bán (ACTIVE)</option>
-          <option value="DRAFT">Bản nháp (DRAFT)</option>
-          <option value="HIDDEN">Đang ẩn (HIDDEN)</option>
-          <option value="BANNED">Bị cấm (BANNED)</option>
+          <option value="ACTIVE">Đang bán</option>
+          <option value="DRAFT">Bản nháp</option>
+          <option value="HIDDEN">Đang ẩn</option>
+          <option value="BANNED">Bị cấm bán</option>
         </select>
         <Button type="submit" size="sm">
           <Search className="size-3.5" />

@@ -147,7 +147,7 @@ export default function AdminOrdersPage() {
         <div className="flex flex-wrap items-center gap-1">
           <StatusBadge status={row.status} />
           {row.latestPaymentStatus ? (
-            <StatusBadge status={row.latestPaymentStatus} />
+            <StatusBadge status={row.latestPaymentStatus} kind="payment" />
           ) : null}
         </div>
       ),
@@ -316,7 +316,7 @@ export default function AdminOrdersPage() {
                         {so.code}
                       </p>
                     </div>
-                    <StatusBadge status={so.status} />
+                    <StatusBadge status={so.status} kind="package" />
                   </div>
 
                   <ul className="divide-y text-xs">

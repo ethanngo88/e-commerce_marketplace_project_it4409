@@ -14,10 +14,15 @@ import { notificationHref } from "@/lib/notifications";
 import { cn } from "@/lib/utils";
 import type { NotificationItem } from "@/types/shop";
 
+const FILTERS = [
+  { value: "all", label: "Tất cả" },
+  { value: "unread", label: "Chưa đọc" },
+] as const;
+
 function NotificationsList() {
   const queryClient = useQueryClient();
   const router = useRouter();
-  const [filter, setFilter] = useState<"all" | "unread">("all");
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]["value"]>("all");
   const [page, setPage] = useState(1);
 
   const listQuery = useQuery({
@@ -57,26 +62,25 @@ function NotificationsList() {
           <CardTitle>Thông báo</CardTitle>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge
-            variant={filter === "all" ? "default" : "outline"}
-            className="cursor-pointer px-3 py-1"
-            onClick={() => {
-              setFilter("all");
-              setPage(1);
-            }}
-          >
-            Tất cả
-          </Badge>
-          <Badge
-            variant={filter === "unread" ? "default" : "outline"}
-            className="cursor-pointer px-3 py-1"
-            onClick={() => {
-              setFilter("unread");
-              setPage(1);
-            }}
-          >
-            Chưa đọc
-          </Badge>
+          {FILTERS.map((option) => (
+            <Badge
+              key={option.value}
+              variant={filter === option.value ? "default" : "outline"}
+              className="h-6 cursor-pointer px-3 py-1"
+              asChild
+            >
+              <button
+                type="button"
+                aria-pressed={filter === option.value}
+                onClick={() => {
+                  setFilter(option.value);
+                  setPage(1);
+                }}
+              >
+                {option.label}
+              </button>
+            </Badge>
+          ))}
           <Button
             type="button"
             variant="outline"

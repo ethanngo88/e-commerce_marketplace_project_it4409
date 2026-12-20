@@ -44,21 +44,38 @@ const STATUS_META: Record<string, { label: string; tone: Tone }> = {
   DISABLED: { label: "Đã tắt", tone: "neutral" },
 };
 
+/** Cùng một mã trạng thái nhưng mỗi loại đối tượng gọi một tên khác. */
+export type StatusKind = "user" | "product" | "package" | "payment";
+
+const KIND_LABELS: Record<StatusKind, Record<string, string>> = {
+  user: { BANNED: "Đã khóa" },
+  product: { ACTIVE: "Đang bán", BANNED: "Bị cấm bán" },
+  package: { PENDING: "Chờ xác nhận" },
+  payment: { PENDING: "Chưa thanh toán" },
+};
+
 export interface StatusBadgeProps {
   status: string;
+  /** Bỏ trống khi mã trạng thái chỉ có một nghĩa (đơn hàng, người bán, voucher). */
+  kind?: StatusKind;
   label?: string;
   className?: string;
 }
 
 /** Badge trạng thái dùng chung cho Admin Dashboard (T-28) và Seller Center (T-27). */
-export function StatusBadge({ status, label, className }: StatusBadgeProps) {
+export function StatusBadge({
+  status,
+  kind,
+  label,
+  className,
+}: StatusBadgeProps) {
   const meta = STATUS_META[status] ?? { label: status, tone: "neutral" as Tone };
   return (
     <Badge
       variant="outline"
       className={cn("font-medium", TONE_CLASS[meta.tone], className)}
     >
-      {label ?? meta.label}
+      {label ?? (kind && KIND_LABELS[kind][status]) ?? meta.label}
     </Badge>
   );
 }

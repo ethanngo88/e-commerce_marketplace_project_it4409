@@ -1,4 +1,5 @@
 import {
+  PaymentMethod,
   PaymentStatus,
   RefundStatus,
   SellerOrderStatus,
@@ -51,6 +52,7 @@ describe('refund helpers', () => {
     ];
     const primary = {
       id: 'a',
+      method: PaymentMethod.VNPAY,
       status: PaymentStatus.REFUND_PENDING,
       paidAt: at(1),
     };
@@ -84,6 +86,7 @@ describe('refund helpers', () => {
     it('should owe a duplicate payment in full, whatever was cancelled', () => {
       const duplicate = {
         id: 'b',
+        method: PaymentMethod.VNPAY,
         status: PaymentStatus.REFUND_PENDING,
         paidAt: at(2),
       };
@@ -103,8 +106,34 @@ describe('refund helpers', () => {
       ).toBe(330_000);
     });
 
+    it('should owe nothing for a COD order: cancelled packages were never paid', () => {
+      const cod = {
+        id: 'a',
+        method: PaymentMethod.COD,
+        status: PaymentStatus.PAID,
+        paidAt: at(1),
+      };
+      expect(
+        summarizeRefund({
+          ...cod,
+          amount: 330_000,
+          refunds: [],
+          order: { sellerOrders, payments: [cod] },
+        }),
+      ).toEqual({
+        refundableAmount: 0,
+        refundedAmount: 0,
+        outstandingAmount: 0,
+      });
+    });
+
     it('should owe nothing for a payment that never received money', () => {
-      const failed = { id: 'a', status: PaymentStatus.FAILED, paidAt: null };
+      const failed = {
+        id: 'a',
+        method: PaymentMethod.VNPAY,
+        status: PaymentStatus.FAILED,
+        paidAt: null,
+      };
       expect(
         summarizeRefund({
           ...failed,

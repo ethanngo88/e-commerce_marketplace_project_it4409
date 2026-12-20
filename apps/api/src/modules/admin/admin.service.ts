@@ -4,6 +4,8 @@ import { Role } from '../../common/auth/auth-user';
 import { AppException, ErrorCode } from '../../common/errors/error-codes';
 import { DomainEvent } from '../../common/events/domain-events';
 import { Paginated } from '../../common/pagination/paginated';
+import { statusLabel } from '../../common/utils/status-label';
+import { findIdsIgnoringAccents } from '../../common/utils/text-search';
 import {
   OrderStatus,
   PaymentMethod,
@@ -64,9 +66,9 @@ import {
   AdminUserItemDto,
 } from './dto/admin-response.dto';
 
-/** Khóa cache Redis cho thống kê tổng quan Admin (doc 03 mục 9: TTL 5 phút). */
+/** Khóa cache Redis cho thống kê tổng quan Admin (doc 03 mục 9: TTL 30 giây). */
 export const ADMIN_STATS_OVERVIEW_CACHE_KEY = 'admin:stats:overview';
-export const ADMIN_STATS_OVERVIEW_TTL_SECONDS = 300;
+export const ADMIN_STATS_OVERVIEW_TTL_SECONDS = 30;
 
 const DEFAULT_STATS_DAYS = 30;
 const MAX_REVENUE_RANGE_DAYS = 90;
@@ -208,6 +210,16 @@ export class AdminService {
             OR: [
               { email: { contains: query.q, mode: 'insensitive' } },
               { fullName: { contains: query.q, mode: 'insensitive' } },
+              {
+                id: {
+                  in: await findIdsIgnoringAccents(this.prisma, query.q, {
+                    from: Prisma.sql`users u`,
+                    id: Prisma.sql`u.id`,
+                    createdAt: Prisma.sql`u.created_at`,
+                    columns: [Prisma.sql`u.full_name`],
+                  }),
+                },
+              },
             ],
           }
         : {}),
@@ -330,6 +342,20 @@ export class AdminService {
               {
                 user: { fullName: { contains: query.q, mode: 'insensitive' } },
               },
+              {
+                id: {
+                  in: await findIdsIgnoringAccents(this.prisma, query.q, {
+                    from: Prisma.sql`sellers s JOIN users u ON u.id = s.user_id LEFT JOIN stores st ON st.seller_id = s.id`,
+                    id: Prisma.sql`s.id`,
+                    createdAt: Prisma.sql`s.created_at`,
+                    columns: [
+                      Prisma.sql`s.business_name`,
+                      Prisma.sql`st.name`,
+                      Prisma.sql`u.full_name`,
+                    ],
+                  }),
+                },
+              },
             ],
           }
         : {}),
@@ -451,6 +477,16 @@ export class AdminService {
             OR: [
               { name: { contains: query.q, mode: 'insensitive' } },
               { store: { name: { contains: query.q, mode: 'insensitive' } } },
+              {
+                id: {
+                  in: await findIdsIgnoringAccents(this.prisma, query.q, {
+                    from: Prisma.sql`products p JOIN stores st ON st.id = p.store_id`,
+                    id: Prisma.sql`p.id`,
+                    createdAt: Prisma.sql`p.created_at`,
+                    columns: [Prisma.sql`p.name`, Prisma.sql`st.name`],
+                  }),
+                },
+              },
             ],
           }
         : {}),
@@ -808,7 +844,7 @@ export class AdminService {
         existing.status !== SellerOrderStatus.CONFIRMED
       ) {
         throw invalidTransition(
-          `Không thể hủy kiện hàng đang ở trạng thái ${existing.status}`,
+          `Không thể hủy kiện hàng đang ở trạng thái ${statusLabel(existing.status)}`,
         );
       }
 
@@ -833,7 +869,7 @@ export class AdminService {
       });
       if (cancelled.count !== 1) {
         throw invalidTransition(
-          `Trạng thái kiện hàng đã thay đổi, không thể hủy (đang là ${existing.status})`,
+          `Trạng thái kiện hàng đã thay đổi, không thể hủy (đang là ${statusLabel(existing.status)})`,
         );
       }
       const updated = await tx.sellerOrder.findUniqueOrThrow({
@@ -966,7 +1002,7 @@ export class AdminService {
 
       if (existing.status !== SellerOrderStatus.DELIVERED) {
         throw invalidTransition(
-          `Chỉ có thể hoàn tất kiện hàng đang ở trạng thái DELIVERED (hiện tại: ${existing.status})`,
+          `Chỉ có thể hoàn tất kiện hàng đang ở trạng thái "Đã giao" (hiện tại: ${statusLabel(existing.status)})`,
         );
       }
 
@@ -980,7 +1016,7 @@ export class AdminService {
       });
       if (completed.count !== 1) {
         throw invalidTransition(
-          `Trạng thái kiện hàng đã thay đổi, không thể hoàn tất (đang là ${existing.status})`,
+          `Trạng thái kiện hàng đã thay đổi, không thể hoàn tất (đang là ${statusLabel(existing.status)})`,
         );
       }
       const updated = await tx.sellerOrder.findUniqueOrThrow({

@@ -96,7 +96,11 @@ export function OrderAttachmentCard({
           Đơn {order.sellerOrderCode}
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          <StatusBadge status={order.status} className="text-[11px]" />
+          <StatusBadge
+            status={order.status}
+            kind="package"
+            className="text-[11px]"
+          />
           <span className="text-xs font-semibold">
             {formatVnd(order.total)}
           </span>

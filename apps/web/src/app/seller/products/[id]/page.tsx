@@ -641,7 +641,7 @@ function SellerProductDetailContent() {
               <h1 className="text-2xl font-bold tracking-tight">
                 {product.name}
               </h1>
-              <StatusBadge status={product.status} />
+              <StatusBadge status={product.status} kind="product" />
             </div>
             <p className="text-xs text-muted-foreground">
               Giá từ {formatVnd(product.minPrice)} · Đã bán{" "}
@@ -680,14 +680,14 @@ function SellerProductDetailContent() {
 
       {isBanned ? (
         <div className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          Sản phẩm này đã bị quản trị viên cấm bán (BANNED). Bạn không thể
+          Sản phẩm này đã bị quản trị viên cấm bán. Bạn không thể
           chỉnh sửa hoặc mở bán lại sản phẩm này.
         </div>
       ) : null}
 
       {product.status === "DRAFT" ? (
         <div className="rounded-xl border border-amber-300 bg-amber-50/70 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
-          Sản phẩm đang ở trạng thái <strong>Bản nháp (DRAFT)</strong>. Hãy đảm
+          Sản phẩm đang ở trạng thái <strong>Bản nháp</strong>. Hãy đảm
           bảo sản phẩm có ít nhất 1 ảnh và 1 biến thể hoạt động rồi bấm{" "}
           <strong>Đăng bán</strong> để hiển thị tới khách hàng.
         </div>

@@ -95,7 +95,7 @@ Cổng thanh toán được thay bằng provider giả; riêng việc kiểm tra
 | IT-15 | Seller A xem đơn | Không thấy seller order của Seller B trong cùng order |
 | IT-16 | Customer A xem đơn của Customer B | 404 |
 | IT-17 | Review sau khi DELIVERED | Thành công; `ratingAvg` và `ratingCount` của sản phẩm cập nhật; review lần hai nhận 409 |
-| IT-18 | Tìm kiếm không dấu: tìm "ao thun" | Trả về sản phẩm "Áo thun" |
+| IT-18 | Tìm kiếm không dấu: tìm "ao thun" | Trả về sản phẩm "Áo thun"; tìm "ao" không trả về "Sách giao tiếp" |
 | IT-19 | Admin khóa user | User đó đăng nhập và refresh đều bị từ chối |
 | IT-20 | Thông báo | Seller nhận thông báo đơn mới; Customer nhận thông báo đổi trạng thái |
 
@@ -119,7 +119,7 @@ Mật khẩu của các tài khoản này chỉ dùng cho môi trường develop
 | ID | Kịch bản | Các bước chính |
 |----|----------|----------------|
 | E2E-01 | Guest duyệt sản phẩm | Mở trang chủ → tìm kiếm → lọc theo danh mục và giá → mở chi tiết sản phẩm |
-| E2E-02 | Đăng ký và mua hàng COD | Đăng ký → thêm địa chỉ → thêm 2 sản phẩm của 2 store vào giỏ → checkout COD → thấy đơn trong lịch sử với 2 phần đơn |
+| E2E-02 | Đăng ký và mua hàng COD | Đăng ký → thêm địa chỉ → thêm 2 sản phẩm của 2 store vào giỏ → checkout COD → thấy đơn trong lịch sử với 2 phần đơn → hủy một kiện, số tiền phải trả giảm đúng phần đó, không có khoản hoàn tiền |
 | E2E-03 | Trở thành người bán | Customer gửi hồ sơ → Admin đăng nhập và duyệt → Seller tạo sản phẩm kèm ảnh → sản phẩm tìm thấy được ở trang công khai |
 | E2E-04 | Xử lý đơn và đánh giá | Seller xác nhận → giao → đã giao → Customer xác nhận nhận hàng → viết review → review hiển thị ở trang sản phẩm |
 | E2E-05 | Quản trị | Admin khóa một user → user đó không đăng nhập được; Admin cấm một sản phẩm → sản phẩm biến mất khỏi tìm kiếm |

@@ -96,6 +96,7 @@ describe('AdminService', () => {
     it('should list users with search, role, and status filters', async () => {
       prisma.user.findMany.mockResolvedValue([sampleUserRecord as never]);
       prisma.user.count.mockResolvedValue(1);
+      prisma.$queryRaw.mockResolvedValue([]);
 
       const query = Object.assign(new AdminUsersQueryDto(), {
         q: 'customer',
@@ -208,6 +209,7 @@ describe('AdminService', () => {
         } as never,
       ]);
       prisma.seller.count.mockResolvedValue(1);
+      prisma.$queryRaw.mockResolvedValue([]);
 
       const list = await service.listSellers(
         Object.assign(new AdminSellersQueryDto(), {

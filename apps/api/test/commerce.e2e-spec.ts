@@ -819,6 +819,36 @@ describe('Commerce API (T-16 .. T-20) Real-DB Integration (e2e)', () => {
       });
       expect(inv1.quantity).toBe(10);
       expect(inv2.quantity).toBe(5);
+
+      // Giao nốt kiện còn lại: khách chỉ trả tiền kiện đó, không có gì để hoàn cho kiện đã hủy.
+      for (const status of ['CONFIRMED', 'SHIPPING', 'DELIVERED']) {
+        await request(app.getHttpServer())
+          .patch(`/api/seller/orders/${so2.id}/status`)
+          .set('Authorization', `Bearer ${ctx.seller2Token}`)
+          .send({ status })
+          .expect(200);
+      }
+      const finalOrder = await request(app.getHttpServer())
+        .get(`/api/orders/${order.id}`)
+        .set('Authorization', `Bearer ${ctx.customerToken}`)
+        .expect(200);
+      expect(finalOrder.body.data.payment.status).toBe(PaymentStatus.PAID);
+      expect(finalOrder.body.data.refund).toBeNull();
+
+      const admin = await createTestUser(prisma, {
+        email: 'admin14@test.local',
+        roles: [Role.ADMIN],
+      });
+      const payments = await request(app.getHttpServer())
+        .get('/api/admin/payments')
+        .set(
+          'Authorization',
+          `Bearer ${await signAccessToken(jwt, admin, [Role.ADMIN])}`,
+        )
+        .expect(200);
+      expect(payments.body.data).toHaveLength(1);
+      expect(payments.body.data[0].refundableAmount).toBe(0);
+      expect(payments.body.data[0].outstandingAmount).toBe(0);
     });
   });
 });

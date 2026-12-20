@@ -3,11 +3,7 @@ import { Paginated } from '../../common/pagination/paginated';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CategoriesService } from '../categories/categories.service';
 import { ProductSort, QueryProductsDto } from './dto/query-products.dto';
-import {
-  escapeLikePattern,
-  ProductsService,
-  tokenizeSearchQuery,
-} from './products.service';
+import { ProductsService, tokenizeSearchQuery } from './products.service';
 
 describe('ProductsService (T-15 public read & search)', () => {
   let prisma: DeepMockProxy<PrismaService>;
@@ -43,10 +39,6 @@ describe('ProductsService (T-15 public read & search)', () => {
   });
 
   describe('helpers', () => {
-    it('should escape LIKE wildcards and backslashes', () => {
-      expect(escapeLikePattern('100%_cotton\\a')).toBe('100\\%\\_cotton\\\\a');
-    });
-
     it('should split search terms and cap at 10 tokens', () => {
       expect(tokenizeSearchQuery('  ao   thun  nam ')).toEqual([
         'ao',

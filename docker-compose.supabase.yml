@@ -1,0 +1,93 @@
+# Chạy bản production trên máy local với database Supabase (docs/09_Deployment_Guide.md mục 5.2).
+#
+#   docker compose -f docker-compose.supabase.yml up -d --build --wait
+#
+# Khác docker-compose.yml: không có container PostgreSQL. API đọc DATABASE_URL, khóa JWT,
+# VNPay và Cloudinary trong apps/api/.env, nên mọi thao tác ghi thẳng vào Supabase.
+# Không tự chạy migration; có migration mới thì chạy service `migrate` bằng tay.
+# Cổng chỉ mở cho chính máy này vì API đang nối với dữ liệu thật.
+
+name: marketplace-supabase
+
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    image: marketplace-api:local
+    build:
+      context: ./apps/api
+    restart: unless-stopped
+    env_file:
+      - ./apps/api/.env
+    environment:
+      NODE_ENV: production
+      API_PORT: "4000"
+      REDIS_URL: redis://redis:6379
+      CORS_ORIGIN: http://localhost:3000
+      # Trang render trên server gọi API kèm IP của khách (docs/09 mục 6.2).
+      TRUST_PROXY_HOPS: "1"
+      VNPAY_RETURN_URL: http://localhost:3000/checkout/result
+    ports:
+      - "127.0.0.1:4000:4000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  web:
+    image: marketplace-web:local
+    build:
+      context: ./apps/web
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:4000/api
+        NEXT_PUBLIC_SITE_URL: http://localhost:3000
+    restart: unless-stopped
+    environment:
+      API_INTERNAL_URL: http://api:4000/api
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:3000/robots.txt').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Chạy tay khi có migration mới:
+  #   docker compose -f docker-compose.supabase.yml run --rm migrate
+  migrate:
+    image: marketplace-api:local
+    build:
+      context: ./apps/api
+    profiles: [tools]
+    env_file:
+      - ./apps/api/.env
+    command: ["npx", "prisma", "migrate", "deploy"]
+    restart: "no"

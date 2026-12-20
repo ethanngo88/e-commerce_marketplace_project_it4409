@@ -302,7 +302,7 @@ Mỗi module dưới đây nêu mục tiêu, entity, business logic và lỗi ch
 ### 6.6 Search và Filtering (M3)
 
 - **Mục tiêu:** giúp người mua tìm sản phẩm.
-- **Triển khai:** nằm trong module `products`, là endpoint `GET /api/products`. Dùng PostgreSQL với extension `unaccent` và `pg_trgm` để tìm không dấu. Không dùng Elasticsearch.
+- **Triển khai:** nằm trong module `products`, là endpoint `GET /api/products`. Dùng PostgreSQL với extension `unaccent` và `pg_trgm` để tìm không dấu; từ khóa phải khớp đầu một từ. Danh sách của Admin và Seller cũng tìm không dấu (`common/utils/text-search.ts`). Không dùng Elasticsearch.
 - **Business logic:** chỉ trả sản phẩm ACTIVE, chưa xóa, thuộc store của Seller APPROVED. Lọc danh mục cha bao gồm danh mục con. Sắp xếp luôn kèm `id` làm khóa phụ để phân trang ổn định.
 - **Lỗi chính:** `VALIDATION_ERROR` (400) khi tham số sai.
 
@@ -373,7 +373,7 @@ Mỗi module dưới đây nêu mục tiêu, entity, business logic và lỗi ch
 
 - **Mục tiêu:** công cụ quản trị và thống kê.
 - **Entities:** `admin_audit_logs` (module Audit), `announcements` (Announcements), `banners` (Banners); phần còn lại đọc từ các bảng khác.
-- **Business logic:** thao tác thay đổi dữ liệu (khóa user, duyệt seller, ban sản phẩm, hủy đơn) gọi service của module sở hữu. Thống kê dùng truy vấn aggregate; doanh thu chỉ tính seller order COMPLETED. Kết quả tổng quan cache Redis 5 phút.
+- **Business logic:** thao tác thay đổi dữ liệu (khóa user, duyệt seller, ban sản phẩm, hủy đơn) gọi service của module sở hữu. Thống kê dùng truy vấn aggregate; doanh thu chỉ tính seller order COMPLETED. Kết quả tổng quan cache Redis 30 giây.
 - **Nhật ký thao tác:** handler gắn `@AuditLog({ action, targetType })`; `AdminAuditInterceptor` (interceptor toàn cục, chạy bên trong `ResponseInterceptor`) ghi một dòng sau khi handler thành công, với body đã bỏ khóa nhạy cảm. Thao tác mới của Admin chỉ cần thêm decorator.
 - **Thông báo hệ thống:** một câu `INSERT … SELECT` ghi thông báo cho cả nhóm người nhận trong cùng transaction với lịch sử gửi; không đi qua event.
 - **Banner:** `GET /api/banners` công khai cho trang chủ; Admin sửa nội dung, khung giờ, thứ tự và ảnh nền (Cloudinary, thư mục `marketplace/banners`).
@@ -438,7 +438,7 @@ Redis là tùy chọn, hệ thống vẫn chạy đúng khi không có cache. Ch
 | Dữ liệu | Key | TTL | Xóa khi |
 |---------|-----|-----|---------|
 | Cây danh mục | `categories:tree` | 10 phút | Admin sửa danh mục |
-| Thống kê Admin | `admin:stats:overview` | 5 phút | Hết hạn |
+| Thống kê Admin | `admin:stats:overview` | 30 giây | Hết hạn |
 | Rate limit | do throttler quản lý | – | – |
 
 Không cache giỏ hàng, tồn kho, đơn hàng.
