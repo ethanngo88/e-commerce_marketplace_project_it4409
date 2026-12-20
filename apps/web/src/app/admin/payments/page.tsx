@@ -1,8 +1,9 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { SearchCheck, Undo2 } from "lucide-react";
-import { useState } from "react";
+import { Search, SearchCheck, Undo2 } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState, type FormEvent } from "react";
 import { ActionDialog } from "@/components/dashboard/action-dialog";
 import {
   DataTable,
@@ -11,6 +12,7 @@ import {
 import { StatusBadge } from "@/components/dashboard/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { api, errorMessage } from "@/lib/api";
 import { formatDateTime, formatVnd } from "@/lib/format";
 import type {
@@ -92,8 +94,10 @@ const FEEDBACK_CLASS = {
   error: "border-destructive/30 bg-destructive/10 text-destructive",
 };
 
-export default function AdminPaymentsPage() {
+function AdminPaymentsContent({ initialQ }: { initialQ: string }) {
   const queryClient = useQueryClient();
+  const [searchInput, setSearchInput] = useState(initialQ);
+  const [q, setQ] = useState(initialQ);
   const [status, setStatus] = useState<PaymentStatus | "">("");
   const [page, setPage] = useState(1);
   const [refundTarget, setRefundTarget] = useState<AdminPaymentItem | null>(
@@ -106,10 +110,11 @@ export default function AdminPaymentsPage() {
   } | null>(null);
 
   const paymentsQuery = useQuery({
-    queryKey: ["admin", "payments", { status, page }],
+    queryKey: ["admin", "payments", { q, status, page }],
     queryFn: ({ signal }) =>
       api.getPage<AdminPaymentItem>("/admin/payments", {
         query: {
+          q: q || undefined,
           status: status || undefined,
           page,
           limit: 20,
@@ -139,6 +144,12 @@ export default function AdminPaymentsPage() {
       void queryClient.invalidateQueries({ queryKey: ["admin", "payments"] });
     },
   });
+
+  function handleSearch(event: FormEvent) {
+    event.preventDefault();
+    setPage(1);
+    setQ(searchInput.trim());
+  }
 
   const submitRefund = (action: RefundAction) => {
     if (refundTarget) {
@@ -278,21 +289,36 @@ export default function AdminPaymentsPage() {
         </div>
       ) : null}
 
-      <div className="flex flex-wrap gap-1 rounded-lg border bg-card p-1 w-fit">
-        {PAYMENT_FILTERS.map((item) => (
-          <Button
-            key={item.value || "all"}
-            type="button"
-            size="sm"
-            variant={status === item.value ? "default" : "ghost"}
-            onClick={() => {
-              setStatus(item.value);
-              setPage(1);
-            }}
-          >
-            {item.label}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex w-fit flex-wrap gap-1 rounded-lg border bg-card p-1">
+          {PAYMENT_FILTERS.map((item) => (
+            <Button
+              key={item.value || "all"}
+              type="button"
+              size="sm"
+              variant={status === item.value ? "default" : "ghost"}
+              onClick={() => {
+                setStatus(item.value);
+                setPage(1);
+              }}
+            >
+              {item.label}
+            </Button>
+          ))}
+        </div>
+
+        <form onSubmit={handleSearch} className="flex items-center gap-2">
+          <Input
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Tìm theo mã đơn hàng..."
+            className="w-60"
+          />
+          <Button type="submit" size="sm">
+            <Search className="size-3.5" />
+            Tìm
           </Button>
-        ))}
+        </form>
       </div>
 
       <DataTable
@@ -303,7 +329,7 @@ export default function AdminPaymentsPage() {
         errorMessage={
           paymentsQuery.isError ? errorMessage(paymentsQuery.error, "Không tải được danh sách thanh toán") : null
         }
-        emptyMessage="Chưa có giao dịch thanh toán nào."
+        emptyMessage="Không có giao dịch thanh toán nào trong mục này."
         meta={paymentsQuery.data?.meta}
         onPageChange={setPage}
       />
@@ -386,5 +412,19 @@ export default function AdminPaymentsPage() {
         </div>
       </ActionDialog>
     </div>
+  );
+}
+
+/** `key`: bấm thông báo khác khi đang ở sẵn trang này thì bộ lọc phải đổi theo. */
+function AdminPaymentsFromUrl() {
+  const q = useSearchParams().get("q") ?? "";
+  return <AdminPaymentsContent key={q} initialQ={q} />;
+}
+
+export default function AdminPaymentsPage() {
+  return (
+    <Suspense fallback={null}>
+      <AdminPaymentsFromUrl />
+    </Suspense>
   );
 }

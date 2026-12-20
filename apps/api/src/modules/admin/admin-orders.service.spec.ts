@@ -102,8 +102,9 @@ describe('AdminOrdersService', () => {
     ) => {
       transitions.run.mockResolvedValue(undefined);
       await action();
-      const [where, decide] = transitions.run.mock.calls[0];
+      const [where, changedBy, decide] = transitions.run.mock.calls[0];
       expect(where).toEqual({ id: 'so-1' });
+      expect(changedBy).toBe('ADMIN');
       return () =>
         decide({ status, order: { status: OrderStatus.PROCESSING } } as never);
     };

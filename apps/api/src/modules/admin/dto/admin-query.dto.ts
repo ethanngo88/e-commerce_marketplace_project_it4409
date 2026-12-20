@@ -144,6 +144,13 @@ export class AdminOrdersQueryDto extends PageQueryDto {
 }
 
 export class AdminPaymentsQueryDto extends PageQueryDto {
+  @ApiPropertyOptional({ description: 'Tìm theo mã đơn hàng' })
+  @IsOptional()
+  @Transform(({ value }) => trimOptional(value))
+  @IsString({ message: 'q phải là chuỗi ký tự' })
+  @MaxLength(100, { message: 'Từ khóa tìm kiếm tối đa 100 ký tự' })
+  q?: string;
+
   @ApiPropertyOptional({ enum: PaymentStatus })
   @IsOptional()
   @Transform(({ value }) => trimOptional(value))

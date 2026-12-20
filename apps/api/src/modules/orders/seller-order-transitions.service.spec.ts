@@ -40,13 +40,14 @@ describe('SellerOrderTransitionsService', () => {
       code: 'ORD-1-1',
       orderId: 'order-1',
       status,
-      store: { name: 'Shop An' },
+      store: { name: 'Shop An', seller: { userId: 'seller-1' } },
       items: [
         { variantId: 'var-1', productId: 'prod-1', quantity: 2 },
         { variantId: 'var-2', productId: 'prod-1', quantity: 1 },
       ],
       order: {
         id: 'order-1',
+        code: 'ORD-1',
         customerId: 'customer-1',
         status: OrderStatus.PROCESSING,
         paymentMethod: payment.method,
@@ -67,12 +68,15 @@ describe('SellerOrderTransitionsService', () => {
     );
     prisma.sellerOrder.updateMany.mockResolvedValue({ count: 1 });
     prisma.voucherRedemption.findMany.mockResolvedValue([]);
+    prisma.payment.updateMany.mockResolvedValue({ count: 1 });
     service = new SellerOrderTransitionsService(prisma, inventory, events);
   });
 
   it('should lock the order, write the new status and emit the event', async () => {
     mockPackage(PENDING);
-    await service.run({ id: 'so-1' }, () => ({ status: CONFIRMED }));
+    await service.run({ id: 'so-1' }, 'CUSTOMER', () => ({
+      status: CONFIRMED,
+    }));
 
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
     expect(prisma.sellerOrder.updateMany).toHaveBeenCalledWith({
@@ -90,6 +94,8 @@ describe('SellerOrderTransitionsService', () => {
         customerId: 'customer-1',
         storeName: 'Shop An',
         status: CONFIRMED,
+        changedBy: 'CUSTOMER',
+        sellerUserId: 'seller-1',
       },
     );
   });
@@ -97,7 +103,7 @@ describe('SellerOrderTransitionsService', () => {
   it('should throw 404 when the package does not match', async () => {
     prisma.sellerOrder.findFirst.mockResolvedValue(null);
     await expect(
-      service.run({ id: 'so-1', storeId: 'other' }, () => ({
+      service.run({ id: 'so-1', storeId: 'other' }, 'SELLER', () => ({
         status: CONFIRMED,
       })),
     ).rejects.toMatchObject({ code: ErrorCode.ORDER_NOT_FOUND, status: 404 });
@@ -108,7 +114,7 @@ describe('SellerOrderTransitionsService', () => {
     prisma.sellerOrder.updateMany.mockResolvedValue({ count: 0 });
 
     await expect(
-      service.run({ id: 'so-1' }, () => ({
+      service.run({ id: 'so-1' }, 'CUSTOMER', () => ({
         status: CANCELLED,
         reason: REASON,
       })),
@@ -122,7 +128,7 @@ describe('SellerOrderTransitionsService', () => {
 
   describe('cancelling', () => {
     const cancel = () =>
-      service.run({ id: 'so-1' }, () => ({
+      service.run({ id: 'so-1' }, 'CUSTOMER', () => ({
         status: CANCELLED,
         reason: REASON,
       }));
@@ -157,6 +163,10 @@ describe('SellerOrderTransitionsService', () => {
         where: { id: 'pay-1', status: PaymentStatus.PAID },
         data: { status: PaymentStatus.REFUND_PENDING },
       });
+      expect(events.emit).toHaveBeenCalledWith(
+        DomainEvent.PAYMENT_REFUND_REQUIRED,
+        { orderId: 'order-1', orderCode: 'ORD-1' },
+      );
     });
 
     it('should close the order and its COD payment with the last package', async () => {
@@ -172,6 +182,7 @@ describe('SellerOrderTransitionsService', () => {
         where: { orderId: 'order-1', status: PaymentStatus.PENDING },
         data: { status: PaymentStatus.CANCELLED },
       });
+      expect(events.emit).toHaveBeenCalledTimes(1);
     });
 
     it('should complete the order and settle COD when every other package is done', async () => {
@@ -191,7 +202,9 @@ describe('SellerOrderTransitionsService', () => {
 
   it('should settle COD when the last open package is delivered', async () => {
     mockPackage(SHIPPING, [DELIVERED, CANCELLED]);
-    await service.run({ id: 'so-1' }, () => ({ status: DELIVERED }));
+    await service.run({ id: 'so-1' }, 'CUSTOMER', () => ({
+      status: DELIVERED,
+    }));
 
     expect(prisma.payment.updateMany).toHaveBeenCalledWith({
       where: { id: 'pay-1', status: PaymentStatus.PENDING },
@@ -202,7 +215,9 @@ describe('SellerOrderTransitionsService', () => {
 
   it('should count sold items once per product when a package is completed', async () => {
     mockPackage(DELIVERED);
-    await service.run({ id: 'so-1' }, () => ({ status: COMPLETED }));
+    await service.run({ id: 'so-1' }, 'CUSTOMER', () => ({
+      status: COMPLETED,
+    }));
 
     expect(prisma.product.update).toHaveBeenCalledTimes(1);
     expect(prisma.product.update).toHaveBeenCalledWith({

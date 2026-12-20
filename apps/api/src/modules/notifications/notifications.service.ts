@@ -2,7 +2,8 @@ import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { AppException, ErrorCode } from '../../common/errors/error-codes';
 import { NotificationTypeValue } from '../../common/events/domain-events';
 import { Paginated } from '../../common/pagination/paginated';
-import { Prisma } from '../../generated/prisma/client';
+import { Role } from '../../common/auth/auth-user';
+import { Prisma, UserStatus } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   MarkAllReadResponseDto,
@@ -126,6 +127,30 @@ export class NotificationsService {
     } catch (error) {
       this.logger.error(
         `Failed to create notification ${input.type} for user ${input.userId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+  }
+
+  /** Gửi một thông báo cho mọi tài khoản Admin đang hoạt động. */
+  async createForAdminsSafe(
+    input: Omit<CreateNotificationInput, 'userId'>,
+  ): Promise<void> {
+    try {
+      const admins = await this.prisma.user.findMany({
+        where: {
+          status: UserStatus.ACTIVE,
+          userRoles: { some: { role: { name: Role.ADMIN } } },
+        },
+        select: { id: true },
+      });
+      await this.createManySafe(
+        admins.map((admin) => ({ ...input, userId: admin.id })),
+      );
+    } catch (error) {
+      this.logger.error(
+        `Failed to notify admins (${input.type}): ${
           error instanceof Error ? error.message : String(error)
         }`,
       );

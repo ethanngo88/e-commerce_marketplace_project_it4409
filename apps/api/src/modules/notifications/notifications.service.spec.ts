@@ -53,6 +53,43 @@ describe('NotificationsService', () => {
     });
   });
 
+  describe('createForAdminsSafe', () => {
+    const input = {
+      type: NotificationType.ADMIN_REFUND_REQUIRED,
+      title: 'Cần hoàn tiền',
+      body: 'Đơn bị hủy',
+      data: { orderCode: 'ORD-1' },
+    };
+
+    it('should write one notification for each active admin', async () => {
+      prisma.user.findMany.mockResolvedValue([
+        { id: 'admin-1' },
+        { id: 'admin-2' },
+      ] as never);
+
+      await service.createForAdminsSafe(input);
+
+      expect(prisma.user.findMany).toHaveBeenCalledWith({
+        where: {
+          status: 'ACTIVE',
+          userRoles: { some: { role: { name: 'ADMIN' } } },
+        },
+        select: { id: true },
+      });
+      expect(prisma.notification.createMany).toHaveBeenCalledWith({
+        data: [
+          { ...input, userId: 'admin-1' },
+          { ...input, userId: 'admin-2' },
+        ],
+      });
+    });
+
+    it('should not break the main flow when the database fails', async () => {
+      prisma.user.findMany.mockRejectedValue(new Error('db down'));
+      await expect(service.createForAdminsSafe(input)).resolves.toBeUndefined();
+    });
+  });
+
   describe('getUnreadCount', () => {
     it('should return unread notification count for current user', async () => {
       prisma.notification.count.mockResolvedValue(4);

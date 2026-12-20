@@ -59,7 +59,8 @@ describe('SellerOrdersService', () => {
       order: { status: OrderStatus.PROCESSING },
     };
     const transitions = mockDeep<SellerOrderTransitionsService>();
-    transitions.run.mockImplementation((_where, decide) => {
+    transitions.run.mockImplementation((_where, changedBy, decide) => {
+      expect(changedBy).toBe('SELLER');
       change = decide(sellerOrder as never);
       return Promise.resolve();
     });

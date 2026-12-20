@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   DomainEvent,
+  OrderActor,
+  PaymentRefundRequiredEvent,
   SellerOrderStatusChangedEvent,
 } from '../../common/events/domain-events';
 import { statusLabel } from '../../common/utils/status-label';
@@ -26,11 +28,12 @@ const TRANSITION_SELECT = {
   id: true,
   code: true,
   status: true,
-  store: { select: { name: true } },
+  store: { select: { name: true, seller: { select: { userId: true } } } },
   items: { select: { variantId: true, productId: true, quantity: true } },
   order: {
     select: {
       id: true,
+      code: true,
       customerId: true,
       status: true,
       paymentMethod: true,
@@ -73,14 +76,16 @@ export class SellerOrderTransitionsService {
 
   /**
    * @param where kiện hàng cần đổi, kèm điều kiện chủ sở hữu; không khớp thì 404.
+   * @param changedBy ai đang thao tác, để báo cho bên còn lại.
    * @param decide nhận kiện hàng đã khóa, trả về trạng thái mới hoặc ném lỗi nếu không
    *   được phép.
    */
   async run(
     where: Prisma.SellerOrderWhereInput,
+    changedBy: OrderActor,
     decide: (sellerOrder: LockedSellerOrder) => SellerOrderChange,
   ): Promise<void> {
-    const event = await this.prisma.$transaction(async (tx) => {
+    const { event, refund } = await this.prisma.$transaction(async (tx) => {
       const ref = await tx.sellerOrder.findFirst({
         where,
         select: { orderId: true },
@@ -100,18 +105,31 @@ export class SellerOrderTransitionsService {
       }
 
       const change = decide(sellerOrder);
-      await this.apply(tx, sellerOrder, change);
-      return toEvent(sellerOrder, change);
+      const refundRequired = await this.apply(tx, sellerOrder, change);
+      const { order } = sellerOrder;
+      return {
+        event: toEvent(sellerOrder, change, changedBy),
+        refund: refundRequired
+          ? ({
+              orderId: order.id,
+              orderCode: order.code,
+            } satisfies PaymentRefundRequiredEvent)
+          : null,
+      };
     });
 
     this.events.emit(DomainEvent.SELLER_ORDER_STATUS_CHANGED, event);
+    if (refund) {
+      this.events.emit(DomainEvent.PAYMENT_REFUND_REQUIRED, refund);
+    }
   }
 
+  /** @returns `true` nếu phát sinh khoản cần hoàn cho khách. */
   private async apply(
     tx: Prisma.TransactionClient,
     sellerOrder: LockedSellerOrder,
     change: SellerOrderChange,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const { order } = sellerOrder;
     const now = new Date();
 
@@ -145,13 +163,15 @@ export class SellerOrderTransitionsService {
     if (change.status === SellerOrderStatus.COMPLETED) {
       await increaseSoldCounts(tx, sellerOrder.items);
     }
+    let refundRequired = false;
     if (change.status === SellerOrderStatus.CANCELLED) {
       await this.inventory.increaseMany(tx, sellerOrder.items);
       await releaseVoucherRedemptions(tx, order.id, now);
-      await closePaymentsAfterCancel(tx, order, orderStatus);
+      refundRequired = await closePaymentsAfterCancel(tx, order, orderStatus);
     }
     // Cả khi hủy: hủy kiện cuối cùng chưa giao có thể làm cả đơn hoàn tất.
     await settleCodPaymentIfFulfilled(tx, order, statuses, now);
+    return refundRequired;
   }
 }
 
@@ -179,6 +199,7 @@ export function assertCancellableByStaff({
 function toEvent(
   sellerOrder: LockedSellerOrder,
   change: SellerOrderChange,
+  changedBy: OrderActor,
 ): SellerOrderStatusChangedEvent {
   return {
     orderId: sellerOrder.order.id,
@@ -186,6 +207,8 @@ function toEvent(
     sellerOrderCode: sellerOrder.code,
     customerId: sellerOrder.order.customerId,
     storeName: sellerOrder.store.name,
+    sellerUserId: sellerOrder.store.seller.userId,
+    changedBy,
     ...change,
   };
 }

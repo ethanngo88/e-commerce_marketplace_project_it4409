@@ -67,6 +67,8 @@ export async function settleCodPaymentIfFulfilled(
 /**
  * Cả đơn hoặc một phần đơn vừa bị hủy. Đã nhận tiền thì payment chờ hoàn; chưa nhận tiền
  * và không còn kiện nào thì payment đang chờ bị đóng.
+ *
+ * @returns `true` nếu vừa phát sinh khoản cần hoàn, để báo cho Admin.
  */
 export async function closePaymentsAfterCancel(
   tx: Prisma.TransactionClient,
@@ -75,19 +77,22 @@ export async function closePaymentsAfterCancel(
     payments: Array<{ id: string; status: PaymentStatus; paidAt: Date | null }>;
   },
   orderStatus: OrderStatus,
-): Promise<void> {
+): Promise<boolean> {
   const paid = findPaymentToRefund(order.payments);
   if (paid) {
-    await tx.payment.updateMany({
+    const { count } = await tx.payment.updateMany({
       where: { id: paid.id, status: paid.status },
       data: { status: PaymentStatus.REFUND_PENDING },
     });
-  } else if (orderStatus === OrderStatus.CANCELLED) {
+    return count > 0;
+  }
+  if (orderStatus === OrderStatus.CANCELLED) {
     await tx.payment.updateMany({
       where: { orderId: order.id, status: PaymentStatus.PENDING },
       data: { status: PaymentStatus.CANCELLED },
     });
   }
+  return false;
 }
 
 /** Cộng số lượng đã bán của sản phẩm khi kiện hàng hoàn tất. */
