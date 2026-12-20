@@ -1,28 +1,28 @@
 # 20 – Báo cáo kiểm thử
 
-- **Phiên bản được kiểm thử:** `a03cb91` (nhánh `feature/quality-testing`, gồm phần hoàn tiền VNPay của PR #26).
+- **Phiên bản được kiểm thử:** nhánh `fix/seller-admin-notifications`, dựa trên `791a072`. Mục 3.1 (bảng máy local), 3.2, 3.3 và các kịch bản thủ công ở mục 1 đo ở commit `a03cb91`.
 - **Thời gian:** 19–20/12/2026.
 - **Kế hoạch:** [08_Testing_Plan.md](08_Testing_Plan.md). **Bảo mật:** chi tiết ở [19_T-32_Security_Review.md](19_T-32_Security_Review.md) mục 6.
 
 | Nhóm | Kết quả |
 |------|---------|
-| Chức năng | 689 ca tự động đạt, 0 ca không đạt, 1 ca chưa chạy (thiếu khóa Cloudinary) |
-| Hiệu năng | 200 người dùng đồng thời, 10.000 sản phẩm: p95 = 62,2 ms, không lỗi. Bão hòa ở khoảng 300 request/giây |
-| Giao diện | Accessibility 100/100 ở 5 trang đo bằng Lighthouse; LCP của trang chủ và danh sách dưới 2,5 giây khi giới hạn mạng 4G thật |
-| Bảo mật | Không còn lỗ hổng mức cao. 3 lỗi tìm thấy đã sửa |
+| Chức năng | 773 ca tự động đạt, 0 ca không đạt |
+| Hiệu năng | 200 người dùng đồng thời, 10.000 sản phẩm: p95 = 119 ms, không lỗi. Bão hòa ở khoảng 250 request/giây |
+| Giao diện | Bản demo online: Performance 95–100, Accessibility 100 ở 5 trang đo bằng Lighthouse; LCP của trang chủ và danh sách dưới 2 giây trên di động |
+| Bảo mật | 5 lỗi tìm thấy đã sửa trong mã nguồn (BUG-001, 002, 003, 020, 021). Rủi ro còn lại: doc 19 mục 3 và 6.3 |
 
 ## 1. Kiểm thử chức năng
 
 | Loại | Công cụ | Số ca | Đạt | Không đạt | Chưa chạy |
 |------|---------|-------|-----|-----------|-----------|
-| Unit test | Jest | 499 (45 file) | 499 | 0 | 0 |
-| Integration test | Jest, Supertest, PostgreSQL 16 | 173 (16 file) | 173 | 0 | 0 |
-| E2E | Playwright, Chromium | 18 (10 file) | 17 | 0 | 1 |
-| **Tổng** | | **690** | **689** | **0** | **1** |
+| Unit test | Jest | 576 (58 file) | 576 | 0 | 0 |
+| Integration test | Jest, Supertest, PostgreSQL 16 | 179 (16 file) | 179 | 0 | 0 |
+| E2E | Playwright, Chromium | 18 (10 file) | 18 | 0 | 0 |
+| **Tổng** | | **773** | **773** | **0** | **0** |
 
-Ca chưa chạy là tải ảnh lên Cloudinary thật trong E2E-03. Phần xử lý ảnh đã được integration test kiểm tra với Cloudinary giả.
+E2E chạy với Cloudinary giả lập; tải ảnh lên Cloudinary thật được thử trên bản demo (mục 1.2).
 
-**Độ phủ** (Istanbul, gộp unit và integration, không tính mã do Prisma sinh): 92,4% dòng, 74,6% nhánh. Riêng tầng service 93,2% dòng, vượt ngưỡng 70% của NFR-11. Nếu chỉ tính unit test, tầng service đạt 76,4%; ba module `chat`, `vouchers`, `refunds` gần như chỉ được integration test phủ.
+**Độ phủ** (Istanbul, gộp unit và integration, không tính mã do Prisma sinh): 94,4% dòng, 79,8% nhánh. Riêng tầng service 93,4% dòng, vượt ngưỡng 70% của NFR-11. Nếu chỉ tính unit test, tầng service đạt 76,0%; ba module `chat`, `vouchers`, `refunds` gần như chỉ được integration test phủ.
 
 **Kiểm thử có bắt được lỗi không.** Cố ý đưa 11 lỗi vào một bản sao mã nguồn rồi chạy lại test: cả 11 đều bị phát hiện, 10 bởi test và 1 bởi TypeScript lúc biên dịch.
 
@@ -42,7 +42,7 @@ Ca chưa chạy là tải ảnh lên Cloudinary thật trong E2E-03. Phần xử
 
 **Kịch bản trên hệ thống đang chạy.** Ngoài các ca tự động, 17 kịch bản được chạy trên hệ thống thật (không giả lập service): 16 đạt, 1 bị chặn (hoàn tiền qua API của sandbox VNPay). Đáng chú ý: 100 khách cùng mua mặt hàng còn 10 chiếc thì đúng 10 đơn thành công; 40 khách tranh mã giảm giá còn 5 lượt thì đúng 5 đơn được giảm; một khách gửi 6 đơn cùng lúc với mã dùng một lần thì chỉ một đơn thành công.
 
-**Thanh toán trên sandbox VNPay thật** (chạy tay ngày 19/12 ở commit `20e8934`, thẻ thử NCB; mã nguồn phần thanh toán không đổi từ đó): thanh toán thành công và đơn chuyển sang Đang xử lý; sửa URL trả về bị từ chối vì sai chữ ký; tải lại trang kết quả không ghi nhận hai lần; Customer không gọi được API hoàn tiền; hoàn tiền thủ công cập nhật đúng trạng thái và gửi thông báo. Hoàn tiền qua API **chưa xác nhận được**: API `merchant_webapi` của sandbox trả lỗi 99 cho mọi yêu cầu, kể cả truy vấn giao dịch.
+**Thanh toán trên sandbox VNPay thật** (chạy tay ngày 19/12 ở commit `20e8934`, thẻ thử NCB; các thay đổi sau đó được kiểm tra bằng test tự động với cổng giả lập): thanh toán thành công và đơn chuyển sang Đang xử lý; sửa URL trả về bị từ chối vì sai chữ ký; tải lại trang kết quả không ghi nhận hai lần; Customer không gọi được API hoàn tiền; hoàn tiền thủ công cập nhật đúng trạng thái và gửi thông báo. Hoàn tiền qua API **chưa xác nhận được**: API `merchant_webapi` của sandbox trả lỗi 99 cho mọi yêu cầu, kể cả truy vấn giao dịch.
 
 ### 1.1 Thử theo vai trò ngày 20/12/2026
 
@@ -59,11 +59,35 @@ Trình duyệt Chromium đi hết các trang và thao tác của từng vai trò
 
 Cùng ngày, sau khi sửa tiếp BUG-017 đến BUG-023 và thêm cấu hình Render (doc 09 mục 6.6), toàn bộ được chạy lại với web chuyển tiếp `/api` giống trên Render: 523 unit, 178 integration, 18/18 E2E và 135 bước theo vai trò đều đạt.
 
-Sau đó mã nguồn được dọn lại mà không đổi tính năng: gộp 5 đoạn đổi trạng thái kiện hàng của khách, người bán và Admin về một chỗ, chia nhỏ các file dài, bỏ khai báo, event và thư viện không dùng. Kết quả chạy lại: 563 unit (58 file), 178 integration, 18/18 E2E, 135/135 bước theo vai trò; không có lỗi nào trong log của API và web.
+Sau đó mã nguồn được dọn lại mà không đổi tính năng: gộp 5 đoạn đổi trạng thái kiện hàng của khách, người bán và Admin về một chỗ, chia nhỏ các file dài, bỏ khai báo, event và thư viện không dùng. Kết quả chạy lại: 564 unit (58 file), 178 integration, 18/18 E2E, 135/135 bước theo vai trò; không có lỗi nào trong log của API và web.
+
+Tối cùng ngày, sau khi sửa BUG-025, thử thêm 8 bước bấm thông báo của người bán và Admin trên trình duyệt (máy tính và điện thoại): đơn COD mới, khách hủy đơn, đơn VNPay vừa trả tiền, khoản cần hoàn, hai hồ sơ người bán chờ duyệt liên tiếp, hồ sơ được duyệt. Cả 8 bước mở đúng trang; 18/18 E2E chạy lại đều đạt.
+
+### 1.2 Kiểm tra bản demo online ngày 20/12/2026
+
+Thử trên <https://ecommerce4409.xyz> bằng tài khoản khách hàng mẫu, khổ màn hình 375×812:
+
+| Nội dung | Kết quả |
+|----------|---------|
+| `/api/health` gọi thẳng API và gọi qua web | Đạt, `"db":"up"` |
+| HTTPS, `www` chuyển về tên miền chính | Đạt |
+| HSTS, CSP, `X-Frame-Options`, `nosniff`; Swagger không mở ở production | Đạt |
+| Tìm "ao" ra 8 sản phẩm áo, ảnh hiển thị | Đạt |
+| Tải lại trang, mở tab khác vẫn đăng nhập | Đạt |
+| Đặt đơn COD, hủy đơn | Đạt |
+| Bấm thông báo mở đúng kiện hàng | Đạt |
+| Tải ảnh đại diện lên Cloudinary thật, gỡ ảnh | Đạt |
+| Mở cổng VNPay sandbox rồi hủy, quay về trang kết quả | Đạt, báo đúng lý do |
+| Đơn VNPay không trả tiền | Đạt, tự hủy và ghi "Hết hạn" sau 15 phút |
+| IPN không có chữ ký | Bị từ chối, mã 97 |
+| Thanh toán VNPay thành công bằng thẻ thử | Đạt: đơn 309.000đ ghi nhận đã trả tiền lúc 19:49 qua trang kết quả |
+| Người bán xử lý đơn COD và đơn VNPay tới khi hoàn tất | Đạt |
+| IPN thật từ VNPay | Chưa nhận được; cần khai báo địa chỉ trong trang quản trị VNPay |
+| Trang quản trị trên tên miền thật | Chưa thử; đã thử cùng mã nguồn ở máy kiểm thử (mục 1.1) |
 
 ## 2. Kiểm thử hiệu năng và chịu tải
 
-**Môi trường.** Một máy ảo 2 vCPU (Xeon 2,3 GHz), 8 GB RAM chạy tất cả: PostgreSQL 16, Redis 7, một tiến trình API (bản production, Node.js 26) và máy sinh tải. Vì máy sinh tải giành CPU với hệ thống, kết quả thấp hơn khi chạy tách máy. Chưa đo trên Internet nên không có độ trễ mạng.
+**Môi trường.** Một máy ảo 2 vCPU (Xeon 2,3 GHz), 8 GB RAM chạy tất cả: PostgreSQL 16, Redis 7, một tiến trình API (bản production, Node.js 26) và máy sinh tải. Vì máy sinh tải giành CPU với hệ thống, kết quả thấp hơn khi chạy tách máy. Chưa đo trên Internet nên không có độ trễ mạng. Số liệu dưới đây đo lại tối 20/12/2026 trên phiên bản cuối, sau khi sửa BUG-024.
 
 **Dữ liệu.** 10.036 sản phẩm, 20.102 biến thể, 22 shop, 224 tài khoản. Mỗi kịch bản chạy 60 giây. Giới hạn 100 request/phút/IP được nâng lên vì mọi người dùng ảo đi từ một IP.
 
@@ -73,19 +97,19 @@ Mỗi người dùng ảo gửi request, chờ phản hồi, nghỉ ngẫu nhiê
 
 | Kịch bản | Tải | Trung vị | Phân vị 95 | Request/giây | Tỉ lệ lỗi |
 |----------|-----|----------|------------|--------------|-----------|
-| Danh sách sản phẩm | 100 người dùng | 16,5 ms | 78,4 ms | 95,1 | 0% |
-| Lọc theo danh mục, giá | 100 người dùng | 7,1 ms | 15,8 ms | 97,0 | 0% |
-| Tìm kiếm không dấu | 100 người dùng | 13,7 ms | 54,2 ms | 96,0 | 0% |
-| Chi tiết sản phẩm | 100 người dùng | 3,8 ms | 6,9 ms | 97,3 | 0% |
-| Lướt web hỗn hợp | 50 người dùng | 7,7 ms | 18,1 ms | 48,5 | 0% |
-| Lướt web hỗn hợp | 100 người dùng | 7,4 ms | 21,0 ms | 96,7 | 0% |
-| Lướt web hỗn hợp | 200 người dùng | 10,6 ms | 62,2 ms | 191,0 | 0% |
-| Lướt web hỗn hợp | 300 người dùng | 91,9 ms | 473 ms | 254,8 | 0% |
-| Lướt web hỗn hợp | 400 người dùng | 294 ms | 868 ms | 290,6 | 0% |
-| Thêm giỏ hàng + đặt đơn COD | 50 người dùng | 12,9 ms | 27,9 ms | 47,8 | 0% |
-| Đăng nhập | 20 người dùng | 69,0 ms | 137 ms | 18,2 | 0% |
+| Danh sách sản phẩm | 100 người dùng | 11,9 ms | 40,6 ms | 96,5 | 0% |
+| Lọc theo danh mục, giá | 100 người dùng | 6,4 ms | 16,5 ms | 96,9 | 0% |
+| Tìm kiếm không dấu | 100 người dùng | 16,2 ms | 58,4 ms | 95,4 | 0% |
+| Chi tiết sản phẩm | 100 người dùng | 3,3 ms | 7,0 ms | 97,3 | 0% |
+| Lướt web hỗn hợp | 50 người dùng | 7,4 ms | 17,8 ms | 48,9 | 0% |
+| Lướt web hỗn hợp | 100 người dùng | 8,5 ms | 35,7 ms | 97,2 | 0% |
+| Lướt web hỗn hợp | 200 người dùng | 19,0 ms | 119 ms | 188,3 | 0% |
+| Lướt web hỗn hợp | 300 người dùng | 59,2 ms | 619 ms | 254,3 | 0% |
+| Lướt web hỗn hợp | 400 người dùng | 681 ms | 1.669 ms | 224,1 | 0% |
+| Thêm giỏ hàng + đặt đơn COD | 50 người dùng | 19,7 ms | 49,0 ms | 47,7 | 0% |
+| Đăng nhập | 20 người dùng | 72,4 ms | 134 ms | 18,0 | 0% |
 
-**NFR-01 đạt:** API đọc có p95 dưới 500 ms với 10.000 sản phẩm ở 100 và 200 người dùng đồng thời, trong khi quy mô nhóm đặt ra là dưới 100. Ở 300 người dùng p95 vẫn còn dưới ngưỡng (473 ms); ở 400 người dùng p95 lên 868 ms: vượt ngưỡng nhưng chưa phát sinh lỗi.
+**NFR-01 đạt:** API đọc có p95 dưới 500 ms với 10.000 sản phẩm ở 100 và 200 người dùng đồng thời, trong khi quy mô nhóm đặt ra là dưới 100. Từ 300 người dùng thì vượt ngưỡng (619 ms; ở 400 người dùng là 1.669 ms) nhưng chưa phát sinh lỗi.
 
 ### 2.2 Tìm điểm bão hòa
 
@@ -93,20 +117,20 @@ Mỗi kết nối gửi request tiếp theo ngay khi có phản hồi (autocanno
 
 | Kịch bản | Tải | Trung vị | Phân vị 95 | Request/giây | Tỉ lệ lỗi |
 |----------|-----|----------|------------|--------------|-----------|
-| Lướt web hỗn hợp | 10 kết nối | 33,3 ms | 57,2 ms | 289,6 | 0% |
-| Lướt web hỗn hợp | 25 kết nối | 80,1 ms | 126 ms | 309,8 | 0% |
-| Lướt web hỗn hợp | 50 kết nối | 167 ms | 263 ms | 297,6 | 0% |
-| Lướt web hỗn hợp | 100 kết nối | 330 ms | 482 ms | 311,1 | 0% |
-| Lướt web hỗn hợp | 200 kết nối | 703 ms | 1.074 ms | 285,1 | 0% |
-| Thêm giỏ hàng + đặt đơn COD | 50 kết nối | 297 ms | 576 ms | 179,7 | 0% |
+| Lướt web hỗn hợp | 10 kết nối | 36,8 ms | 66,7 ms | 259,1 | 0% |
+| Lướt web hỗn hợp | 25 kết nối | 102 ms | 167 ms | 241,9 | 0% |
+| Lướt web hỗn hợp | 50 kết nối | 197 ms | 338 ms | 246,1 | 0% |
+| Lướt web hỗn hợp | 100 kết nối | 403 ms | 589 ms | 254,5 | 0% |
+| Lướt web hỗn hợp | 200 kết nối | 772 ms | 1.161 ms | 262,2 | 0% |
+| Thêm giỏ hàng + đặt đơn COD | 50 kết nối | 333 ms | 725 ms | 150,0 | 0% |
 
-Thông lượng đứng ở khoảng 300 request/giây dù tăng từ 10 lên 200 kết nối, còn thời gian phản hồi tăng tương ứng: hệ thống chậm dần, không sập. Đặt hàng đạt khoảng 180 request/giây, tức 90 đơn/giây.
+Thông lượng đứng ở khoảng 250 request/giây dù tăng từ 10 lên 200 kết nối, còn thời gian phản hồi tăng tương ứng: hệ thống chậm dần, không sập. Đặt hàng đạt khoảng 150 request/giây, tức 75 đơn/giây. Lần đo trước, ở commit `a03cb91`, cao hơn khoảng 17% ở cả hai luồng. Luồng đặt hàng không đi qua phần tìm kiếm mà cũng giảm tương tự, nên chênh lệch có thể do máy ảo chậm hơn giữa hai lần đo; chưa kiểm chứng được.
 
-**Tính đúng sau tải.** Sau 6.850 đơn tạo ra trong lúc đo: số lượng đã bán khớp với tồn kho còn lại ở cả 50 biến thể, không đơn nào sai tổng tiền, không đơn nào rỗng.
+**Tính đúng sau tải.** Sau 5.965 đơn tạo ra trong lúc đo: số lượng đã bán khớp với tồn kho còn lại ở cả 50 biến thể, không đơn nào sai tổng tiền, không đơn nào rỗng.
 
 ### 2.3 Điểm nghẽn
 
-Khi lướt web, PostgreSQL dùng khoảng 1,1 nhân CPU, API khoảng 0,55 nhân. Câu lệnh tốn nhất là `COUNT(*)` để tính tổng số trang: 8,1 ms vì phải đọc cả 10.000 sản phẩm, trong khi câu lấy 12 sản phẩm chỉ mất 0,2 ms nhờ index. Nhóm chưa sửa vì đã đạt ngưỡng. Nếu cần chịu tải cao hơn: cache tổng số trong Redis vài chục giây, hoặc chỉ đếm khi sang trang đầu.
+Khi lướt web, PostgreSQL dùng khoảng 1,2 nhân CPU, API khoảng 0,5 nhân. Câu lệnh tốn nhất là `COUNT(*)` để tính tổng số trang: 8,1 ms vì phải đọc cả 10.000 sản phẩm, trong khi câu lấy 12 sản phẩm chỉ mất 0,2 ms nhờ index. Nhóm chưa sửa vì đã đạt ngưỡng. Nếu cần chịu tải cao hơn: cache tổng số trong Redis vài chục giây, hoặc chỉ đếm khi sang trang đầu.
 
 Với đăng nhập, bcrypt chiếm gần hết CPU của API (khoảng 18 lượt/giây dùng hết một nhân). Đây là chủ ý của thuật toán băm, và đã có giới hạn 10 lần/phút/IP.
 
@@ -114,7 +138,7 @@ Với đăng nhập, bcrypt chiếm gần hết CPU của API (khoảng 18 lư�
 
 ### 3.1 Lighthouse
 
-Lighthouse 13.9.1, Chromium, bản build production trên máy local, trung vị của 5 lần đo ngày 20/12/2026. Ảnh sản phẩm lấy từ một CDN giả lập trên máy local vì môi trường đo không ra Internet, nên **phải đo lại trên bản demo online** trước khi đưa vào báo cáo như số liệu chính thức.
+Lighthouse 13.9.1, Chromium, bản build production trên máy local, trung vị của 5 lần đo ngày 20/12/2026. Ảnh sản phẩm lấy từ một CDN giả lập trên máy local vì môi trường đo không ra Internet. Bảng này dùng để so sánh trước và sau khi sửa; số liệu chính thức là bảng đo trên bản demo ở cuối mục.
 
 "LCP ước tính" là cách tính mặc định của Lighthouse. "LCP đo thật" là khi trình duyệt bị giới hạn băng thông 1,6 Mbps, độ trễ 150 ms và CPU chậm 4 lần.
 
@@ -132,6 +156,23 @@ Lighthouse 13.9.1, Chromium, bản build production trên máy local, trung vị
 | Đăng nhập | Di động | 93 | 100 | 96 | 63 | 3,02 s | 3,32 s | 136 ms | 0,000 |
 
 Các điểm bị trừ còn lại: request làm mới phiên của khách chưa đăng nhập trả 401 nên hiện lỗi ở console; trang đăng nhập cố ý không cho máy tìm kiếm lập chỉ mục; thẻ mô tả của trang động được gửi theo luồng nên Lighthouse không thấy (Bing, Facebook vẫn nhận được trong `<head>`). Trang đăng nhập có LCP trên 2,5 giây vì form chỉ hiện sau khi tải xong JavaScript.
+
+**Trên bản demo online.** PageSpeed Insights (Lighthouse 13.8.0, máy chủ của Google), <https://ecommerce4409.xyz>, 20/12/2026, mỗi trang một lần, lúc dịch vụ đang thức. Database demo có 34 sản phẩm đang bán.
+
+| Trang | Chế độ | Performance | Accessibility | Best Practices | SEO | LCP | TBT | CLS |
+|-------|--------|-------------|---------------|----------------|-----|-----|-----|-----|
+| Trang chủ | Máy tính | 98 | 100 | 96 | 100 | 0,4 s | 0 ms | 0,024 |
+| Trang chủ | Di động | 100 | 100 | 96 | 100 | 1,1 s | 10 ms | 0,008 |
+| Danh sách sản phẩm | Máy tính | 98 | 100 | 96 | 100 | 0,6 s | 0 ms | 0,024 |
+| Danh sách sản phẩm | Di động | 100 | 100 | 96 | 100 | 1,7 s | 20 ms | 0,009 |
+| Chi tiết sản phẩm | Máy tính | 100 | 100 | 96 | 100 | 0,6 s | 10 ms | 0,024 |
+| Chi tiết sản phẩm | Di động | 95 | 100 | 96 | 100 | 2,9 s | 50 ms | 0,008 |
+| Trang cửa hàng | Máy tính | 100 | 100 | 96 | 100 | 0,5 s | 0 ms | 0,024 |
+| Trang cửa hàng | Di động | 100 | 100 | 96 | 100 | 1,7 s | 20 ms | 0,008 |
+| Đăng nhập | Máy tính | 100 | 100 | 96 | 63 | 0,3 s | 10 ms | 0 |
+| Đăng nhập | Di động | 100 | 100 | 96 | 63 | 0,9 s | 50 ms | 0 |
+
+**NFR-02 đạt** trên bản demo: LCP của trang chủ và danh sách sản phẩm ở chế độ di động là 1,1 và 1,7 giây.
 
 ### 3.2 So với trước khi sửa (di động)
 
@@ -188,6 +229,8 @@ axe quét 37 trang ở hai khổ màn hình theo WCAG 2.2 mức A và AA. Trư�
 | BUG-021 | Seed nhận mật khẩu mẫu công khai cho database dùng chung | Cao | Rà soát trước khi triển khai | Đã sửa, `fix(api)` |
 | BUG-022 | Khách chưa đăng nhập mở trang nào cũng gọi `/auth/refresh` và nhận lỗi 401 | Thấp | Đọc log | Đã sửa, `fix(web)` |
 | BUG-023 | Mỗi lượt mở `/products` ghi một lỗi `Date.now()` kèm stack trace vào log của web (trang vẫn chạy đúng) | Thấp | Đọc log | Đã sửa, `fix(web)` |
+| BUG-024 | Sau khi sửa BUG-012, tìm kiếm tốn gấp đôi thời gian ở database: p95 từ 54 ms lên 438 ms với 100 người dùng | Trung bình | Đo lại hiệu năng | Đã sửa, `perf(search)` |
+| BUG-025 | Admin không nhận được thông báo nào. Người bán không được báo khi khách hủy hay nhận hàng, nhưng lại được báo "đơn mới" khi khách chưa trả tiền VNPay và đơn chưa có trong danh sách | Trung bình | Người dùng báo, đối chiếu database | Đã sửa, `fix(notifications)` |
 
 ## 5. Triển khai và sao lưu
 
@@ -198,8 +241,8 @@ axe quét 37 trang ở hai khổ màn hình theo WCAG 2.2 mức A và AA. Trư�
 
 | Mã | Ngưỡng | Kết quả | Kết luận |
 |----|--------|---------|----------|
-| NFR-01 | p95 < 500 ms với 10.000 sản phẩm | 21,0 ms (100 người dùng), 62,2 ms (200 người dùng) | Đạt |
-| NFR-02 | LCP < 2,5 s ở trang chủ, danh sách | 2,00 s và 2,42 s khi giới hạn mạng thật; 0,92 s và 2,96 s theo ước tính | Đạt theo cách đo thật; cách ước tính chưa đạt ở trang danh sách (máy local) |
+| NFR-01 | p95 < 500 ms với 10.000 sản phẩm | 35,7 ms (100 người dùng), 119 ms (200 người dùng) | Đạt |
+| NFR-02 | LCP < 2,5 s ở trang chủ, danh sách | 1,1 s và 1,7 s trên bản demo online; 2,00 s và 2,42 s ở máy local với 10.036 sản phẩm, mạng giới hạn thật | Đạt |
 | NFR-03 | bcrypt ≥ 10; không trả `password_hash` | bcrypt 10; quét phản hồi của 134 endpoint | Đạt |
 | NFR-04 | Validate đầu vào, SQL tham số hóa | 19.336 request sinh tự động không gây lỗi 500; sqlmap không chèn được | Đạt |
 | NFR-05 | Secret trong biến môi trường | Không có khóa thật trong lịch sử git | Đạt |
@@ -208,7 +251,7 @@ axe quét 37 trang ở hai khổ màn hình theo WCAG 2.2 mức A và AA. Trư�
 | NFR-08 | Đặt hàng trong một transaction | IT-07, IT-08; 100 khách tranh 10 sản phẩm bán đúng 10 | Đạt |
 | NFR-09 | Responsive từ 360 px | E2E-09 | Đạt (giả lập) |
 | NFR-10 | TypeScript strict, lint | CI | Đạt |
-| NFR-11 | Coverage service ≥ 70% | 76,4% (unit), 93,2% (gộp) | Đạt |
+| NFR-11 | Coverage service ≥ 70% | 76,0% (unit), 93,4% (gộp) | Đạt |
 | NFR-12 | Một lệnh `docker compose up` | Job E2E của CI dựng bằng Compose | Đạt, nên thử thêm trên một máy mới |
 | NFR-13 | Chrome, Edge, Firefox | Chromium, Edge 159, Firefox 159 đều đạt E2E | Đạt |
 | NFR-14 | Log có cấu trúc, health check | JSON kèm mã request | Đạt |

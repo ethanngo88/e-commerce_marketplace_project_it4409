@@ -329,6 +329,7 @@ export class CheckoutService {
           orderId: createdOrder.id,
           orderCode: createdOrder.code,
           customerId: userId,
+          awaitingPayment: dto.paymentMethod !== PaymentMethod.COD,
           sellerOrders: createdSellerOrders,
         } satisfies OrderCreatedEvent,
       };

@@ -8,6 +8,7 @@
  *   hỏng nghiệp vụ chính.
  */
 export const DomainEvent = {
+  SELLER_SUBMITTED: 'seller.submitted',
   SELLER_APPROVED: 'seller.approved',
   SELLER_REJECTED: 'seller.rejected',
   ORDER_CREATED: 'order.created',
@@ -15,6 +16,7 @@ export const DomainEvent = {
   PAYMENT_SUCCEEDED: 'payment.succeeded',
   PAYMENT_FAILED: 'payment.failed',
   PAYMENT_EXPIRED: 'payment.expired',
+  PAYMENT_REFUND_REQUIRED: 'payment.refund-required',
   PAYMENT_REFUNDED: 'payment.refunded',
   PRODUCT_PUBLISHED: 'product.published',
 } as const;
@@ -26,16 +28,26 @@ export const NotificationType = {
   SELLER_APPROVED: 'SELLER_APPROVED',
   SELLER_REJECTED: 'SELLER_REJECTED',
   ORDER_NEW: 'ORDER_NEW',
+  SELLER_ORDER_UPDATED: 'SELLER_ORDER_UPDATED',
   ORDER_STATUS_CHANGED: 'ORDER_STATUS_CHANGED',
   PAYMENT_SUCCEEDED: 'PAYMENT_SUCCEEDED',
   PAYMENT_FAILED: 'PAYMENT_FAILED',
   PAYMENT_REFUNDED: 'PAYMENT_REFUNDED',
   STORE_NEW_PRODUCT: 'STORE_NEW_PRODUCT',
   SYSTEM_ANNOUNCEMENT: 'SYSTEM_ANNOUNCEMENT',
+  ADMIN_SELLER_PENDING: 'ADMIN_SELLER_PENDING',
+  ADMIN_REFUND_REQUIRED: 'ADMIN_REFUND_REQUIRED',
 } as const;
 
 export type NotificationTypeValue =
   (typeof NotificationType)[keyof typeof NotificationType];
+
+/** Có hồ sơ người bán chờ duyệt: đăng ký mới, hoặc sửa lại sau khi bị từ chối. */
+export interface SellerSubmittedEvent {
+  sellerId: string;
+  storeName: string;
+  resubmitted: boolean;
+}
 
 export interface SellerApprovedEvent {
   sellerId: string;
@@ -48,7 +60,7 @@ export interface SellerRejectedEvent {
   reason?: string | null;
 }
 
-interface OrderCreatedSellerOrderItem {
+export interface OrderCreatedSellerOrderItem {
   sellerOrderId: string;
   code: string;
   storeId: string;
@@ -60,8 +72,12 @@ export interface OrderCreatedEvent {
   orderId: string;
   orderCode: string;
   customerId: string;
+  /** Đơn trả online: người bán chỉ được báo sau khi khách trả tiền xong. */
+  awaitingPayment: boolean;
   sellerOrders: OrderCreatedSellerOrderItem[];
 }
+
+export type OrderActor = 'CUSTOMER' | 'SELLER' | 'ADMIN';
 
 export interface SellerOrderStatusChangedEvent {
   orderId: string;
@@ -71,6 +87,9 @@ export interface SellerOrderStatusChangedEvent {
   storeName?: string;
   status: string;
   reason?: string | null;
+  changedBy: OrderActor;
+  /** `null` khi đơn chưa trả tiền: người bán chưa từng được báo có đơn này. */
+  sellerUserId: string | null;
 }
 
 export interface PaymentSucceededEvent {
@@ -99,6 +118,12 @@ export interface PaymentExpiredEvent {
   orderId: string;
   orderCode: string;
   customerId: string;
+}
+
+/** Đơn đã trả tiền online bị hủy một phần hoặc toàn bộ, Admin phải hoàn tiền. */
+export interface PaymentRefundRequiredEvent {
+  orderId: string;
+  orderCode: string;
 }
 
 /** Đã hoàn một khoản cho khách; đơn nhiều shop có thể hoàn nhiều lần. */

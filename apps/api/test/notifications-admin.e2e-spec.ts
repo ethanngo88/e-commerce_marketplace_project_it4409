@@ -335,7 +335,7 @@ describe('Notifications (T-21) & Admin (T-22) API (e2e)', () => {
         code: 'ORD-001-1',
         orderId: 'ord-1',
         status: SellerOrderStatus.PENDING,
-        store: { name: 'Shop A' },
+        store: { name: 'Shop A', seller: { userId: 'seller-user-1' } },
         items: [{ variantId: 'var-1', quantity: 1 }],
         order: {
           id: 'ord-1',

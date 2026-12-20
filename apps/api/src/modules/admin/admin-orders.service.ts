@@ -215,10 +215,14 @@ export class AdminOrdersService {
     sellerOrderId: string,
     dto: AdminCancelSellerOrderDto,
   ): Promise<AdminSellerOrderDto> {
-    await this.transitions.run({ id: sellerOrderId }, (sellerOrder) => {
-      assertCancellableByStaff(sellerOrder);
-      return { status: SellerOrderStatus.CANCELLED, reason: dto.reason };
-    });
+    await this.transitions.run(
+      { id: sellerOrderId },
+      'ADMIN',
+      (sellerOrder) => {
+        assertCancellableByStaff(sellerOrder);
+        return { status: SellerOrderStatus.CANCELLED, reason: dto.reason };
+      },
+    );
     return this.getSellerOrder(sellerOrderId);
   }
 
@@ -226,7 +230,7 @@ export class AdminOrdersService {
   async completeSellerOrder(
     sellerOrderId: string,
   ): Promise<AdminSellerOrderDto> {
-    await this.transitions.run({ id: sellerOrderId }, ({ status }) => {
+    await this.transitions.run({ id: sellerOrderId }, 'ADMIN', ({ status }) => {
       if (status !== SellerOrderStatus.DELIVERED) {
         throw invalidTransition(
           `Chỉ có thể hoàn tất kiện hàng đang ở trạng thái "Đã giao" (hiện tại: ${statusLabel(status)})`,

@@ -158,10 +158,10 @@ Mức ưu tiên: **M** = MVP, **E** = mở rộng.
 | FR-ADMIN-02 | Doanh thu theo ngày trong khoảng thời gian chọn. | M |
 | FR-ADMIN-03 | Xem toàn bộ đơn hàng, lọc theo trạng thái; can thiệp hủy đơn. | M |
 | FR-ADMIN-04 | Danh sách seller chờ duyệt. | M |
-| FR-NOTI-01 | Tạo thông báo in-app khi: seller được duyệt/từ chối, có đơn mới (cho Seller), đơn đổi trạng thái (cho Customer), thanh toán thành công/thất bại. | M |
+| FR-NOTI-01 | Tạo thông báo in-app khi: seller được duyệt/từ chối; có đơn mới, đơn bị khách hoặc Admin hủy, đơn hoàn tất (cho Seller); đơn đổi trạng thái, thanh toán thành công/thất bại (cho Customer); có hồ sơ người bán chờ duyệt, có khoản cần hoàn (cho Admin). | M |
 | FR-NOTI-02 | Người dùng xem danh sách thông báo, số chưa đọc, đánh dấu đã đọc. | M |
 | FR-NOTI-03 | Gửi email cho các sự kiện quan trọng. | E |
-| FR-NOTI-04 | Bấm vào thông báo thì mở đúng trang liên quan: đơn hàng và kiện hàng của khách, đơn cần xử lý của Seller, hồ sơ người bán, sản phẩm mới. | M |
+| FR-NOTI-04 | Bấm vào thông báo thì mở đúng trang liên quan: đơn hàng và kiện hàng của khách, kiện hàng của Seller, hồ sơ chờ duyệt và giao dịch cần hoàn của Admin, sản phẩm mới. | M |
 
 ### 2.11 Mã giảm giá, theo dõi cửa hàng, chat (FR-VOUCHER, FR-FOLLOW, FR-CHAT)
 

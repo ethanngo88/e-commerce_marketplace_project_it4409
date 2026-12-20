@@ -2,6 +2,8 @@
 
 Nền tảng thương mại điện tử nhiều người bán, lấy cảm hứng từ Amazon. Đồ án học phần IT4409 – Công nghệ Web và dịch vụ trực tuyến, nhóm 4 thành viên.
 
+**Bản demo:** <https://ecommerce4409.xyz> (gói miễn phí của Render, lần mở đầu tiên phải chờ dịch vụ thức dậy).
+
 **Trạng thái:** Phase 1–3 (phân tích, thiết kế, khởi tạo monorepo, Prisma 20 bảng, seed data, Docker Compose và CI) đã hoàn tất; dự án đang ở **Phase 4 – Core Development** (xem [Project Overview](docs/01_Project_Overview.md), mục 6).
 
 ## Công nghệ

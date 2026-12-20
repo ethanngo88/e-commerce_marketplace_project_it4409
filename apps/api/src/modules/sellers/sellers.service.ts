@@ -3,6 +3,10 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Role } from '../../common/auth/auth-user';
 import { AppException, ErrorCode } from '../../common/errors/error-codes';
 import {
+  DomainEvent,
+  SellerSubmittedEvent,
+} from '../../common/events/domain-events';
+import {
   DEFAULT_RANGE_DAYS,
   resolveDateRange,
 } from '../../common/utils/date-range';
@@ -99,7 +103,7 @@ export class SellersService {
 
     for (let attempt = 0; attempt < MAX_SLUG_ATTEMPTS; attempt++) {
       try {
-        return await this.prisma.$transaction(async (tx) => {
+        const created = await this.prisma.$transaction(async (tx) => {
           const seller = await tx.seller.create({
             data: {
               userId,
@@ -123,6 +127,8 @@ export class SellersService {
 
           return { seller, store };
         });
+        this.emitSubmitted(created, false);
+        return created;
       } catch (error) {
         if (!isUniqueViolation(error)) {
           throw error;
@@ -193,7 +199,7 @@ export class SellersService {
     const reopenToPending = existing.status === SellerStatus.REJECTED;
     const storeId = existing.store.id;
 
-    return this.prisma.$transaction(async (tx) => {
+    const updated = await this.prisma.$transaction(async (tx) => {
       const seller = await tx.seller.update({
         where: { id: existing.id },
         data: {
@@ -222,6 +228,21 @@ export class SellersService {
 
       return { seller, store };
     });
+    if (reopenToPending) {
+      this.emitSubmitted(updated, true);
+    }
+    return updated;
+  }
+
+  private emitSubmitted(
+    { seller, store }: SellerWithStoreDto,
+    resubmitted: boolean,
+  ): void {
+    this.events.emit(DomainEvent.SELLER_SUBMITTED, {
+      sellerId: seller.id,
+      storeName: store.name,
+      resubmitted,
+    } satisfies SellerSubmittedEvent);
   }
 
   /**
@@ -305,12 +326,12 @@ export class SellersService {
       existing.status === SellerStatus.PENDING &&
       targetStatus === SellerStatus.APPROVED
     ) {
-      this.events.emit('seller.approved', {
+      this.events.emit(DomainEvent.SELLER_APPROVED, {
         sellerId: updated.id,
         userId: updated.userId,
       });
     } else if (targetStatus === SellerStatus.REJECTED) {
-      this.events.emit('seller.rejected', {
+      this.events.emit(DomainEvent.SELLER_REJECTED, {
         sellerId: updated.id,
         userId: updated.userId,
         reason: updated.rejectionReason,
