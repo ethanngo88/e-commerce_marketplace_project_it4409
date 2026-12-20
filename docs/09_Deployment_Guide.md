@@ -1,6 +1,14 @@
 # 09 – Deployment Guide
 
-> **Trạng thái:** repo hiện chỉ có tài liệu và cấu trúc thư mục, chưa có code. Mục 1 đã được kiểm tra với phiên bản công cụ tại ngày 10/11/2026. Từ mục 2 trở đi là kế hoạch; tên file và lệnh cụ thể được cập nhật khi các task khởi tạo (T-06, T-07, T-08) và triển khai (T-34) hoàn thành.
+> **Trạng thái (20/12/2026):** mục 1–5 đã chạy thật. Bản Compose production (mục 6.3) đã build và khởi động trên GitHub Actions, chưa triển khai lên máy chủ công khai.
+>
+> Có ba file Compose, chọn theo việc cần làm:
+>
+> | File | Database | Dùng khi |
+> |------|----------|----------|
+> | `docker-compose.yml` | PostgreSQL trong Docker | Phát triển, chạy E2E |
+> | `docker-compose.supabase.yml` | Supabase | Chạy thử bản production trên localhost trước khi triển khai (mục 5.2) |
+> | `docker-compose.prod.yml` | PostgreSQL trong Docker | Triển khai trên VPS (mục 6) |
 
 ## 1. Yêu cầu phần mềm
 
@@ -205,9 +213,35 @@ npm run start:dev
 Lưu ý:
 
 - Khi `.env` trỏ tới Supabase, **không chạy** `prisma migrate reset` hay `prisma migrate dev`: `reset` xóa toàn bộ dữ liệu trên Supabase.
-- Container `api` trong `docker-compose.yml` luôn dùng PostgreSQL của Docker, không đọc `DATABASE_URL` trong `.env`. Muốn dùng Supabase thì chạy API trực tiếp bằng Node.js như trên.
+- Container `api` trong `docker-compose.yml` luôn dùng PostgreSQL của Docker, không đọc `DATABASE_URL` trong `.env`. Muốn chạy Docker với Supabase thì dùng file ở mục 5.2.
 - Nên chọn khu vực gần Việt Nam (ví dụ Singapore). Đặt một đơn gửi khoảng 25 câu lệnh lần lượt, nên mỗi 100ms độ trễ làm bước đặt hàng chậm thêm khoảng 2,5 giây.
 - Mọi bảng đã bật RLS (doc 04 mục 6.4). Bảng mới phải tự bật RLS trong migration.
+
+### 5.2 Chạy bản production bằng Docker với database Supabase
+
+`docker-compose.supabase.yml` dựng ba container `redis`, `api`, `web` từ đúng các Dockerfile dùng để triển khai. API lấy `DATABASE_URL`, khóa JWT, VNPay và Cloudinary trong `apps/api/.env`.
+
+Chuẩn bị: `apps/api/.env` đã điền như mục 5.1, kèm `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET` (bản production không khởi động nếu thiếu hai khóa này). Dừng các tiến trình đang chiếm cổng 3000 và 4000, kể cả container của `docker-compose.yml` (`docker compose down`).
+
+```bash
+# Ở thư mục gốc repo
+docker compose -f docker-compose.supabase.yml up -d --build --wait
+
+curl http://localhost:4000/api/health      # phải có "db":"up"
+```
+
+Mở `http://localhost:3000`. Các lệnh khác:
+
+| Việc | Lệnh (thêm `-f docker-compose.supabase.yml` sau `docker compose`) |
+|------|------|
+| Xem log | `logs -f api web` |
+| Áp dụng migration mới lên Supabase | `run --rm migrate` |
+| Dừng | `down` |
+
+- Mọi thao tác ghi thẳng vào Supabase: đơn đặt thử, tài khoản tạo thử đều là dữ liệu thật ở đó.
+- Migration không tự chạy, để việc bật container không âm thầm đổi schema của database dùng chung.
+- `NODE_ENV=production` nên Swagger tắt. Cookie refresh có thuộc tính `Secure`; Chrome, Edge và Firefox vẫn nhận cookie này trên `http://localhost`, Safari thì không.
+- Cổng chỉ mở cho chính máy đó (`127.0.0.1`), máy khác trong mạng không truy cập được.
 
 ## 6. Triển khai production
 
@@ -216,7 +250,7 @@ Lưu ý:
 | Phương án | Ưu điểm | Nhược điểm |
 |-----------|---------|------------|
 | **A. Một VPS chạy Docker Compose** (đề xuất) | Giống hệt môi trường local; học được quy trình triển khai thực tế; có IP công khai cho IPN | Cần thuê VPS (khoảng 2 vCPU, 2–4GB RAM); tự quản lý |
-| **B. Dịch vụ managed miễn phí** (frontend trên Vercel, backend trên Render hoặc Railway, PostgreSQL trên Neon hoặc Supabase, Redis trên Upstash) | Không tốn phí, không quản lý server | Gói miễn phí hay ngủ khi không dùng nên demo có thể chậm; cấu hình phân tán ở nhiều nơi; frontend và backend khác domain nên cookie refresh phải đặt `SameSite=None; Secure` |
+| **B. Dịch vụ managed miễn phí** (frontend trên Vercel, backend trên Render hoặc Railway, PostgreSQL trên Neon hoặc Supabase, Redis trên Upstash) | Không tốn phí, không quản lý server | Gói miễn phí hay ngủ khi không dùng nên demo có thể chậm; cấu hình phân tán ở nhiều nơi; frontend và backend khác domain nên cookie refresh (`SameSite=Lax`) không được gửi: phải cho Vercel chuyển tiếp `/api/*` sang backend để cả hai cùng domain. Backend không đặt trên Vercel được vì cần tiến trình chạy liên tục để hủy đơn quá hạn thanh toán |
 
 Đề xuất phương án A nếu nhóm có VPS hoặc tín dụng sinh viên; nếu không thì dùng phương án B. Các bước dưới đây theo phương án A.
 

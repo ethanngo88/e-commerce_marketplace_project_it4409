@@ -44,6 +44,19 @@ Ca chưa chạy là tải ảnh lên Cloudinary thật trong E2E-03. Phần xử
 
 **Thanh toán trên sandbox VNPay thật** (chạy tay ngày 19/12 ở commit `20e8934`, thẻ thử NCB; mã nguồn phần thanh toán không đổi từ đó): thanh toán thành công và đơn chuyển sang Đang xử lý; sửa URL trả về bị từ chối vì sai chữ ký; tải lại trang kết quả không ghi nhận hai lần; Customer không gọi được API hoàn tiền; hoàn tiền thủ công cập nhật đúng trạng thái và gửi thông báo. Hoàn tiền qua API **chưa xác nhận được**: API `merchant_webapi` của sandbox trả lỗi 99 cho mọi yêu cầu, kể cả truy vấn giao dịch.
 
+### 1.1 Thử theo vai trò ngày 20/12/2026
+
+Trình duyệt Chromium đi hết các trang và thao tác của từng vai trò trên bản production (`NODE_ENV=production`), dữ liệu seed mới. Cloudinary và cổng VNPay là bản giả lập ở máy local.
+
+| Vai trò | Nội dung | Số bước |
+|---------|----------|---------|
+| Khách chưa đăng nhập | Trang chủ, banner, tìm, lọc, sắp xếp, phân trang, chi tiết, cửa hàng, trang cần đăng nhập, 404 | 27 |
+| Người mua | Đăng ký, hồ sơ, ảnh đại diện, mật khẩu, địa chỉ, giỏ hàng, mã giảm giá, COD, VNPay (thành công, thất bại, trả lại, hủy), hủy kiện, nhận hàng, đánh giá, theo dõi, chat, thông báo | 46 |
+| Người bán | Đăng ký bán, bị từ chối rồi gửi lại, sản phẩm, ảnh, biến thể, tồn kho, đơn hàng, mã giảm giá, cửa hàng, thống kê | 32 |
+| Admin | 13 trang quản trị, khóa tài khoản, duyệt và tạm ngưng người bán, danh mục, cấm sản phẩm, hủy đơn, hoàn tiền, ẩn đánh giá, banner, thông báo, CSV, nhật ký | 30 |
+
+Đợt này tìm thấy 7 lỗi (BUG-010 đến BUG-016, mục 4). Sau khi sửa, cả 135 bước chạy lại đều đạt. Test tự động tăng lên 501 unit (46 file) và 175 integration.
+
 ## 2. Kiểm thử hiệu năng và chịu tải
 
 **Môi trường.** Một máy ảo 2 vCPU (Xeon 2,3 GHz), 8 GB RAM chạy tất cả: PostgreSQL 16, Redis 7, một tiến trình API (bản production, Node.js 26) và máy sinh tải. Vì máy sinh tải giành CPU với hệ thống, kết quả thấp hơn khi chạy tách máy. Chưa đo trên Internet nên không có độ trễ mạng.
@@ -157,6 +170,13 @@ axe quét 37 trang ở hai khổ màn hình theo WCAG 2.2 mức A và AA. Trư�
 | BUG-007 | Log không có mã request, khác với mô tả ở doc 09 (NFR-14) | Thấp | Đối chiếu tài liệu với mã nguồn | Đã sửa, `feat(api)` |
 | BUG-008 | Không seed được dữ liệu ở production; chưa có file Compose production dù doc 09 hướng dẫn dùng | Trung bình | Đối chiếu tài liệu với mã nguồn | Đã sửa, `feat(deploy)` |
 | BUG-009 | API hoàn tiền và truy vấn của sandbox VNPay trả lỗi 99 | Trung bình | Thử trên sandbox | Chưa xử lý được, lỗi phía VNPay; có đường hoàn thủ công |
+| BUG-010 | Đơn COD có một kiện bị hủy: khi kiện còn lại giao xong, khách thấy "Đang chờ hoàn", Admin thấy "Cần hoàn" số tiền của kiện đã hủy, dù khách chưa trả tiền kiện đó | Cao | Thử theo vai trò | Đã sửa, `fix(payments)` |
+| BUG-011 | Kho còn ít hơn số trong giỏ thì nút giảm số lượng luôn báo lỗi, khách chỉ còn cách xóa sản phẩm | Trung bình | Thử theo vai trò | Đã sửa, `fix(web)` |
+| BUG-012 | Tìm "ao" ra "Sách giao tiếp", "Bộ dao" trước cả áo | Trung bình | Thử theo vai trò | Đã sửa, `fix(search)` |
+| BUG-013 | Admin và Seller gõ không dấu thì không tìm thấy sản phẩm, người dùng, cửa hàng | Trung bình | Thử theo vai trò | Đã sửa, `fix(search)` |
+| BUG-014 | Số liệu tổng quan của Admin chậm tới 5 phút, hồ sơ người bán mới không hiện | Thấp | Thử theo vai trò | Đã sửa, còn 30 giây |
+| BUG-015 | Kiện hàng và thanh toán đang chờ đều ghi "Chờ duyệt"; nhiều chỗ lộ mã tiếng Anh như PENDING, HIDDEN | Thấp | Thử theo vai trò | Đã sửa, `fix(web)` |
+| BUG-016 | Bộ lọc đơn hàng và thông báo không bấm được bằng bàn phím; nút chọn sao khi sửa đánh giá không có tên; lỗi mã giảm giá cũ không mất khi chọn mã khác | Thấp | Thử theo vai trò | Đã sửa, `fix(web)` |
 
 ## 5. Triển khai và sao lưu
 
