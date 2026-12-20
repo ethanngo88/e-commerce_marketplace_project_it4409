@@ -369,6 +369,8 @@ Prisma không tự đảo ngược migration. Nếu phiên bản mới đã thay
 
 ### 6.6 Triển khai lên Render
 
+Bản demo chạy tại <https://ecommerce4409.xyz> từ ngày 20/12/2026. Các bước dưới đây dùng để dựng lại từ đầu hoặc chuyển sang tài khoản Render khác.
+
 ```mermaid
 flowchart LR
     U["Trình duyệt"] -- "HTTPS" --> W["web (Render)"]
@@ -401,7 +403,7 @@ flowchart LR
 
 `JWT_ACCESS_SECRET` và `PROXY_SHARED_SECRET` do Render sinh ngẫu nhiên, không phải điền.
 
-4. Bấm **Deploy Blueprint** và chờ hai dịch vụ build xong.
+4. Bấm **Deploy Blueprint** và chờ hai dịch vụ build xong (lần đầu khoảng 2 phút).
 5. Mở từng dịch vụ và xem địa chỉ ở đầu trang. Nếu API khác `https://it4409-marketplace-api.onrender.com` (tên đã có người dùng) thì sửa `API_PROXY_TARGET` trong `render.yaml`; web khác `https://it4409-marketplace-web.onrender.com` thì sửa `CORS_ORIGIN`.
 
 **Trỏ tên miền** (quản lý ở Mắt Bão)
@@ -411,7 +413,7 @@ flowchart LR
 | `A` | `@` | `216.24.57.1` |
 | `CNAME` | `www` | `it4409-marketplace-web.onrender.com` |
 
-Xóa các bản ghi `A`, `AAAA`, `CNAME` cũ của `@` và `www`, kể cả bản ghi trang chờ của nhà đăng ký. Sau đó mở dịch vụ web trên Render, mục **Settings > Custom Domains**, bấm **Verify**. Render tự cấp chứng chỉ HTTPS và chuyển `www` về tên miền chính. Trong lúc chờ DNS, địa chỉ `https://it4409-marketplace-web.onrender.com` vẫn dùng được.
+Xóa các bản ghi `A`, `AAAA`, `CNAME` cũ của `@` và `www`, kể cả bản ghi trang chờ của nhà đăng ký. Sau đó mở dịch vụ web trên Render, mục **Settings > Custom Domains**, bấm **Verify**. Render tự cấp chứng chỉ HTTPS trong vài phút và chuyển `www` về tên miền chính. Trong lúc chờ DNS, địa chỉ `https://it4409-marketplace-web.onrender.com` vẫn dùng được.
 
 **Kiểm tra**
 
