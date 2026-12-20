@@ -4,14 +4,15 @@ import {
   apiLogin,
   loginViaUi,
   mainContent,
+  openNotification,
   placeCodOrder,
   uniqueSuffix,
 } from '../support/helpers';
 
 /**
  * E2E-04 – Xử lý đơn và đánh giá:
- * Seller xác nhận → giao → đã giao → Customer xác nhận nhận hàng → viết review
- * → review hiển thị ở trang sản phẩm.
+ * Seller mở đơn từ thông báo → xác nhận → giao → đã giao → Customer mở đơn từ thông báo
+ * → xác nhận nhận hàng → viết review → review hiển thị ở trang sản phẩm.
  * Đơn COD được tạo sẵn qua API (customer@example.com mua "Tai nghe nhét tai có dây"
  * của Bình Minh Tech) để kịch bản bắt đầu đúng từ bước của seller.
  */
@@ -28,9 +29,13 @@ test('E2E-04: seller fulfils an order, customer confirms and reviews it', async 
   // Seller (seller2) xử lý đơn trong Seller Center.
   const sellerContext = await browser.newContext();
   const seller = await sellerContext.newPage();
-  await loginViaUi(seller, SEED.seller2, env.userPassword, '/seller/orders');
-  await expect(seller).toHaveURL(/\/seller\/orders/);
+  await loginViaUi(seller, SEED.seller2, env.userPassword, '/seller');
   const code = order.sellerOrderCode;
+  await openNotification(seller, `Bạn có đơn hàng mới #${code}`);
+  await expect(seller).toHaveURL(new RegExp(`/seller/orders/${order.sellerOrderId}$`));
+  await expect(seller.getByRole('main')).toContainText(code);
+
+  await seller.goto('/seller/orders');
   for (const action of ['confirm', 'ship', 'deliver']) {
     const button = seller.getByTestId(`${action}-order-${code}`);
     await expect(button).toBeVisible();
@@ -42,8 +47,12 @@ test('E2E-04: seller fulfils an order, customer confirms and reviews it', async 
   // Customer xác nhận đã nhận và viết review.
   const customerContext = await browser.newContext();
   const customer = await customerContext.newPage();
-  await loginViaUi(customer, SEED.customer, env.userPassword, `/orders/${order.orderId}`);
-  await expect(customer).toHaveURL(new RegExp(`/orders/${order.orderId}$`));
+  await loginViaUi(customer, SEED.customer, env.userPassword);
+  await openNotification(customer, `Cập nhật đơn hàng #${code}`);
+  await expect(customer).toHaveURL(
+    new RegExp(`/orders/${order.orderId}#kien-${order.sellerOrderId}$`),
+  );
+  await expect(customer.getByTestId(`seller-order-card-${code}`)).toBeInViewport();
 
   await customer.getByTestId(`confirm-received-${order.sellerOrderId}`).click();
   await expect(
