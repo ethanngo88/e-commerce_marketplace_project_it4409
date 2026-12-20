@@ -1,12 +1,19 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ProductsCatalog } from "@/components/shop/products-catalog";
+import {
+  PrefetchedProductsCatalog,
+  type PageSearchParams,
+} from "@/components/shop/prefetched-products-catalog";
 
 export const metadata: Metadata = {
   title: "Sản phẩm",
 };
 
-export default function ProductsPage() {
+export default function ProductsPage({
+  searchParams,
+}: {
+  searchParams: PageSearchParams;
+}) {
   return (
     <div className="space-y-6">
       <div className="space-y-1">
@@ -18,7 +25,7 @@ export default function ProductsPage() {
 
       <Suspense
         fallback={
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
+          <div className="grid min-h-screen grid-cols-2 gap-4 md:grid-cols-3">
             {Array.from({ length: 6 }, (_, i) => (
               <div
                 key={i}
@@ -28,7 +35,7 @@ export default function ProductsPage() {
           </div>
         }
       >
-        <ProductsCatalog />
+        <PrefetchedProductsCatalog searchParams={searchParams} />
       </Suspense>
     </div>
   );

@@ -1,6 +1,14 @@
 # 09 – Deployment Guide
 
-> **Trạng thái:** repo hiện chỉ có tài liệu và cấu trúc thư mục, chưa có code. Mục 1 đã được kiểm tra với phiên bản công cụ tại ngày 10/11/2026. Từ mục 2 trở đi là kế hoạch; tên file và lệnh cụ thể được cập nhật khi các task khởi tạo (T-06, T-07, T-08) và triển khai (T-34) hoàn thành.
+> **Trạng thái (20/12/2026):** mục 1–5 đã chạy thật. Bản Compose production (mục 6.3) đã build và khởi động trên GitHub Actions, chưa triển khai lên máy chủ công khai.
+>
+> Có ba file Compose, chọn theo việc cần làm:
+>
+> | File | Database | Dùng khi |
+> |------|----------|----------|
+> | `docker-compose.yml` | PostgreSQL trong Docker | Phát triển, chạy E2E |
+> | `docker-compose.supabase.yml` | Supabase | Chạy thử bản production trên localhost trước khi triển khai (mục 5.2) |
+> | `docker-compose.prod.yml` | PostgreSQL trong Docker | Triển khai trên VPS (mục 6) |
 
 ## 1. Yêu cầu phần mềm
 
@@ -84,9 +92,9 @@ Mỗi ứng dụng có file mẫu riêng liệt kê đủ tên biến với giá
 | `CLOUDINARY_API_SECRET` | api | | – |
 | `VNPAY_TMN_CODE` | api | Mã website do VNPay sandbox cấp | – |
 | `VNPAY_HASH_SECRET` | api | Khóa ký của VNPay | – |
-| `VNPAY_PAYMENT_URL` | api | URL cổng thanh toán | `https://sandbox.vnpayment.vn/paymentv2/vpcpay.html` |
+| `VNPAY_PAYMENT_URL` | api | URL cổng thanh toán | `https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html` |
 | `VNPAY_RETURN_URL` | api | Trang kết quả ở frontend | `http://localhost:3000/checkout/result` |
-| `VNPAY_API_URL` | api | API querydr để đối soát giao dịch khi IPN chưa tới. Chỉ dùng khi đã có `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET` | `https://sandbox.vnpayment.vn/merchant_webapi/api/transaction` |
+| `VNPAY_API_URL` | api | API đối soát (querydr) và hoàn tiền (refund), phải cùng môi trường với `VNPAY_PAYMENT_URL`. Chỉ dùng khi đã có `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET` | `https://sandbox.vnpaytest.vn/merchant_webapi/api/transaction` |
 | `PAYMENT_EXPIRES_MINUTES` | api | Hạn thanh toán online | `15` |
 | `SHIPPING_FEE_PER_SELLER_ORDER` | api | Phí vận chuyển cố định (VND) | `30000` |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | api (seed) | Tài khoản Admin ban đầu. Mật khẩu 8–72 ký tự, có chữ và số | `admin@example.com` |
@@ -150,7 +158,18 @@ docker compose up --build
 
 Container `api` cần file `apps/api/.env` với `JWT_ACCESS_SECRET` hợp lệ (tạo từ `.env.example` như bước 3 ở trên); thiếu biến này thì container dừng ngay khi khởi động.
 
-**Thử thanh toán VNPay ở local.** IPN là lời gọi từ máy chủ VNPay tới backend nên `localhost` không nhận được. Có hai cách: dùng công cụ tunnel (ví dụ ngrok hoặc Cloudflare Tunnel) để có URL công khai tạm thời và khai báo URL đó làm IPN URL trong trang quản trị VNPay sandbox; hoặc kiểm thử luồng IPN bằng integration test và chỉ thử VNPay thật trên môi trường đã triển khai.
+### 4.1 Thử thanh toán và hoàn tiền VNPay ở local
+
+1. Đăng ký tài khoản sandbox tại <https://sandbox.vnpayment.vn/devreg>, rồi điền `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET` trong email vào `apps/api/.env`. Không commit hai giá trị này.
+2. `VNPAY_PAYMENT_URL` phải đúng như `vnp_Url` trong email, và `VNPAY_API_URL` cùng tên miền với nó. Khóa cũ dùng `sandbox.vnpayment.vn`, khóa mới dùng `sandbox.vnpaytest.vn`.
+3. Khởi động lại API, đặt một đơn chọn VNPay, chọn ngân hàng NCB và nhập thẻ test trong email.
+4. Để thử hoàn tiền: hủy đơn (hoặc một kiện), đăng nhập Admin, vào **Thanh toán**, bấm **Hoàn tiền** → **Hoàn qua VNPay**.
+
+IPN là lời gọi từ máy chủ VNPay tới backend nên `localhost` không nhận được. Không cần IPN vẫn thử được: lúc khách quay về, backend tự hỏi VNPay bằng querydr, và nếu không hỏi được thì ghi nhận theo URL return đã ký.
+
+**Lỗi đã biết của sandbox (kiểm tra ngày 19/12/2026):** API `merchant_webapi/api/transaction` trả mã `99 Unexpected error`, không có chữ ký, cho mọi yêu cầu querydr và refund. Vì vậy **Hoàn qua VNPay** sẽ báo chưa rõ kết quả; đợi 30 giây, bấm **Kết luận** → **Chưa hoàn**, rồi **Đã hoàn thủ công**. Cần hỏi `kythuatctt@vnpay.vn` trước khi dựa vào hai API này. Đừng dùng chung cổng 4000 với container `marketplace_api`: chạy `docker stop marketplace_api marketplace_web` trước khi chạy API và web bằng `npm`. Muốn thử chính IPN thì dùng tunnel (ngrok, Cloudflare Tunnel) và khai báo URL công khai làm IPN URL trong trang quản trị VNPay sandbox.
+
+Integration test không đọc `.env`, nên khóa thật trong máy không ảnh hưởng tới test.
 
 ## 5. Làm việc với database
 
@@ -173,6 +192,57 @@ Các lệnh chạy trong thư mục `apps/api`.
 - Không chạy `migrate dev` hay `migrate reset` trên database production.
 - Không sửa file migration đã merge; muốn thay đổi thì tạo migration mới.
 
+### 5.1 Dùng database trên Supabase
+
+Backend vẫn truy cập qua Prisma; chỉ cần đổi `DATABASE_URL`. Project URL, publishable key và secret key của Supabase dành cho Data API nên ứng dụng không dùng tới, và không key nào trong số đó tạo được bảng.
+
+1. Trên Supabase Dashboard, bấm **Connect** và sao chép chuỗi **Session pooler** (cổng `5432`). Không dùng Transaction pooler (cổng `6543`) vì Prisma Migrate không chạy qua đó được.
+2. Trong `apps/api/.env`, đặt `DATABASE_URL` bằng chuỗi đó, thay mật khẩu database và thêm `?uselibpqcompat=true&sslmode=require` vào cuối để kết nối được mã hóa. Ký tự đặc biệt trong mật khẩu phải được mã hóa URL (ví dụ `@` thành `%40`).
+3. Đặt `SEED_ADMIN_PASSWORD` và `SEED_USER_PASSWORD` thành mật khẩu riêng, không dùng giá trị trong `.env.example` vì file đó công khai.
+4. Chạy:
+
+```bash
+cd apps/api
+npx prisma migrate deploy
+npx prisma db seed
+npm run start:dev
+```
+
+5. Mở `http://localhost:4000/api/health`, kết quả phải có `"db": "up"`.
+
+Lưu ý:
+
+- Khi `.env` trỏ tới Supabase, **không chạy** `prisma migrate reset` hay `prisma migrate dev`: `reset` xóa toàn bộ dữ liệu trên Supabase.
+- Container `api` trong `docker-compose.yml` luôn dùng PostgreSQL của Docker, không đọc `DATABASE_URL` trong `.env`. Muốn chạy Docker với Supabase thì dùng file ở mục 5.2.
+- Nên chọn khu vực gần Việt Nam (ví dụ Singapore). Đặt một đơn gửi khoảng 25 câu lệnh lần lượt, nên mỗi 100ms độ trễ làm bước đặt hàng chậm thêm khoảng 2,5 giây.
+- Mọi bảng đã bật RLS (doc 04 mục 6.4). Bảng mới phải tự bật RLS trong migration.
+
+### 5.2 Chạy bản production bằng Docker với database Supabase
+
+`docker-compose.supabase.yml` dựng ba container `redis`, `api`, `web` từ đúng các Dockerfile dùng để triển khai. API lấy `DATABASE_URL`, khóa JWT, VNPay và Cloudinary trong `apps/api/.env`.
+
+Chuẩn bị: `apps/api/.env` đã điền như mục 5.1, kèm `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET` (bản production không khởi động nếu thiếu hai khóa này). Dừng các tiến trình đang chiếm cổng 3000 và 4000, kể cả container của `docker-compose.yml` (`docker compose down`).
+
+```bash
+# Ở thư mục gốc repo
+docker compose -f docker-compose.supabase.yml up -d --build --wait
+
+curl http://localhost:4000/api/health      # phải có "db":"up"
+```
+
+Mở `http://localhost:3000`. Các lệnh khác:
+
+| Việc | Lệnh (thêm `-f docker-compose.supabase.yml` sau `docker compose`) |
+|------|------|
+| Xem log | `logs -f api web` |
+| Áp dụng migration mới lên Supabase | `run --rm migrate` |
+| Dừng | `down` |
+
+- Mọi thao tác ghi thẳng vào Supabase: đơn đặt thử, tài khoản tạo thử đều là dữ liệu thật ở đó.
+- Migration không tự chạy, để việc bật container không âm thầm đổi schema của database dùng chung.
+- `NODE_ENV=production` nên Swagger tắt. Cookie refresh có thuộc tính `Secure`; Chrome, Edge và Firefox vẫn nhận cookie này trên `http://localhost`, Safari thì không.
+- Cổng chỉ mở cho chính máy đó (`127.0.0.1`), máy khác trong mạng không truy cập được.
+
 ## 6. Triển khai production
 
 ### 6.1 Lựa chọn hạ tầng
@@ -180,7 +250,7 @@ Các lệnh chạy trong thư mục `apps/api`.
 | Phương án | Ưu điểm | Nhược điểm |
 |-----------|---------|------------|
 | **A. Một VPS chạy Docker Compose** (đề xuất) | Giống hệt môi trường local; học được quy trình triển khai thực tế; có IP công khai cho IPN | Cần thuê VPS (khoảng 2 vCPU, 2–4GB RAM); tự quản lý |
-| **B. Dịch vụ managed miễn phí** (frontend trên Vercel, backend trên Render hoặc Railway, PostgreSQL trên Neon hoặc Supabase, Redis trên Upstash) | Không tốn phí, không quản lý server | Gói miễn phí hay ngủ khi không dùng nên demo có thể chậm; cấu hình phân tán ở nhiều nơi; frontend và backend khác domain nên cookie refresh phải đặt `SameSite=None; Secure` |
+| **B. Dịch vụ managed miễn phí** (frontend trên Vercel, backend trên Render hoặc Railway, PostgreSQL trên Neon hoặc Supabase, Redis trên Upstash) | Không tốn phí, không quản lý server | Gói miễn phí hay ngủ khi không dùng nên demo có thể chậm; cấu hình phân tán ở nhiều nơi; frontend và backend khác domain nên cookie refresh (`SameSite=Lax`) không được gửi: phải cho Vercel chuyển tiếp `/api/*` sang backend để cả hai cùng domain. Backend không đặt trên Vercel được vì cần tiến trình chạy liên tục để hủy đơn quá hạn thanh toán |
 
 Đề xuất phương án A nếu nhóm có VPS hoặc tín dụng sinh viên; nếu không thì dùng phương án B. Các bước dưới đây theo phương án A.
 
@@ -193,7 +263,7 @@ Các lệnh chạy trong thư mục `apps/api`.
 | Mật khẩu PostgreSQL | `postgres` | Mật khẩu mạnh; không mở cổng 5432 ra Internet |
 | Cookie refresh token | `secure=false` | `secure=true` |
 | `CORS_ORIGIN` | `http://localhost:3000` | Domain thật |
-| `TRUST_PROXY_HOPS` | `0` | `1` (backend đứng sau Caddy) |
+| `TRUST_PROXY_HOPS` | `0` | `1`: request của trình duyệt qua Caddy, request của Server Components do web gửi kèm IP của khách (`visitorHeaders()`), cả hai đều có đúng một tầng. Để `0` thì mọi trang render trên server bị tính chung một IP và chạm rate limit |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:4000/api` | `https://<domain>/api`; phải đặt trước khi build frontend |
 | `NEXT_PUBLIC_SITE_URL` | `http://localhost:3000` | `https://<domain>`; phải đặt trước khi build frontend vì `robots.txt` được sinh lúc build |
 | Swagger | Bật | Tắt hoặc đặt sau xác thực |
@@ -203,6 +273,33 @@ Các lệnh chạy trong thư mục `apps/api`.
 
 ### 6.3 Các bước triển khai lần đầu
 
+Các file dùng cho production:
+
+| File | Nội dung |
+|------|----------|
+| `docker-compose.prod.yml` | 6 service: `caddy`, `postgres`, `redis`, `migrate`, `api`, `web`, và `seed` chạy tay |
+| `deploy/Caddyfile` | HTTPS tự động; `/api/*` đi tới API, còn lại đi tới web, cùng một domain |
+| `deploy/.env.example` | Mẫu biến môi trường production |
+| `deploy/backup-db.sh`, `deploy/restore-db.sh` | Sao lưu và khôi phục (mục 7.2) |
+
+```mermaid
+flowchart LR
+    U["Trình duyệt"] -- "HTTPS 443" --> C["Caddy"]
+    V["VNPay (IPN)"] -- "HTTPS 443" --> C
+    subgraph VPS["VPS – mạng nội bộ Docker"]
+        C -- "/api/*" --> A["api :4000"]
+        C -- "còn lại" --> W["web :3000"]
+        W -- "SSR, kèm IP của khách" --> A
+        A --> P[("postgres :5432")]
+        A --> R[("redis :6379")]
+        M["migrate (chạy rồi thoát)"] --> P
+    end
+    A --> CL["Cloudinary"]
+    A --> VQ["VNPay API"]
+```
+
+Chỉ Caddy mở cổng 80 và 443. PostgreSQL, Redis, API và web không truy cập được từ Internet.
+
 ```bash
 # Trên VPS (Ubuntu), đã cài Docker và trỏ domain về IP của VPS
 
@@ -210,44 +307,41 @@ Các lệnh chạy trong thư mục `apps/api`.
 git clone <repo-url> marketplace && cd marketplace
 git checkout main
 
-# 2. Tạo file .env production (không nằm trong repo)
-nano .env
+# 2. Tạo file .env production (không nằm trong repo) và điền đủ giá trị
+cp deploy/.env.example .env
+nano .env && chmod 600 .env
 
-# 3. Build và khởi động
-docker compose -f docker-compose.prod.yml up -d --build
+# 3. Build và khởi động. Service `migrate` áp dụng migration trước khi API chạy;
+#    thiếu biến bắt buộc thì Compose báo tên biến và dừng.
+docker compose -f docker-compose.prod.yml up -d --build --wait
 
-# 4. Áp dụng migration
-docker compose -f docker-compose.prod.yml exec api npx prisma migrate deploy
+# 4. Tạo role, tài khoản Admin và danh mục (chỉ lần đầu)
+docker compose -f docker-compose.prod.yml run --rm seed
 
-# 5. Seed dữ liệu tối thiểu (chỉ lần đầu)
-docker compose -f docker-compose.prod.yml exec api npx prisma db seed
-
-# 6. Kiểm tra
+# 5. Kiểm tra
 curl https://<domain>/api/health
 ```
-
-Bước 5 **chưa chạy được**: lệnh seed dùng `tsx` (devDependency) và mã nguồn TypeScript, mà image production đã bỏ cả hai. Khi `NODE_ENV=production`, script seed chỉ tạo roles, Admin và danh mục. Cách chạy seed trên production được chốt trong T-34.
 
 Sau đó khai báo IPN URL `https://<domain>/api/payments/vnpay/ipn` trong trang quản trị VNPay sandbox.
 
 ### 6.4 Cập nhật phiên bản
 
 ```bash
+deploy/backup-db.sh                                   # sao lưu trước khi chạy migration mới
 git pull origin main
-docker compose -f docker-compose.prod.yml up -d --build
-docker compose -f docker-compose.prod.yml exec api npx prisma migrate deploy
+docker compose -f docker-compose.prod.yml up -d --build --wait
 ```
 
-Sao lưu database trước mỗi lần có migration (mục 7.2).
+Migration tự chạy. Nếu migration lỗi, `migrate` thoát với mã khác 0 và API bản mới không khởi động.
 
 ### 6.5 Quay lại phiên bản trước
 
 ```bash
 git checkout <tag-phiên-bản-trước>
-docker compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml up -d --build --wait
 ```
 
-Prisma không tự đảo ngược migration. Nếu phiên bản mới đã thay đổi schema theo cách không tương thích với code cũ, cần khôi phục database từ bản sao lưu.
+Prisma không tự đảo ngược migration. Nếu phiên bản mới đã thay đổi schema theo cách không tương thích với code cũ, cần khôi phục database từ bản sao lưu (mục 7.2).
 
 ## 7. Vận hành
 
@@ -257,23 +351,21 @@ Prisma không tự đảo ngược migration. Nếu phiên bản mới đã thay
 |----------|----------|
 | Health check | `GET /api/health`; khai báo `healthcheck` trong Docker Compose để container tự khởi động lại |
 | Kiểm tra từ bên ngoài | Dịch vụ uptime miễn phí (ví dụ UptimeRobot) gọi health check mỗi 5 phút |
-| Log | `docker compose logs -f api`; log dạng JSON có request id, đường dẫn, mã trạng thái, thời gian xử lý |
-| Lỗi | Mọi lỗi 500 được log kèm stack trace ở server, không trả về client |
+| Log | `docker compose -f docker-compose.prod.yml logs -f api`. Mỗi request một dòng JSON: `requestId`, phương thức, đường dẫn, mã trạng thái, thời gian xử lý, `userId`. Không ghi query string, body, token hay email |
+| Truy vết một lỗi | Response nào cũng có header `X-Request-Id`. Lấy mã đó rồi `docker compose -f docker-compose.prod.yml logs api \| grep <mã>` để thấy dòng request và stack trace |
+| Lỗi | Mọi lỗi 500 được log kèm stack trace và `requestId` ở server, không trả về client |
 | Tài nguyên | `docker stats` |
 
 ### 7.2 Sao lưu và khôi phục
 
 ```bash
-# Sao lưu
-docker compose -f docker-compose.prod.yml exec -T postgres \
-  pg_dump -U <user> <db> | gzip > backup_$(date +%F).sql.gz
-
-# Khôi phục
-gunzip -c backup_2026-12-20.sql.gz | \
-  docker compose -f docker-compose.prod.yml exec -T postgres psql -U <user> <db>
+deploy/backup-db.sh                                        # tạo backups/marketplace_<ngày>_<giờ>.dump
+deploy/restore-db.sh backups/marketplace_20261220_020000.dump   # ghi đè toàn bộ dữ liệu, có hỏi lại
 ```
 
-Đặt cron sao lưu hằng ngày và giữ 7 bản gần nhất. Ảnh sản phẩm nằm ở Cloudinary nên không cần sao lưu riêng.
+`backup-db.sh` chỉ giữ 7 bản gần nhất và đặt quyền file chỉ chủ sở hữu đọc được, vì bản sao lưu chứa thông tin cá nhân của khách. `restore-db.sh` đọc thử file trước khi đụng tới database và khôi phục trong một transaction, nên file hỏng hoặc lỗi giữa chừng không làm mất dữ liệu đang có. Kết quả thử khôi phục: doc 20 mục 5.
+
+Đặt cron chạy `backup-db.sh` hằng ngày (mẫu dòng cron ở đầu file) và chép bản sao lưu sang máy khác. Ảnh sản phẩm nằm ở Cloudinary nên không cần sao lưu riêng.
 
 ## 8. Checklist trước khi phát hành
 

@@ -10,6 +10,11 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/contexts/auth-context";
 import { api } from "@/lib/api";
+import {
+  catalogQuery,
+  catalogQueryKey,
+  CATEGORY_TREE_QUERY_KEY,
+} from "@/lib/catalog-query";
 import { cn } from "@/lib/utils";
 import type {
   CategoryTreeItem,
@@ -71,42 +76,20 @@ export function ProductsCatalog({ fixedStoreSlug }: ProductsCatalogProps) {
     maxPriceDraft.source === maxPriceParam ? maxPriceDraft.value : maxPriceParam;
 
   const categoriesQuery = useQuery({
-    queryKey: ["categories", "tree"],
+    queryKey: CATEGORY_TREE_QUERY_KEY,
     queryFn: ({ signal }) => api.get<CategoryTreeItem[]>("/categories", { signal }),
     staleTime: 60_000,
   });
 
   const apiQuery = useMemo(
-    () => ({
-      q: q || undefined,
-      categorySlug: categorySlug || undefined,
-      storeSlug: fixedStoreSlug || searchParams.get("storeSlug") || undefined,
-      minPrice: minPriceParam ? Number(minPriceParam) : undefined,
-      maxPrice: maxPriceParam ? Number(maxPriceParam) : undefined,
-      minRating: minRatingParam ? Number(minRatingParam) : undefined,
-      inStock: inStockParam ? true : undefined,
-      sort: sortParam,
-      page: pageParam,
-      limit: 12,
-    }),
-    [
-      q,
-      categorySlug,
-      fixedStoreSlug,
-      searchParams,
-      minPriceParam,
-      maxPriceParam,
-      minRatingParam,
-      inStockParam,
-      sortParam,
-      pageParam,
-    ],
+    () => catalogQuery((key) => searchParams.get(key), fixedStoreSlug),
+    [searchParams, fixedStoreSlug],
   );
 
   const productsQuery = useQuery({
     queryKey: followedOnly
       ? ["follows", "products", apiQuery]
-      : ["products", "list", apiQuery],
+      : catalogQueryKey(apiQuery),
     queryFn: ({ signal }) =>
       api.getPage<ProductSummary>(
         followedOnly ? "/follows/products" : "/products",
@@ -490,8 +473,12 @@ export function ProductsCatalog({ fixedStoreSlug }: ProductsCatalogProps) {
                 className="grid grid-cols-2 gap-4 md:grid-cols-3"
                 data-testid="catalog-product-grid"
               >
-                {products.map((product) => (
-                  <ProductCard key={product.id} product={product} />
+                {products.map((product, index) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    priority={index < 4}
+                  />
                 ))}
               </div>
 

@@ -67,6 +67,7 @@ export function NotificationBell() {
   }, [open]);
 
   const unreadCount = unreadQuery.data?.count ?? 0;
+  const unreadLabel = unreadCount > 99 ? "99+" : String(unreadCount);
 
   return (
     <div ref={containerRef} className="relative">
@@ -74,20 +75,24 @@ export function NotificationBell() {
         type="button"
         variant="ghost"
         size="icon-sm"
-        aria-label="Thông báo"
+        aria-label={
+          unreadCount > 0 ? `Thông báo, ${unreadLabel} chưa đọc` : "Thông báo"
+        }
         onClick={() => setOpen((prev) => !prev)}
         className="relative"
       >
         <Bell className="size-4" />
         {unreadCount > 0 ? (
           <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold text-white">
-            {unreadCount > 99 ? "99+" : unreadCount}
+            {unreadLabel}
           </span>
         ) : null}
       </Button>
 
       {open ? (
-        <div className="absolute right-0 mt-2 w-80 overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-lg sm:w-96">
+        // Mobile: canh theo header (full chiều ngang), vì chuông không nằm sát mép phải
+        // nên khung neo vào chuông sẽ tràn ra ngoài mép trái màn hình.
+        <div className="fixed inset-x-4 top-14 overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-lg sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:mt-2 sm:w-96">
           <div className="flex items-center justify-between border-b px-3.5 py-2.5">
             <span className="text-sm font-semibold">Thông báo</span>
             <Button

@@ -88,7 +88,16 @@ describe('OrdersService', () => {
     note: null,
     createdAt: new Date('2026-12-08T08:00:00.000Z'),
     voucherRedemptions: [],
-    payments: [{ id: 'pay-1', status: PaymentStatus.PENDING, expiresAt: null }],
+    payments: [
+      {
+        id: 'pay-1',
+        status: PaymentStatus.PENDING,
+        amount: 180000,
+        expiresAt: null,
+        paidAt: null,
+        refunds: [],
+      },
+    ],
     sellerOrders: [
       {
         id: 'so-1',

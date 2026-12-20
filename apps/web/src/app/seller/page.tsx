@@ -111,7 +111,7 @@ export default function SellerOverviewPage() {
       {/* KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <StatCard
-          title="Doanh thu (COMPLETED)"
+          title="Doanh thu đã hoàn tất"
           value={overview ? formatVnd(overview.revenue) : "—"}
           description={`Trong ${days} ngày qua`}
           icon={DollarSign}
@@ -127,7 +127,7 @@ export default function SellerOverviewPage() {
         <StatCard
           title="Chờ xác nhận"
           value={overview ? formatNumber(overview.pendingOrderCount) : "—"}
-          description="Kiện hàng trạng thái PENDING"
+          description="Kiện hàng mới cần xác nhận"
           icon={Clock}
           highlight={(overview?.pendingOrderCount ?? 0) > 0}
           isLoading={overviewQuery.isLoading}
@@ -194,7 +194,7 @@ export default function SellerOverviewPage() {
           <CardHeader>
             <CardTitle>Doanh thu theo ngày ({days} ngày qua)</CardTitle>
             <CardDescription>
-              Từ {from} đến {to} (chỉ tính kiện hàng COMPLETED).
+              Từ {from} đến {to} (chỉ tính kiện hàng đã hoàn tất).
             </CardDescription>
           </CardHeader>
           <CardContent>

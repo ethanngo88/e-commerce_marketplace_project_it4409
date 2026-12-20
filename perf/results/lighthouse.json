@@ -1,0 +1,164 @@
+{
+  "at": "2026-12-19T17:49:00.223Z",
+  "url": "http://localhost:3000",
+  "runs": 5,
+  "rows": [
+    {
+      "page": "Trang chủ",
+      "mode": "Máy tính",
+      "performance": 100,
+      "accessibility": 100,
+      "bestPractices": 96,
+      "seo": 100,
+      "lcpMs": 259,
+      "tbtMs": 1,
+      "cls": 0.024,
+      "transferKb": 509
+    },
+    {
+      "page": "Trang chủ",
+      "mode": "Di động",
+      "performance": 99,
+      "accessibility": 100,
+      "bestPractices": 96,
+      "seo": 100,
+      "lcpMs": 915,
+      "tbtMs": 149,
+      "cls": 0,
+      "transferKb": 468,
+      "lcpThrottledMs": 1997
+    },
+    {
+      "page": "Danh sách sản phẩm",
+      "mode": "Máy tính",
+      "performance": 100,
+      "accessibility": 100,
+      "bestPractices": 96,
+      "seo": 100,
+      "lcpMs": 673,
+      "tbtMs": 3,
+      "cls": 0.024,
+      "transferKb": 530
+    },
+    {
+      "page": "Danh sách sản phẩm",
+      "mode": "Di động",
+      "performance": 92,
+      "accessibility": 100,
+      "bestPractices": 96,
+      "seo": 100,
+      "lcpMs": 2965,
+      "tbtMs": 194,
+      "cls": 0,
+      "transferKb": 486,
+      "lcpThrottledMs": 2419
+    },
+    {
+      "page": "Chi tiết sản phẩm",
+      "mode": "Máy tính",
+      "performance": 100,
+      "accessibility": 100,
+      "bestPractices": 96,
+      "seo": 92,
+      "lcpMs": 601,
+      "tbtMs": 5,
+      "cls": 0.024,
+      "transferKb": 429
+    },
+    {
+      "page": "Chi tiết sản phẩm",
+      "mode": "Di động",
+      "performance": 94,
+      "accessibility": 100,
+      "bestPractices": 96,
+      "seo": 92,
+      "lcpMs": 1963,
+      "tbtMs": 252,
+      "cls": 0,
+      "transferKb": 391,
+      "lcpThrottledMs": 2222
+    },
+    {
+      "page": "Trang cửa hàng",
+      "mode": "Máy tính",
+      "performance": 100,
+      "accessibility": 100,
+      "bestPractices": 96,
+      "seo": 92,
+      "lcpMs": 679,
+      "tbtMs": 9,
+      "cls": 0.024,
+      "transferKb": 530
+    },
+    {
+      "page": "Trang cửa hàng",
+      "mode": "Di động",
+      "performance": 94,
+      "accessibility": 100,
+      "bestPractices": 96,
+      "seo": 92,
+      "lcpMs": 2982,
+      "tbtMs": 121,
+      "cls": 0.008,
+      "transferKb": 486,
+      "lcpThrottledMs": 2352
+    },
+    {
+      "page": "Đăng nhập",
+      "mode": "Máy tính",
+      "performance": 100,
+      "accessibility": 100,
+      "bestPractices": 96,
+      "seo": 63,
+      "lcpMs": 626,
+      "tbtMs": 1,
+      "cls": 0,
+      "transferKb": 339
+    },
+    {
+      "page": "Đăng nhập",
+      "mode": "Di động",
+      "performance": 93,
+      "accessibility": 100,
+      "bestPractices": 96,
+      "seo": 63,
+      "lcpMs": 3021,
+      "tbtMs": 136,
+      "cls": 0,
+      "transferKb": 339,
+      "lcpThrottledMs": 3321
+    }
+  ],
+  "problems": {
+    "errors-in-console: Browser errors were logged to the console": [
+      "Trang chủ (Máy tính)",
+      "Trang chủ (Di động)",
+      "Danh sách sản phẩm (Máy tính)",
+      "Danh sách sản phẩm (Di động)",
+      "Chi tiết sản phẩm (Máy tính)",
+      "Chi tiết sản phẩm (Di động)",
+      "Trang cửa hàng (Máy tính)",
+      "Trang cửa hàng (Di động)",
+      "Đăng nhập (Máy tính)",
+      "Đăng nhập (Di động)"
+    ],
+    "bf-cache: Page prevented back/forward cache restoration": [
+      "Danh sách sản phẩm (Máy tính)",
+      "Danh sách sản phẩm (Di động)",
+      "Chi tiết sản phẩm (Máy tính)",
+      "Chi tiết sản phẩm (Di động)",
+      "Trang cửa hàng (Máy tính)",
+      "Trang cửa hàng (Di động)"
+    ],
+    "meta-description: Document does not have a meta description": [
+      "Chi tiết sản phẩm (Máy tính)",
+      "Chi tiết sản phẩm (Di động)",
+      "Trang cửa hàng (Máy tính)",
+      "Trang cửa hàng (Di động)"
+    ],
+    "is-crawlable: Page is blocked from indexing": [
+      "Đăng nhập (Máy tính)",
+      "Đăng nhập (Di động)"
+    ]
+  }
+}

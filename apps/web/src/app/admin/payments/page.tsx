@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2 } from "lucide-react";
+import { SearchCheck, Undo2 } from "lucide-react";
 import { useState } from "react";
 import { ActionDialog } from "@/components/dashboard/action-dialog";
 import {
@@ -13,7 +13,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 import { formatDateTime, formatVnd } from "@/lib/format";
-import type { AdminPaymentItem, PaymentStatus } from "@/types/admin";
+import type {
+  AdminPaymentItem,
+  AdminRefund,
+  PaymentStatus,
+} from "@/types/admin";
 
 const PAYMENT_FILTERS: Array<{ value: PaymentStatus | ""; label: string }> = [
   { value: "", label: "Tất cả" },
@@ -24,6 +28,70 @@ const PAYMENT_FILTERS: Array<{ value: PaymentStatus | ""; label: string }> = [
   { value: "FAILED", label: "Thất bại" },
 ];
 
+type RefundAction = "vnpay" | "manual" | "refunded" | "not-refunded";
+
+/** Yêu cầu hoàn đã gửi sang VNPay nhưng chưa rõ kết quả, Admin phải tra cứu. */
+function unresolvedRefund(payment: AdminPaymentItem): AdminRefund | undefined {
+  return payment.refunds.find((refund) => refund.status === "PENDING");
+}
+
+function sendRefund(
+  payment: AdminPaymentItem,
+  action: RefundAction,
+  note: string,
+): Promise<AdminPaymentItem> {
+  const body = note ? { note } : {};
+  switch (action) {
+    case "vnpay":
+      return api.post(`/admin/payments/${payment.id}/refund/vnpay`, body);
+    case "manual":
+      return api.patch(`/admin/payments/${payment.id}/refund`, body);
+    default:
+      return api.patch(
+        `/admin/payments/${payment.id}/refunds/${unresolvedRefund(payment)?.id}`,
+        { ...body, succeeded: action === "refunded" },
+      );
+  }
+}
+
+/** VNPay có thể từ chối hoặc chưa trả kết quả dù API trả 200. */
+function describeRefundResult(
+  payment: AdminPaymentItem,
+  action: RefundAction,
+): { type: "success" | "warning" | "error"; text: string } {
+  const latest = payment.refunds[0];
+  if (action === "not-refunded") {
+    return {
+      type: "success",
+      text: `Đã ghi nhận VNPay chưa hoàn tiền cho đơn ${payment.orderCode}. Bạn có thể hoàn lại.`,
+    };
+  }
+  if (action === "vnpay" && latest?.status === "FAILED") {
+    return {
+      type: "error",
+      text: `Chưa hoàn được tiền cho đơn ${payment.orderCode}: ${latest.message ?? "không rõ lý do"}`,
+    };
+  }
+  if (action === "vnpay" && latest?.status === "PENDING") {
+    return {
+      type: "warning",
+      text: `Chưa rõ VNPay đã hoàn tiền cho đơn ${payment.orderCode} hay chưa. Hãy tra cứu trên cổng VNPay rồi bấm "Kết luận".`,
+    };
+  }
+  return {
+    type: "success",
+    text: `Đã hoàn ${formatVnd(latest?.amount ?? payment.refundedAmount)} cho đơn ${payment.orderCode}.`,
+  };
+}
+
+const FEEDBACK_CLASS = {
+  success:
+    "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300",
+  warning:
+    "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300",
+  error: "border-destructive/30 bg-destructive/10 text-destructive",
+};
+
 export default function AdminPaymentsPage() {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<PaymentStatus | "">("");
@@ -33,7 +101,7 @@ export default function AdminPaymentsPage() {
   );
   const [note, setNote] = useState("");
   const [feedback, setFeedback] = useState<{
-    type: "success" | "error";
+    type: keyof typeof FEEDBACK_CLASS;
     text: string;
   } | null>(null);
 
@@ -51,29 +119,38 @@ export default function AdminPaymentsPage() {
   });
 
   const refundMutation = useMutation({
-    mutationFn: ({ id, refundNote }: { id: string; refundNote?: string }) =>
-      api.patch(`/admin/payments/${id}/refund`, {
-        ...(refundNote ? { note: refundNote } : {}),
-      }),
-    onSuccess: () => {
-      setRefundTarget(null);
-      setNote("");
-      setFeedback({
-        type: "success",
-        text: "Đã xác nhận hoàn tiền thủ công thành công.",
-      });
-      void queryClient.invalidateQueries({ queryKey: ["admin", "payments"] });
+    mutationFn: (input: {
+      payment: AdminPaymentItem;
+      action: RefundAction;
+      note: string;
+    }) => sendRefund(input.payment, input.action, input.note),
+    onSuccess: (payment, { action }) => {
+      setFeedback(describeRefundResult(payment, action));
     },
     onError: (err) => {
       setFeedback({
         type: "error",
-        text:
-          err instanceof ApiError
-            ? err.message
-            : "Không thể xác nhận hoàn tiền",
+        text: err instanceof ApiError ? err.message : "Không thể hoàn tiền",
       });
     },
+    onSettled: () => {
+      setRefundTarget(null);
+      setNote("");
+      void queryClient.invalidateQueries({ queryKey: ["admin", "payments"] });
+    },
   });
+
+  const submitRefund = (action: RefundAction) => {
+    if (refundTarget) {
+      refundMutation.mutate({
+        payment: refundTarget,
+        action,
+        note: note.trim(),
+      });
+    }
+  };
+
+  const pendingRefund = refundTarget ? unresolvedRefund(refundTarget) : undefined;
 
   const columns: DataTableColumn<AdminPaymentItem>[] = [
     {
@@ -101,11 +178,14 @@ export default function AdminPaymentsPage() {
       cell: (row) => (
         <div className="whitespace-nowrap">
           <span className="font-semibold">{formatVnd(row.amount)}</span>
-          {row.refundableAmount > 0 &&
-          row.refundableAmount < row.amount &&
-          (row.status === "REFUND_PENDING" || row.status === "PAID") ? (
+          {row.outstandingAmount > 0 ? (
+            <span className="block text-xs text-amber-700 dark:text-amber-400">
+              Cần hoàn {formatVnd(row.outstandingAmount)}
+            </span>
+          ) : null}
+          {row.refundedAmount > 0 ? (
             <span className="block text-xs text-muted-foreground">
-              Cần hoàn {formatVnd(row.refundableAmount)}
+              Đã hoàn {formatVnd(row.refundedAmount)}
             </span>
           ) : null}
         </div>
@@ -114,7 +194,27 @@ export default function AdminPaymentsPage() {
     {
       key: "status",
       header: "Trạng thái",
-      cell: (row) => <StatusBadge status={row.status} />,
+      cell: (row) => {
+        const latest = row.refunds[0];
+        return (
+          <div className="space-y-1">
+            <StatusBadge status={row.status} kind="payment" />
+            {row.status === "REFUND_PENDING" &&
+            latest &&
+            latest.status !== "SUCCEEDED" ? (
+              <p
+                className={`max-w-64 text-xs ${
+                  latest.status === "FAILED"
+                    ? "text-destructive"
+                    : "text-amber-700 dark:text-amber-400"
+                }`}
+              >
+                {latest.message}
+              </p>
+            ) : null}
+          </div>
+        );
+      },
     },
     {
       key: "createdAt",
@@ -139,8 +239,17 @@ export default function AdminPaymentsPage() {
               setRefundTarget(row);
             }}
           >
-            <CheckCircle2 className="size-3.5" />
-            Xác nhận hoàn tiền
+            {unresolvedRefund(row) ? (
+              <>
+                <SearchCheck className="size-3.5" />
+                Kết luận
+              </>
+            ) : (
+              <>
+                <Undo2 className="size-3.5" />
+                Hoàn tiền
+              </>
+            )}
           </Button>
         ) : (
           <span className="text-xs text-muted-foreground">—</span>
@@ -155,17 +264,15 @@ export default function AdminPaymentsPage() {
           Quản lý thanh toán & hoàn tiền
         </h1>
         <p className="text-sm text-muted-foreground">
-          Theo dõi giao dịch COD/VNPay và xác nhận các yêu cầu hoàn tiền thủ công.
+          Theo dõi giao dịch COD/VNPay và hoàn tiền cho các kiện hàng đã hủy.
         </p>
       </div>
 
       {feedback ? (
         <div
-          className={
-            feedback.type === "error"
-              ? "rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-2.5 text-sm text-destructive"
-              : "rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300"
-          }
+          role="status"
+          data-testid="refund-feedback"
+          className={`rounded-lg border px-4 py-2.5 text-sm ${FEEDBACK_CLASS[feedback.type]}`}
         >
           {feedback.text}
         </div>
@@ -207,46 +314,70 @@ export default function AdminPaymentsPage() {
 
       <ActionDialog
         open={refundTarget !== null}
-        title="Xác nhận đã hoàn tiền"
+        title={pendingRefund ? "Kết luận yêu cầu hoàn tiền" : "Hoàn tiền"}
         description={
-          refundTarget
-            ? `Xác nhận đã hoàn ${formatVnd(
-                refundTarget.refundableAmount > 0
-                  ? refundTarget.refundableAmount
-                  : refundTarget.amount,
-              )} cho đơn ${refundTarget.orderCode}?`
-            : undefined
+          !refundTarget
+            ? undefined
+            : pendingRefund
+              ? `Đã gửi yêu cầu hoàn ${formatVnd(pendingRefund.amount)} cho đơn ${refundTarget.orderCode} lúc ${formatDateTime(pendingRefund.createdAt)} nhưng chưa rõ kết quả. Tra cứu giao dịch trên cổng VNPay trước khi chọn, để không hoàn hai lần.`
+              : `Hoàn ${formatVnd(refundTarget.outstandingAmount)} cho đơn ${refundTarget.orderCode}.${
+                  refundTarget.method === "VNPAY"
+                    ? " Hoàn qua VNPay thì tiền về thẻ khách đã dùng để thanh toán; chọn hoàn thủ công nếu bạn đã tự chuyển khoản."
+                    : " Chỉ xác nhận sau khi bạn đã chuyển khoản cho khách."
+                }`
         }
         onClose={() => setRefundTarget(null)}
         footer={
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setRefundTarget(null)}
-            >
-              Hủy
-            </Button>
-            <Button
-              type="button"
-              disabled={refundMutation.isPending}
-              onClick={() => {
-                if (refundTarget) {
-                  refundMutation.mutate({
-                    id: refundTarget.id,
-                    refundNote: note.trim() || undefined,
-                  });
+          pendingRefund ? (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={refundMutation.isPending}
+                onClick={() => submitRefund("not-refunded")}
+              >
+                Chưa hoàn
+              </Button>
+              <Button
+                type="button"
+                disabled={refundMutation.isPending}
+                onClick={() => submitRefund("refunded")}
+              >
+                VNPay đã hoàn
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                type="button"
+                variant={
+                  refundTarget?.method === "VNPAY" ? "outline" : "default"
                 }
-              }}
-            >
-              {refundMutation.isPending ? "Đang lưu..." : "Xác nhận hoàn tiền"}
-            </Button>
-          </>
+                disabled={refundMutation.isPending}
+                onClick={() => submitRefund("manual")}
+                data-testid="refund-manual-button"
+              >
+                Đã hoàn thủ công
+              </Button>
+              {refundTarget?.method === "VNPAY" ? (
+                <Button
+                  type="button"
+                  disabled={refundMutation.isPending}
+                  onClick={() => submitRefund("vnpay")}
+                  data-testid="refund-vnpay-button"
+                >
+                  {refundMutation.isPending
+                    ? "Đang gửi..."
+                    : "Hoàn qua VNPay"}
+                </Button>
+              ) : null}
+            </>
+          )
         }
       >
         <div className="space-y-1.5">
           <label htmlFor="refund-note" className="text-sm font-medium">
-            Ghi chú giao dịch hoàn tiền (tùy chọn)
+            Ghi chú (tùy chọn)
           </label>
           <textarea
             id="refund-note"

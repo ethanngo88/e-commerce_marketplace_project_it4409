@@ -8,20 +8,25 @@ import {
 } from './payment-provider.interface';
 
 const DEFAULT_VNPAY_PAYMENT_URL =
-  'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html';
+  'https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html';
 const DEFAULT_VNPAY_RETURN_URL = 'http://localhost:3000/checkout/result';
 const DEFAULT_VNPAY_API_URL =
-  'https://sandbox.vnpayment.vn/merchant_webapi/api/transaction';
+  'https://sandbox.vnpaytest.vn/merchant_webapi/api/transaction';
 export const DEV_VNPAY_TMN_CODE = 'DEVTMNCODE';
 export const DEV_VNPAY_HASH_SECRET = 'DEV_ONLY_VNPAY_HASH_SECRET_32_CHARS_01';
 
 const GMT7_OFFSET_MS = 7 * 60 * 60 * 1000;
 /** Thời gian chờ tối đa một lần gọi querydr; quá hạn thì coi như chưa biết kết quả. */
 export const VNPAY_QUERY_TIMEOUT_MS = 5_000;
+/**
+ * Thời gian chờ một lần gọi refund. Dài hơn querydr: quá hạn thì không biết VNPay đã
+ * nhận yêu cầu hay chưa, Admin phải kiểm tra lại bằng tay.
+ */
+export const VNPAY_REFUND_TIMEOUT_MS = 20_000;
 /** Số tiền nhỏ nhất cổng VNPay nhận cho một giao dịch (VND). */
 export const VNPAY_MIN_AMOUNT = 5_000;
-/** `vnp_IpAddr` của request querydr: địa chỉ máy chủ gọi API. */
-const VNPAY_QUERY_SERVER_IP = '127.0.0.1';
+/** `vnp_IpAddr` của request querydr và refund: địa chỉ máy chủ gọi API. */
+const VNPAY_API_SERVER_IP = '127.0.0.1';
 
 /**
  * Các trường của phản hồi querydr theo đúng thứ tự trong chuỗi ký
@@ -44,6 +49,36 @@ const QUERYDR_RESPONSE_HASH_FIELDS = [
   'vnp_PromotionCode',
   'vnp_PromotionAmount',
 ] as const;
+
+/** Phản hồi refund có cùng thứ tự trường, trừ hai trường khuyến mãi ở cuối. */
+const REFUND_RESPONSE_HASH_FIELDS = QUERYDR_RESPONSE_HASH_FIELDS.slice(0, -2);
+
+/** `vnp_TransactionType` của request refund. */
+const REFUND_TYPE_FULL = '02';
+const REFUND_TYPE_PARTIAL = '03';
+const REFUND_OK = '00';
+
+/**
+ * Các mã refund mà VNPay chắc chắn KHÔNG hoàn tiền. Mã nào không có ở đây (94 trùng
+ * yêu cầu, 98 timeout, 99 lỗi khác, mã lạ) là chưa rõ kết quả: không được coi là thất
+ * bại, vì Admin hoàn lại lần nữa có thể làm khách nhận tiền hai lần.
+ */
+const REFUND_REJECTED_REASONS: Record<string, string> = {
+  '02': 'Tổng tiền hoàn lớn hơn số tiền giao dịch, hoặc mã website không hợp lệ',
+  '03': 'Dữ liệu gửi sang không đúng định dạng',
+  '04': 'Không được hoàn toàn phần sau khi đã hoàn một phần',
+  '13': 'Giao dịch này chỉ được hoàn một phần',
+  '91': 'Không tìm thấy giao dịch cần hoàn',
+  '93': 'Số tiền hoàn không hợp lệ',
+  '95': 'VNPay từ chối hoàn giao dịch này',
+  '97': 'Chữ ký không hợp lệ, kiểm tra lại VNPAY_HASH_SECRET',
+};
+const REFUND_UNKNOWN_REASONS: Record<string, string> = {
+  '94': 'VNPay báo đã nhận một yêu cầu hoàn cho giao dịch này và đang xử lý',
+  '98': 'VNPay xử lý quá thời gian chờ',
+};
+/** `vnp_TransactionStatus` của phản hồi refund: giao dịch lỗi / hoàn trả bị từ chối. */
+const REFUND_FAILED_STATUSES = new Set(['02', '09']);
 
 /** `vnp_ResponseCode` của querydr: truy vấn thành công / không tìm thấy giao dịch. */
 const QUERYDR_OK = '00';
@@ -71,6 +106,42 @@ export type VnpayQueryResult =
       amount: number | undefined;
       transactionNo: string | undefined;
       payload: Record<string, string>;
+    };
+
+export interface VnpayRefundInput {
+  /** Mã yêu cầu hoàn, duy nhất (tối đa 32 ký tự chữ và số). */
+  requestId: string;
+  paymentId: string;
+  /** Số tiền hoàn lần này và số tiền của giao dịch gốc (VND). */
+  amount: number;
+  paymentAmount: number;
+  /** `vnp_TransactionNo` của giao dịch gốc, nếu có. */
+  transactionNo: string | null;
+  /** Thời điểm tạo payment, trùng `vnp_CreateDate` của URL thanh toán. */
+  transactionDate: Date;
+  /** Người thực hiện hoàn tiền phía sàn. */
+  createdBy: string;
+}
+
+/**
+ * Kết quả gọi API refund:
+ * - `accepted`: VNPay đã nhận hoàn (đã kiểm chữ ký); tiền về thẻ của khách sau vài ngày.
+ * - `rejected`: VNPay chắc chắn không hoàn (đã kiểm chữ ký).
+ * - `unknown`: không biết VNPay đã nhận yêu cầu hay chưa (timeout, phản hồi lạ).
+ */
+export type VnpayRefundResult =
+  | { kind: 'disabled' }
+  | {
+      kind: 'accepted';
+      transactionNo: string | undefined;
+      responseCode: string;
+      payload: Record<string, string>;
+    }
+  | {
+      kind: 'rejected' | 'unknown';
+      reason: string;
+      responseCode?: string;
+      payload?: Record<string, string>;
     };
 
 /**
@@ -195,10 +266,10 @@ export class VnpayProvider implements PaymentProvider {
   private readonly returnUrl: string;
   private readonly apiUrl: string;
   /**
-   * querydr chỉ chạy khi có khóa VNPay thật: với khóa dev, VNPay luôn từ chối
-   * nên gọi đi chỉ tốn thời gian của job hết hạn.
+   * querydr và refund chỉ chạy khi có khóa VNPay thật: với khóa dev, VNPay luôn từ
+   * chối nên gọi đi chỉ tốn thời gian.
    */
-  private readonly queryEnabled: boolean;
+  private readonly apiEnabled: boolean;
 
   constructor(private readonly config: ConfigService) {
     const nodeEnv = readOptionalConfig(config, 'NODE_ENV') ?? 'development';
@@ -226,12 +297,12 @@ export class VnpayProvider implements PaymentProvider {
     this.returnUrl = configuredReturnUrl ?? DEFAULT_VNPAY_RETURN_URL;
     this.apiUrl =
       readOptionalConfig(config, 'VNPAY_API_URL') ?? DEFAULT_VNPAY_API_URL;
-    this.queryEnabled = Boolean(tmnCode && hashSecret);
+    this.apiEnabled = Boolean(tmnCode && hashSecret);
   }
 
-  /** querydr có chạy không (đã cấu hình VNPAY_TMN_CODE và VNPAY_HASH_SECRET). */
-  isQueryEnabled(): boolean {
-    return this.queryEnabled;
+  /** querydr và refund có chạy không (đã có VNPAY_TMN_CODE và VNPAY_HASH_SECRET). */
+  isApiEnabled(): boolean {
+    return this.apiEnabled;
   }
 
   getHashSecret(): string {
@@ -314,7 +385,7 @@ export class VnpayProvider implements PaymentProvider {
    * đều trả về `error` để nơi gọi giữ nguyên trạng thái payment.
    */
   async queryTransaction(input: VnpayQueryInput): Promise<VnpayQueryResult> {
-    if (!this.queryEnabled) {
+    if (!this.apiEnabled) {
       return { kind: 'disabled' };
     }
 
@@ -327,7 +398,7 @@ export class VnpayProvider implements PaymentProvider {
       vnp_OrderInfo: `Truy van giao dich ${input.paymentId}`,
       vnp_TransactionDate: formatVnpayDateGmt7(input.transactionDate),
       vnp_CreateDate: formatVnpayDateGmt7(new Date()),
-      vnp_IpAddr: VNPAY_QUERY_SERVER_IP,
+      vnp_IpAddr: VNPAY_API_SERVER_IP,
     };
     const vnp_SecureHash = signVnpayPipeData(
       [
@@ -344,34 +415,158 @@ export class VnpayProvider implements PaymentProvider {
       this.hashSecret,
     );
 
+    const response = await this.callMerchantApi(
+      { ...request, vnp_SecureHash },
+      QUERYDR_RESPONSE_HASH_FIELDS,
+      VNPAY_QUERY_TIMEOUT_MS,
+    );
+    if (!response.ok) {
+      return { kind: 'error', reason: response.reason };
+    }
+    return this.parseQueryResponse(response.fields, input.paymentId);
+  }
+
+  /**
+   * Yêu cầu VNPay hoàn tiền cho khách (API refund), toàn phần hoặc một phần.
+   *
+   * Không ném lỗi. Mọi trường hợp không chắc VNPay đã từ chối đều trả `unknown`: nơi
+   * gọi phải giữ yêu cầu ở trạng thái chờ chứ không được tự gửi một yêu cầu mới.
+   */
+  async refundTransaction(input: VnpayRefundInput): Promise<VnpayRefundResult> {
+    if (!this.apiEnabled) {
+      return { kind: 'disabled' };
+    }
+
+    const request = {
+      vnp_RequestId: input.requestId,
+      vnp_Version: '2.1.0',
+      vnp_Command: 'refund',
+      vnp_TmnCode: this.tmnCode,
+      vnp_TransactionType:
+        input.amount === input.paymentAmount
+          ? REFUND_TYPE_FULL
+          : REFUND_TYPE_PARTIAL,
+      vnp_TxnRef: input.paymentId,
+      vnp_Amount: String(input.amount * 100),
+      vnp_OrderInfo: `Hoan tien giao dich ${input.paymentId}`,
+      vnp_TransactionNo: input.transactionNo ?? '',
+      vnp_TransactionDate: formatVnpayDateGmt7(input.transactionDate),
+      vnp_CreateBy: input.createdBy,
+      vnp_CreateDate: formatVnpayDateGmt7(new Date()),
+      vnp_IpAddr: VNPAY_API_SERVER_IP,
+    };
+    const vnp_SecureHash = signVnpayPipeData(
+      [
+        request.vnp_RequestId,
+        request.vnp_Version,
+        request.vnp_Command,
+        request.vnp_TmnCode,
+        request.vnp_TransactionType,
+        request.vnp_TxnRef,
+        request.vnp_Amount,
+        request.vnp_TransactionNo,
+        request.vnp_TransactionDate,
+        request.vnp_CreateBy,
+        request.vnp_CreateDate,
+        request.vnp_IpAddr,
+        request.vnp_OrderInfo,
+      ],
+      this.hashSecret,
+    );
+
+    const response = await this.callMerchantApi(
+      { ...request, vnp_SecureHash },
+      REFUND_RESPONSE_HASH_FIELDS,
+      VNPAY_REFUND_TIMEOUT_MS,
+    );
+    if (!response.ok) {
+      return {
+        kind: 'unknown',
+        reason: response.reason,
+        responseCode: response.responseCode,
+      };
+    }
+    return this.parseRefundResponse(response.fields, input.paymentId);
+  }
+
+  private parseRefundResponse(
+    fields: Record<string, string>,
+    paymentId: string,
+  ): VnpayRefundResult {
+    const responseCode = fields.vnp_ResponseCode ?? '';
+    const base = { responseCode, payload: fields };
+
+    if (responseCode !== REFUND_OK) {
+      const rejected = REFUND_REJECTED_REASONS[responseCode];
+      if (rejected) {
+        return { kind: 'rejected', reason: rejected, ...base };
+      }
+      return {
+        kind: 'unknown',
+        reason:
+          REFUND_UNKNOWN_REASONS[responseCode] ??
+          `VNPay trả mã ${responseCode || '?'}: ${fields.vnp_Message ?? ''}`,
+        ...base,
+      };
+    }
+
+    if (
+      fields.vnp_TxnRef !== paymentId ||
+      (fields.vnp_TmnCode && fields.vnp_TmnCode !== this.tmnCode)
+    ) {
+      return {
+        kind: 'unknown',
+        reason: 'phản hồi không khớp giao dịch đã gửi',
+        ...base,
+      };
+    }
+    if (REFUND_FAILED_STATUSES.has(fields.vnp_TransactionStatus)) {
+      return {
+        kind: 'rejected',
+        reason: `Yêu cầu hoàn bị từ chối (trạng thái ${fields.vnp_TransactionStatus})`,
+        ...base,
+      };
+    }
+    return {
+      kind: 'accepted',
+      transactionNo: fields.vnp_TransactionNo || undefined,
+      ...base,
+    };
+  }
+
+  /**
+   * Gọi API merchant_webapi (querydr, refund) và kiểm chữ ký phản hồi. Phản hồi sai
+   * chữ ký hoặc lỗi mạng đều trả `ok: false`, không ném lỗi.
+   */
+  private async callMerchantApi(
+    request: Record<string, string>,
+    responseHashFields: readonly string[],
+    timeoutMs: number,
+  ): Promise<
+    | { ok: true; fields: Record<string, string> }
+    | { ok: false; reason: string; responseCode?: string }
+  > {
     let body: unknown;
     try {
       const res = await fetch(this.apiUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...request, vnp_SecureHash }),
-        signal: AbortSignal.timeout(VNPAY_QUERY_TIMEOUT_MS),
+        body: JSON.stringify(request),
+        signal: AbortSignal.timeout(timeoutMs),
       });
       if (!res.ok) {
-        return { kind: 'error', reason: `HTTP ${res.status}` };
+        return { ok: false, reason: `HTTP ${res.status}` };
       }
       body = await res.json();
     } catch (error) {
       return {
-        kind: 'error',
+        ok: false,
         reason: error instanceof Error ? error.message : String(error),
       };
     }
 
-    return this.parseQueryResponse(body, input.paymentId);
-  }
-
-  private parseQueryResponse(
-    body: unknown,
-    paymentId: string,
-  ): VnpayQueryResult {
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
-      return { kind: 'error', reason: 'phản hồi không phải JSON object' };
+      return { ok: false, reason: 'phản hồi không phải JSON object' };
     }
 
     // VNPay có thể trả số dưới dạng number; chuỗi ký dùng dạng chuỗi của chúng.
@@ -388,19 +583,34 @@ export class VnpayProvider implements PaymentProvider {
       }
     }
 
-    const responseCode = fields.vnp_ResponseCode;
     const signature = fields.vnp_SecureHash;
-    const expected = signVnpayPipeData(
-      QUERYDR_RESPONSE_HASH_FIELDS.map((key) => fields[key]),
-      this.hashSecret,
-    );
-    if (!signature || !secureHashEquals(signature, expected)) {
+    if (!signature) {
+      // VNPay trả lỗi hệ thống (ví dụ mã 99 "Unexpected error") mà không ký.
       return {
-        kind: 'error',
-        reason: `chữ ký phản hồi không hợp lệ (mã ${responseCode ?? '?'})`,
+        ok: false,
+        reason: `VNPay trả mã ${fields.vnp_ResponseCode ?? '?'} (${fields.vnp_Message ?? 'không có nội dung'}), phản hồi không có chữ ký`,
+        responseCode: fields.vnp_ResponseCode,
       };
     }
+    const expected = signVnpayPipeData(
+      responseHashFields.map((key) => fields[key]),
+      this.hashSecret,
+    );
+    if (!secureHashEquals(signature, expected)) {
+      return {
+        ok: false,
+        reason: `chữ ký phản hồi không hợp lệ (mã ${fields.vnp_ResponseCode ?? '?'})`,
+        responseCode: fields.vnp_ResponseCode,
+      };
+    }
+    return { ok: true, fields };
+  }
 
+  private parseQueryResponse(
+    fields: Record<string, string>,
+    paymentId: string,
+  ): VnpayQueryResult {
+    const responseCode = fields.vnp_ResponseCode;
     if (responseCode === QUERYDR_NOT_FOUND) {
       return { kind: 'not_found' };
     }

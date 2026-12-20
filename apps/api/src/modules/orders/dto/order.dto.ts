@@ -393,6 +393,14 @@ export class OrderPaymentInfoDto {
   expiresAt!: Date | null;
 }
 
+export class OrderRefundDto {
+  @ApiProperty({ description: 'Tiền đang chờ hoàn cho khách (VND)' })
+  pendingAmount!: number;
+
+  @ApiProperty({ description: 'Tiền đã hoàn cho khách (VND)' })
+  refundedAmount!: number;
+}
+
 /** Voucher đã dùng trong đơn, kèm phần đơn được giảm và trạng thái trả lượt. */
 export class OrderVoucherDto extends AppliedVoucherDto {
   @ApiPropertyOptional({
@@ -488,6 +496,13 @@ export class OrderDetailDto {
 
   @ApiPropertyOptional({ type: OrderPaymentInfoDto, nullable: true })
   payment!: OrderPaymentInfoDto | null;
+
+  @ApiPropertyOptional({
+    type: OrderRefundDto,
+    nullable: true,
+    description: 'null khi đơn không có khoản nào phải hoàn',
+  })
+  refund!: OrderRefundDto | null;
 
   @ApiProperty({ type: [OrderDetailSellerOrderDto] })
   sellerOrders!: OrderDetailSellerOrderDto[];

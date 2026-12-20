@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, ErrorCode } from '../../common/errors/error-codes';
 import { Paginated } from '../../common/pagination/paginated';
+import { wordStartsWithUnaccented } from '../../common/utils/text-search';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CategoriesService } from '../categories/categories.service';
@@ -39,11 +40,6 @@ const PUBLIC_PRODUCT_SUMMARY_SELECT = {
 type PublicProductSummaryRecord = Prisma.ProductGetPayload<{
   select: typeof PUBLIC_PRODUCT_SUMMARY_SELECT;
 }>;
-
-/** Escape ký tự wildcard của PostgreSQL LIKE (`\`, `%`, `_`). */
-export function escapeLikePattern(term: string): string {
-  return term.replace(/[\\%_]/g, (char) => `\\${char}`);
-}
 
 /** Tách từ khóa thành các token tối đa MAX_SEARCH_TOKENS để tìm không dấu. */
 export function tokenizeSearchQuery(query: string): string[] {
@@ -255,7 +251,8 @@ export class ProductsService {
 
   /**
    * Tìm kiếm tiếng Việt không dấu dùng hàm `f_unaccent` và GIN trigram index
-   * `products_name_trgm_idx` đã cài ở migration đầu tiên (doc 04 mục 7).
+   * `products_name_trgm_idx` đã cài ở migration đầu tiên (doc 04 mục 7). Mỗi từ khóa phải
+   * khớp đầu một từ trong tên sản phẩm.
    * Mọi tham số đều bind qua Prisma.sql (chống SQL injection).
    */
   private async searchWithUnaccentSql(
@@ -274,10 +271,7 @@ export class ProductsService {
     ];
 
     for (const token of tokens) {
-      const escaped = escapeLikePattern(token);
-      conditions.push(
-        Prisma.sql`f_unaccent(lower(p.name)) LIKE '%' || f_unaccent(lower(${escaped})) || '%' ESCAPE '\\'`,
-      );
+      conditions.push(wordStartsWithUnaccented(Prisma.sql`p.name`, token));
     }
 
     if (categoryIds && categoryIds.length > 0) {

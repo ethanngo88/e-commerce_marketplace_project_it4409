@@ -2,6 +2,11 @@ import { ConfigService } from '@nestjs/config';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
+import {
+  createRequestLogger,
+  REQUEST_ID_HEADER,
+} from './common/logging/request-logger';
+import { SafeInputPipe } from './common/pipes/safe-input.pipe';
 import { createValidationPipe } from './common/pipes/validation.pipe';
 
 /**
@@ -16,12 +21,16 @@ export function configureApp(app: NestExpressApplication): void {
   // Lấy IP thật của client sau reverse proxy; ThrottlerGuard đếm request theo IP này.
   app.set('trust proxy', config.get<number>('TRUST_PROXY_HOPS', 0));
 
+  // Đặt đầu tiên để request bị chặn ở các bước sau vẫn có mã định danh và dòng log.
+  app.use(createRequestLogger());
   app.use(helmet());
   app.use(cookieParser());
   app.enableCors({
     origin: config.get<string>('CORS_ORIGIN', 'http://localhost:3000'),
     credentials: true,
+    // Cho frontend đọc tên file của báo cáo CSV tải về và mã request khi báo lỗi.
+    exposedHeaders: ['Content-Disposition', REQUEST_ID_HEADER],
   });
 
-  app.useGlobalPipes(createValidationPipe());
+  app.useGlobalPipes(new SafeInputPipe(), createValidationPipe());
 }

@@ -46,6 +46,8 @@ erDiagram
     product_variants ||--o{ order_items : "sold as"
     products ||--o{ order_items : "sold as"
     orders ||--o{ payments : "paid by"
+    payments ||--o{ refunds : "refunded by"
+    users |o--o{ refunds : "handles (admin)"
     order_items ||--o| reviews : "reviewed in"
 
     stores ||--o{ vouchers : issues
@@ -62,6 +64,8 @@ erDiagram
     users ||--o{ messages : sends
     products |o--o{ messages : "attached to"
     orders |o--o{ messages : "attached to"
+    users ||--o{ admin_audit_logs : "performs (admin)"
+    users ||--o{ announcements : "sends (admin)"
 
     users {
         uuid id PK
@@ -70,6 +74,7 @@ erDiagram
         varchar full_name
         varchar phone
         varchar avatar_url
+        varchar avatar_public_id
         user_status status
         timestamptz created_at
         timestamptz updated_at
@@ -263,6 +268,21 @@ erDiagram
         timestamptz expires_at
         timestamptz paid_at
     }
+    refunds {
+        uuid id PK
+        uuid payment_id FK
+        uuid admin_id FK
+        refund_method method
+        int amount
+        refund_status status
+        varchar provider_txn_id
+        varchar response_code
+        varchar message
+        varchar note
+        jsonb provider_payload
+        timestamptz completed_at
+        timestamptz created_at
+    }
     reviews {
         uuid id PK
         uuid order_item_id FK,UK
@@ -306,6 +326,41 @@ erDiagram
         uuid order_id FK
         timestamptz created_at
     }
+    admin_audit_logs {
+        uuid id PK
+        uuid admin_id FK
+        varchar action
+        varchar target_type
+        varchar target_id
+        jsonb details
+        varchar ip
+        timestamptz created_at
+    }
+    announcements {
+        uuid id PK
+        uuid admin_id FK
+        varchar title
+        text body
+        announcement_audience audience
+        varchar link
+        int recipient_count
+        timestamptz created_at
+    }
+    banners {
+        uuid id PK
+        varchar eyebrow
+        varchar title
+        varchar description
+        varchar cta_label
+        varchar link_url
+        banner_theme theme
+        varchar image_url
+        varchar image_public_id
+        int sort_order
+        boolean is_active
+        timestamptz starts_at
+        timestamptz ends_at
+    }
 ```
 
 So với danh sách entity dự kiến ban đầu (17 bảng), thiết kế bổ sung 3 bảng:
@@ -344,6 +399,8 @@ So với danh sách entity dự kiến ban đầu (17 bảng), thiết kế bổ
 | `seller_orders` | `order_items` | RESTRICT | |
 | `product_variants`, `products` | `order_items` | RESTRICT | Lịch sử đơn hàng phải còn nguyên; đây là lý do sản phẩm chỉ soft delete và variant đã bán chỉ được tắt `is_active` |
 | `orders` | `payments` | RESTRICT | Một đơn có thể có nhiều lần thử thanh toán; tối đa một bản ghi PAID |
+| `payments` | `refunds` | RESTRICT | Đơn nhiều shop hủy từng kiện nên một payment có thể hoàn nhiều lần |
+| `users` | `refunds` (`admin_id`) | RESTRICT | Admin đã xử lý; null với các lần hoàn trước khi có bảng này |
 | `products` | `reviews` | RESTRICT | `product_id` lưu lặp trên `reviews` để truy vấn review theo sản phẩm không phải join 3 bảng |
 | `stores` | `vouchers` | RESTRICT | Mã của shop có `store_id`; mã của sàn để `NULL` |
 | `vouchers`, `orders`, `seller_orders`, `users` | `voucher_redemptions` | RESTRICT | Lịch sử dùng mã phải còn nguyên; mã đã được dùng chỉ tắt được, không xóa được |
@@ -352,6 +409,7 @@ So với danh sách entity dự kiến ban đầu (17 bảng), thiết kế bổ
 | `conversations` | `messages` | CASCADE | |
 | `users` | `messages` (`sender_id`) | RESTRICT | |
 | `products`, `orders` | `messages` | RESTRICT | Thẻ sản phẩm/đơn hàng trong tin nhắn; sản phẩm chỉ soft delete nên thẻ cũ vẫn mở được |
+| `users` | `admin_audit_logs`, `announcements` (`admin_id`) | RESTRICT | Nhật ký và lịch sử gửi thông báo phải còn nguyên |
 
 ### 3.3 Quan hệ N-N
 
@@ -485,6 +543,29 @@ Frontend hỏi tin mới bằng `created_at` của tin cuối (polling). Để m
   `created_at = max(now, last_message_at + 1ms)`. Tin trong một cuộc vì thế có thời điểm tăng
   dần nghiêm ngặt và theo đúng thứ tự commit.
 
+### 4.3 Công cụ quản trị
+
+**Nhật ký thao tác.** `admin_audit_logs` có một dòng cho mỗi thao tác thay đổi dữ liệu thành
+công của Admin (doc 05 mục 14.10). Dòng được ghi sau khi thao tác đã commit, bởi một
+interceptor chung, nên lỗi ghi nhật ký không làm hỏng thao tác; đổi lại, nhật ký không nằm
+trong cùng transaction. `action`, `target_type` là chuỗi (không phải enum) để thêm loại thao
+tác mới không cần migration. `details` là body đã làm sạch: không có mật khẩu, token hay chữ
+ký, tối đa 4KB.
+
+**Thông báo hệ thống.** Gửi một thông báo ghi một dòng `announcements` và một dòng
+`notifications` cho mỗi người nhận, bằng một câu `INSERT … SELECT` trong cùng transaction,
+nên số người nhận (`recipient_count`) luôn khớp với số thông báo đã ghi.
+
+**Banner trang chủ.** `banners` thay cho danh sách banner cố định trong code frontend;
+migration `admin_tools` thêm sẵn 4 banner đang dùng. Trang chủ lấy banner `is_active`, trong
+khung `starts_at`–`ends_at`, theo `sort_order`. `link_url` và `announcements.link` chỉ là
+đường dẫn nội bộ (CHECK `^/([^/\\].*)?$`), để banner hay thông báo không đưa người dùng sang
+website khác.
+
+**Row Level Security.** Migration `admin_tools_rls` bật RLS cho cả ba bảng, không tạo policy, và
+thu hồi quyền của role `anon`, `authenticated` nếu có. Nhờ vậy nhật ký không đọc được qua Data API
+khi database chạy trên Supabase; backend kết nối bằng role sở hữu bảng nên không bị ảnh hưởng.
+
 ## 5. Trạng thái đơn hàng và thanh toán
 
 ### 5.1 `seller_order_status`
@@ -541,7 +622,8 @@ stateDiagram-v2
     PENDING --> EXPIRED: Quá 15 phút (VNPay)
     PENDING --> CANCELLED: Đơn COD bị hủy
     PAID --> REFUND_PENDING: Hủy phần đơn đã trả tiền
-    REFUND_PENDING --> REFUNDED: Admin xác nhận đã hoàn
+    REFUND_PENDING --> REFUNDED: Đã hoàn đủ<br/>(API VNPay hoặc thủ công)
+    REFUNDED --> REFUND_PENDING: Hủy thêm kiện khác<br/>của cùng đơn
     FAILED --> PAID: IPN thành công đến muộn,<br/>đơn còn chờ thanh toán
     EXPIRED --> PAID: IPN thành công đến muộn,<br/>đơn còn chờ thanh toán
     FAILED --> REFUND_PENDING: IPN thành công đến muộn,<br/>đơn đã kết thúc
@@ -554,7 +636,7 @@ stateDiagram-v2
 ```
 
 - FAILED không hủy đơn ngay: khách được tạo lần thanh toán mới (bản ghi `payments` mới) khi đơn còn hạn.
-- Hoàn tiền trong MVP là thủ công: hệ thống chỉ đánh dấu và Admin xác nhận.
+- REFUND_PENDING nghĩa là còn tiền phải trả lại khách; cách hoàn ở mục 5.4.
 - Các nhánh "IPN thành công đến muộn" xử lý trường hợp khách bị trừ tiền sau khi
   lần thanh toán đó đã đóng (hết hạn, cổng báo lỗi, đơn COD bị hủy). Tiền thật
   đã rời tài khoản khách nên hệ thống luôn ghi nhận giao dịch: nếu đơn vẫn đang
@@ -562,7 +644,30 @@ stateDiagram-v2
   đóng lần thanh toán PENDING còn sót để khách không bị trừ tiền hai lần), ngược
   lại chuyển REFUND_PENDING để Admin hoàn tiền. Không bao giờ bỏ qua IPN đó.
 
-### 5.4 Các enum khác
+### 5.4 Hoàn tiền và `refund_status`
+
+Số tiền phải hoàn của một payment do server tính, không nhận từ client:
+
+- Payment trả tiền cho đơn: tổng `seller_orders.total` của các kiện đã hủy, không quá `payments.amount`.
+- Payment khách trả trùng (đơn đã được trả bằng lần thanh toán khác): toàn bộ `payments.amount`.
+- Đơn COD: luôn bằng 0. Khách chỉ trả tiền cho kiện đã giao, và kiện đã giao thì không hủy được nữa.
+- Còn phải hoàn = số trên trừ tổng các dòng `refunds` SUCCEEDED. Về 0 thì payment chuyển REFUNDED.
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: Gửi yêu cầu sang VNPay
+    [*] --> SUCCEEDED: Admin đã tự chuyển khoản (MANUAL)
+    PENDING --> SUCCEEDED: VNPay nhận hoàn,<br/>hoặc Admin tra cứu thấy đã hoàn
+    PENDING --> FAILED: VNPay từ chối,<br/>hoặc Admin tra cứu thấy chưa hoàn
+    SUCCEEDED --> [*]
+    FAILED --> [*]
+```
+
+- Dòng PENDING được commit trước khi gọi VNPay. Timeout hay phản hồi không rõ ràng thì giữ PENDING: không được coi là thất bại, vì hoàn lại lần nữa có thể trả tiền hai lần.
+- Mỗi payment có tối đa một dòng PENDING (partial unique index, mục 6.1), nên chưa kết luận yêu cầu trước thì không hoàn tiếp được, kể cả hoàn thủ công.
+- `id` bỏ dấu gạch ngang là `vnp_RequestId` gửi sang VNPay, dùng để tra cứu.
+
+### 5.5 Các enum khác
 
 | Enum | Giá trị |
 |------|---------|
@@ -570,9 +675,12 @@ stateDiagram-v2
 | `seller_status` | PENDING, APPROVED, REJECTED, SUSPENDED |
 | `product_status` | DRAFT, ACTIVE, HIDDEN, BANNED |
 | `payment_method` | COD, VNPAY |
+| `refund_method` | VNPAY, MANUAL |
 | `voucher_scope` | PLATFORM, SHOP |
 | `voucher_discount_type` | FIXED_AMOUNT, PERCENTAGE, FREE_SHIPPING |
 | `chat_participant` | CUSTOMER, SELLER (bên gửi tin) |
+| `announcement_audience` | ALL, CUSTOMERS, SELLERS |
+| `banner_theme` | TECH, FASHION, BOOKS, SELLER, PROMO (nền và icon khi banner không có ảnh) |
 | `roles.name` | CUSTOMER, SELLER, ADMIN |
 
 ## 6. Ràng buộc toàn vẹn
@@ -611,6 +719,10 @@ CREATE UNIQUE INDEX addresses_one_default_per_user
 -- Mỗi đơn chỉ có tối đa một payment thành công
 CREATE UNIQUE INDEX payments_one_paid_per_order
   ON payments (order_id) WHERE status = 'PAID';
+
+-- Chưa rõ kết quả yêu cầu hoàn trước thì không được gửi yêu cầu mới
+CREATE UNIQUE INDEX refunds_one_pending_per_payment_key
+  ON refunds (payment_id) WHERE status = 'PENDING';
 ```
 
 ### 6.2 Check constraints
@@ -625,12 +737,15 @@ Cũng thêm bằng SQL trong migration:
 | `order_items` | `quantity > 0`, `unit_price >= 0` |
 | `reviews` | `rating BETWEEN 1 AND 5` |
 | `orders`, `seller_orders`, `payments` | Các cột tiền `>= 0` |
+| `refunds` | `amount > 0` |
 | `orders`, `seller_orders` | `total = subtotal + shipping_fee - shop_discount - platform_discount` |
 | `vouchers` | Mã sàn không có `store_id`, mã shop phải có; `code` khớp `^[A-Z0-9]{4,20}$` |
 | `vouchers` | Theo `discount_type`: FIXED_AMOUNT có `discount_value > 0` và không có `max_discount`; PERCENTAGE có `discount_value` 1–100; FREE_SHIPPING có `discount_value = 0` |
 | `vouchers` | `max_discount > 0`, `per_user_limit >= 1`, `usage_limit >= 1`, `0 <= used_count <= usage_limit`, `ends_at > starts_at` |
 | `voucher_redemptions` | `amount > 0`; mã sàn không gắn seller order, mã shop phải gắn |
 | `messages` | `char_length(body) <= 2000`; `body` không rỗng trừ khi kèm thẻ; tối đa một thẻ (`product_id` hoặc `order_id`) |
+| `announcements` | `title`, `body` không rỗng; `char_length(body) <= 1000`; `link` là đường dẫn nội bộ; `recipient_count >= 0` |
+| `banners` | `title`, `cta_label` không rỗng; `link_url` là đường dẫn nội bộ; `ends_at > starts_at`; `sort_order >= 0` |
 
 `CHECK (quantity >= 0)` trên `inventory` là lớp bảo vệ cuối cùng: kể cả khi code có lỗi, database vẫn từ chối tồn kho âm.
 
@@ -645,6 +760,12 @@ Một số cột lưu sẵn giá trị tính được, để listing không ph�
 | `products.sold_count` | `order_items` thuộc seller order COMPLETED | Seller order → COMPLETED |
 
 Chỉ module sở hữu (Products) được cập nhật các cột này, thông qua event.
+
+### 6.4 Row Level Security
+
+Migration `enable_rls` bật RLS cho mọi bảng và không tạo policy nào. Lý do: khi database chạy trên Supabase, bảng trong schema `public` có thể được truy cập qua Data API bằng publishable key, là key công khai. Ứng dụng không dùng Data API; backend kết nối bằng role sở hữu bảng nên không bị RLS chặn. Migration cũng thu hồi quyền trên các bảng này của role `anon` và `authenticated` nếu chúng tồn tại.
+
+Bảng mới phải có `ALTER TABLE "<tên_bảng>" ENABLE ROW LEVEL SECURITY;` trong chính migration tạo bảng, vì Prisma schema không mô tả được RLS.
 
 ## 7. Indexes
 
@@ -671,6 +792,7 @@ PostgreSQL tự tạo index cho primary key và unique constraint, nhưng **khô
 | `order_items` | `(seller_order_id)`; `(product_id)` | Chi tiết đơn; sản phẩm bán chạy |
 | `payments` | `(order_id)` | Payment của đơn |
 | `payments` | `(status, expires_at)` | Cron tìm payment hết hạn |
+| `refunds` | `(payment_id, created_at DESC)` | Các lần hoàn của một payment, mới nhất trước |
 | `reviews` | `(product_id, created_at DESC)` | Review của sản phẩm |
 | `notifications` | `(user_id, is_read, created_at DESC)` | Danh sách và đếm chưa đọc |
 | `vouchers` | `(scope, is_active, ends_at)` | Danh sách mã sàn còn dùng được ở checkout |
@@ -682,6 +804,10 @@ PostgreSQL tự tạo index cho primary key và unique constraint, nhưng **khô
 | `conversations` | `(customer_id, last_message_at DESC)` | Hộp thư của khách |
 | `conversations` | `(store_id, last_message_at DESC)` | Hộp thư của cửa hàng |
 | `messages` | `(conversation_id, created_at DESC)` | Trang tin nhắn, polling tin mới, đếm chưa đọc |
+| `admin_audit_logs` | `(created_at DESC)`; `(admin_id, created_at DESC)`; `(action, created_at DESC)` | Nhật ký mới nhất, lọc theo Admin, theo thao tác |
+| `admin_audit_logs` | `(target_type, target_id)` | Lịch sử thao tác trên một đối tượng |
+| `announcements` | `(created_at DESC)` | Lịch sử gửi thông báo |
+| `banners` | `(is_active, sort_order)` | Banner đang hiển thị trên trang chủ |
 
 Index tìm kiếm cần migration SQL thủ công:
 
@@ -702,7 +828,8 @@ CREATE INDEX products_name_trgm_idx
 
 - **`product_variants.attributes`** là JSONB, ví dụ `{"Màu": "Đỏ", "Size": "L"}`. Dùng JSONB thay cho các bảng thuộc tính chuẩn hóa (`attributes`, `attribute_values`) vì MVP không lọc theo thuộc tính. Nếu sau này cần lọc theo màu hay size thì chuẩn hóa sau.
 - **`payments.provider_payload`** lưu dữ liệu thô từ cổng thanh toán để đối soát. Trường này không chứa dữ liệu thẻ, vì VNPay không gửi về.
-- **`notifications.data`** là JSONB chứa thông tin để frontend điều hướng, ví dụ `{"orderId": "..."}`. Thông báo `STORE_NEW_PRODUCT` có `productSlug` để mở trang sản phẩm.
+- **`notifications.data`** là JSONB chứa thông tin để frontend điều hướng, ví dụ `{"orderId": "..."}`. Thông báo `STORE_NEW_PRODUCT` có `productSlug` để mở trang sản phẩm; `SYSTEM_ANNOUNCEMENT` có `announcementId` và `link`.
+- **`users.avatar_public_id`** là `public_id` trên Cloudinary của avatar do người dùng tải lên, dùng để xóa ảnh cũ khi đổi hoặc gỡ. Hai lần đổi avatar cùng lúc chạy lần lượt (`SELECT ... FOR UPDATE` trên dòng user), nên không bỏ sót ảnh cũ nào.
 - **`products.published_at`** chỉ ghi một lần (mục 4.2); Admin gỡ cấm về ACTIVE cũng ghi mốc này nếu còn trống nhưng không gửi thông báo.
 - **`orders.code`** có dạng `ORD-YYYYMMDD-XXXXXX` (6 ký tự ngẫu nhiên). `seller_orders.code` là mã đơn kèm hậu tố `-1`, `-2`.
 - **`roles`** dùng khóa `INT` vì là bảng danh mục cố định 3 dòng, được seed sẵn.

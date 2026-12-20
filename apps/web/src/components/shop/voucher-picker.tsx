@@ -100,7 +100,10 @@ export function VoucherPicker({
                 key={option.id}
                 type="button"
                 disabled={pending || isApplied || belowMinimum}
-                onClick={() => onApply(option.code)}
+                onClick={() => {
+                  setInputError(null);
+                  onApply(option.code);
+                }}
                 title={
                   belowMinimum
                     ? `Cần tạm tính từ ${formatVnd(option.minOrderValue)}`

@@ -6,9 +6,13 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import {
   CreditCard,
+  FileSpreadsheet,
   FolderTree,
+  GalleryHorizontal,
+  History,
   LayoutDashboard,
   LogOut,
+  Megaphone,
   MessageSquareWarning,
   Package,
   ShoppingBag,
@@ -21,6 +25,7 @@ import {
   useAdminAuth,
 } from "@/components/admin/admin-auth-provider";
 import { NotificationBell } from "@/components/notifications/notification-bell";
+import { UserAvatar } from "@/components/user/user-avatar";
 import {
   DashboardShell,
   type DashboardNavItem,
@@ -67,6 +72,10 @@ function AdminWorkspaceGate({ children }: { children: ReactNode }) {
     { label: "Thanh toán", href: "/admin/payments", icon: CreditCard },
     { label: "Mã giảm giá", href: "/admin/vouchers", icon: Ticket },
     { label: "Đánh giá", href: "/admin/reviews", icon: MessageSquareWarning },
+    { label: "Banner trang chủ", href: "/admin/banners", icon: GalleryHorizontal },
+    { label: "Thông báo hệ thống", href: "/admin/announcements", icon: Megaphone },
+    { label: "Xuất báo cáo", href: "/admin/reports", icon: FileSpreadsheet },
+    { label: "Nhật ký thao tác", href: "/admin/audit-logs", icon: History },
   ];
 
   return (
@@ -78,6 +87,7 @@ function AdminWorkspaceGate({ children }: { children: ReactNode }) {
       headerRight={
         <div className="flex items-center gap-2">
           <NotificationBell />
+          <UserAvatar src={user?.avatarUrl} name={user?.fullName} size={28} />
           <div className="hidden text-right sm:block">
             <p className="text-xs font-medium leading-tight">
               {user?.fullName}
@@ -91,7 +101,7 @@ function AdminWorkspaceGate({ children }: { children: ReactNode }) {
             onClick={() => void logout()}
           >
             <LogOut className="size-3.5" />
-            <span className="hidden sm:inline">Đăng xuất</span>
+            <span className="sr-only sm:not-sr-only">Đăng xuất</span>
           </Button>
         </div>
       }

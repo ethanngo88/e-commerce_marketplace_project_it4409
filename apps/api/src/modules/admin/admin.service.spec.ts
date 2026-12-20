@@ -6,6 +6,7 @@ import {
   OrderStatus,
   PaymentMethod,
   PaymentStatus,
+  RefundStatus,
   Prisma,
   ProductStatus,
   SellerOrderStatus,
@@ -14,6 +15,7 @@ import {
 } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RedisService } from '../../redis/redis.service';
+import { RefundsService } from '../payments/refunds.service';
 import { BannedUsersService } from '../auth/banned-users.service';
 import { TokenService } from '../auth/token.service';
 import {
@@ -40,6 +42,7 @@ describe('AdminService', () => {
   let bannedUsers: jest.Mocked<
     Pick<BannedUsersService, 'markBanned' | 'clear'>
   >;
+  let refunds: jest.Mocked<Pick<RefundsService, 'refundViaVnpay'>>;
   let service: AdminService;
 
   const sampleUserRecord = {
@@ -78,12 +81,14 @@ describe('AdminService', () => {
       markBanned: jest.fn().mockResolvedValue(undefined),
       clear: jest.fn().mockResolvedValue(undefined),
     };
+    refunds = { refundViaVnpay: jest.fn() };
     service = new AdminService(
       prisma,
       tokens as unknown as TokenService,
       redis as unknown as RedisService,
       events as unknown as EventEmitter2,
       bannedUsers as unknown as BannedUsersService,
+      refunds as unknown as RefundsService,
     );
   });
 
@@ -91,6 +96,7 @@ describe('AdminService', () => {
     it('should list users with search, role, and status filters', async () => {
       prisma.user.findMany.mockResolvedValue([sampleUserRecord as never]);
       prisma.user.count.mockResolvedValue(1);
+      prisma.$queryRaw.mockResolvedValue([]);
 
       const query = Object.assign(new AdminUsersQueryDto(), {
         q: 'customer',
@@ -203,6 +209,7 @@ describe('AdminService', () => {
         } as never,
       ]);
       prisma.seller.count.mockResolvedValue(1);
+      prisma.$queryRaw.mockResolvedValue([]);
 
       const list = await service.listSellers(
         Object.assign(new AdminSellersQueryDto(), {
@@ -400,6 +407,7 @@ describe('AdminService', () => {
             expiresAt: null,
             paidAt: new Date(),
             createdAt: new Date(),
+            refunds: [],
           },
         ],
       } as never);
@@ -672,7 +680,7 @@ describe('AdminService', () => {
       expect(prisma.inventory.updateMany).not.toHaveBeenCalled();
     });
 
-    it('should list payments and confirm refund from REFUND_PENDING to REFUNDED', async () => {
+    it('should show how much was refunded and how much is still owed', async () => {
       prisma.payment.findMany.mockResolvedValue([
         {
           id: 'pay-1',
@@ -684,64 +692,41 @@ describe('AdminService', () => {
           expiresAt: null,
           paidAt: new Date(),
           createdAt: new Date(),
+          refunds: [
+            { id: 'rf-2', amount: 200000, status: RefundStatus.FAILED },
+            { id: 'rf-1', amount: 130000, status: RefundStatus.SUCCEEDED },
+          ],
           order: {
             code: 'ORD-001',
             sellerOrders: [
-              { status: SellerOrderStatus.CANCELLED, total: 330000 },
+              { status: SellerOrderStatus.CANCELLED, total: 130000 },
+              { status: SellerOrderStatus.CANCELLED, total: 200000 },
+            ],
+            payments: [
+              {
+                id: 'pay-1',
+                status: PaymentStatus.REFUND_PENDING,
+                paidAt: new Date(),
+              },
             ],
           },
         } as never,
       ]);
       prisma.payment.count.mockResolvedValue(1);
+
       const list = await service.listPayments(
         Object.assign(new AdminPaymentsQueryDto(), {
           status: PaymentStatus.REFUND_PENDING,
         }),
       );
-      expect(list.data[0].orderCode).toBe('ORD-001');
-      // Cả đơn bị hủy: hoàn đúng toàn bộ số tiền đã trả.
-      expect(list.data[0].refundableAmount).toBe(330000);
 
-      prisma.payment.findUnique.mockResolvedValue({
-        id: 'pay-1',
-        status: PaymentStatus.REFUND_PENDING,
-        providerPayload: { bank: 'NCB' },
-      } as never);
-      prisma.payment.update.mockResolvedValue({
-        id: 'pay-1',
-        orderId: 'ord-1',
-        method: PaymentMethod.VNPAY,
-        amount: 330000,
-        status: PaymentStatus.REFUNDED,
-        providerTxnId: 'TXN-1',
-        expiresAt: null,
-        paidAt: new Date(),
-        createdAt: new Date(),
-        order: {
-          code: 'ORD-001',
-          sellerOrders: [
-            { status: SellerOrderStatus.CANCELLED, total: 330000 },
-          ],
-        },
-      } as never);
-
-      const refunded = await service.refundPayment('pay-1', {
-        note: 'Đã hoàn qua VCB',
+      expect(list.data[0]).toMatchObject({
+        orderCode: 'ORD-001',
+        refundableAmount: 330000,
+        refundedAmount: 130000,
+        outstandingAmount: 200000,
       });
-      expect(refunded.status).toBe(PaymentStatus.REFUNDED);
-    });
-
-    it('should reject refund when payment is not REFUND_PENDING', async () => {
-      prisma.payment.findUnique.mockResolvedValue({
-        id: 'pay-1',
-        status: PaymentStatus.PAID,
-        providerPayload: null,
-      } as never);
-
-      await expect(service.refundPayment('pay-1', {})).rejects.toMatchObject({
-        code: 'INVALID_STATUS_TRANSITION',
-        status: 409,
-      });
+      expect(list.data[0].refunds).toHaveLength(2);
     });
   });
 

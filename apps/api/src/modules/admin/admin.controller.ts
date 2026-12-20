@@ -16,6 +16,11 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import {
+  AuditAction,
+  AuditLog,
+  AuditTarget,
+} from '../../common/audit/audit-log.decorator';
 import { Role } from '../../common/auth/auth-user';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -26,6 +31,7 @@ import { AdminService } from './admin.service';
 import {
   AdminCancelSellerOrderDto,
   AdminRefundPaymentDto,
+  AdminResolveRefundDto,
   UpdateAdminProductStatusDto,
   UpdateReviewVisibilityDto,
   UpdateUserStatusDto,
@@ -73,6 +79,7 @@ const reviewIdPipe = uuidPipe('ID đánh giá');
 const orderIdPipe = uuidPipe('ID đơn hàng');
 const sellerOrderIdPipe = uuidPipe('ID kiện hàng');
 const paymentIdPipe = uuidPipe('ID thanh toán');
+const refundIdPipe = uuidPipe('ID yêu cầu hoàn tiền');
 
 @ApiTags('Admin')
 @ApiBearerAuth()
@@ -105,6 +112,10 @@ export class AdminController {
   }
 
   @Patch('users/:id/status')
+  @AuditLog({
+    action: AuditAction.USER_STATUS_UPDATED,
+    targetType: AuditTarget.USER,
+  })
   @ApiOperation({
     summary: 'Khóa hoặc mở khóa tài khoản (khi khóa sẽ thu hồi mọi phiên)',
   })
@@ -156,6 +167,10 @@ export class AdminController {
   }
 
   @Patch('products/:id/status')
+  @AuditLog({
+    action: AuditAction.PRODUCT_STATUS_UPDATED,
+    targetType: AuditTarget.PRODUCT,
+  })
   @ApiOperation({ summary: 'Cấm (BANNED) hoặc gỡ cấm (HIDDEN) sản phẩm' })
   @ApiResponse({ status: 200 })
   @ApiResponse({ status: 404, description: 'PRODUCT_NOT_FOUND' })
@@ -176,6 +191,10 @@ export class AdminController {
   }
 
   @Patch('reviews/:id/visibility')
+  @AuditLog({
+    action: AuditAction.REVIEW_VISIBILITY_UPDATED,
+    targetType: AuditTarget.REVIEW,
+  })
   @ApiOperation({
     summary: 'Ẩn hoặc hiện đánh giá và tự tính lại rating sản phẩm',
   })
@@ -214,6 +233,10 @@ export class AdminController {
   }
 
   @Post('seller-orders/:id/cancel')
+  @AuditLog({
+    action: AuditAction.SELLER_ORDER_CANCELLED,
+    targetType: AuditTarget.SELLER_ORDER,
+  })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Hủy một kiện hàng (PENDING hoặc CONFIRMED)' })
   @ApiResponse({ status: 200, type: AdminSellerOrderDto })
@@ -227,6 +250,10 @@ export class AdminController {
   }
 
   @Post('seller-orders/:id/complete')
+  @AuditLog({
+    action: AuditAction.SELLER_ORDER_COMPLETED,
+    targetType: AuditTarget.SELLER_ORDER,
+  })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Hoàn tất kiện hàng thay khách (DELIVERED → COMPLETED)',
@@ -250,17 +277,79 @@ export class AdminController {
   }
 
   @Patch('payments/:id/refund')
+  @AuditLog({
+    action: AuditAction.PAYMENT_REFUNDED,
+    targetType: AuditTarget.PAYMENT,
+  })
   @ApiOperation({
     summary: 'Xác nhận đã hoàn tiền thủ công (REFUND_PENDING → REFUNDED)',
   })
   @ApiResponse({ status: 200, type: AdminPaymentItemDto })
   @ApiResponse({ status: 404, description: 'PAYMENT_NOT_FOUND' })
-  @ApiResponse({ status: 409, description: 'INVALID_STATUS_TRANSITION' })
+  @ApiResponse({
+    status: 409,
+    description: 'INVALID_STATUS_TRANSITION, REFUND_IN_PROGRESS',
+  })
   refundPayment(
+    @CurrentUser('id') adminId: string,
     @Param('id', paymentIdPipe) paymentId: string,
     @Body() dto: AdminRefundPaymentDto,
   ): Promise<AdminPaymentItemDto> {
-    return this.admin.refundPayment(paymentId, dto);
+    return this.admin.refundPayment(adminId, paymentId, dto);
+  }
+
+  @Post('payments/:id/refund/vnpay')
+  @HttpCode(HttpStatus.OK)
+  @AuditLog({
+    action: AuditAction.PAYMENT_REFUND_REQUESTED,
+    targetType: AuditTarget.PAYMENT,
+  })
+  @ApiOperation({
+    summary: 'Hoàn phần còn thiếu cho khách qua API hoàn tiền của VNPay',
+    description:
+      'Trả 200 cả khi VNPay từ chối hoặc chưa rõ kết quả: xem `status` và `message` ' +
+      'của phần tử đầu trong `refunds`.',
+  })
+  @ApiResponse({ status: 200, type: AdminPaymentItemDto })
+  @ApiResponse({ status: 404, description: 'PAYMENT_NOT_FOUND' })
+  @ApiResponse({
+    status: 409,
+    description:
+      'INVALID_STATUS_TRANSITION, PAYMENT_METHOD_NOT_ONLINE, REFUND_IN_PROGRESS',
+  })
+  @ApiResponse({
+    status: 503,
+    description: 'SERVICE_UNAVAILABLE (VNPay chưa cấu hình)',
+  })
+  refundPaymentViaVnpay(
+    @CurrentUser('id') adminId: string,
+    @Param('id', paymentIdPipe) paymentId: string,
+    @Body() dto: AdminRefundPaymentDto,
+  ): Promise<AdminPaymentItemDto> {
+    return this.admin.refundPaymentViaVnpay(adminId, paymentId, dto);
+  }
+
+  @Patch('payments/:id/refunds/:refundId')
+  @AuditLog({
+    action: AuditAction.PAYMENT_REFUND_RESOLVED,
+    targetType: AuditTarget.PAYMENT,
+  })
+  @ApiOperation({
+    summary:
+      'Kết luận một yêu cầu hoàn VNPay chưa rõ kết quả, sau khi tra cứu trên cổng VNPay',
+  })
+  @ApiResponse({ status: 200, type: AdminPaymentItemDto })
+  @ApiResponse({ status: 404, description: 'REFUND_NOT_FOUND' })
+  @ApiResponse({
+    status: 409,
+    description: 'INVALID_STATUS_TRANSITION, REFUND_IN_PROGRESS',
+  })
+  resolveRefund(
+    @Param('id', paymentIdPipe) paymentId: string,
+    @Param('refundId', refundIdPipe) refundId: string,
+    @Body() dto: AdminResolveRefundDto,
+  ): Promise<AdminPaymentItemDto> {
+    return this.admin.resolveRefund(paymentId, refundId, dto);
   }
 
   // ===========================================================================

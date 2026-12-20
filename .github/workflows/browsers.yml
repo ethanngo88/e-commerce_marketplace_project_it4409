@@ -1,0 +1,90 @@
+name: browsers
+
+# E2E trên Firefox và Edge (NFR-13). Tách khỏi ci.yml để PR bình thường không phải chờ.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 2 * * 1"
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - ".github/workflows/browsers.yml"
+      - "e2e/**"
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: E2E (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [firefox, msedge]
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      E2E_ALL_BROWSERS: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: "npm"
+          cache-dependency-path: |
+            apps/api/package-lock.json
+            e2e/package-lock.json
+
+      # Secret chỉ dùng cho lần chạy này, sinh ngẫu nhiên và che trong log (giống ci.yml).
+      - name: Create apps/api/.env with throwaway secrets
+        run: |
+          jwt="$(openssl rand -hex 32)"
+          admin="Admin$(openssl rand -hex 10)9"
+          user="User$(openssl rand -hex 10)9"
+          echo "::add-mask::$jwt"
+          echo "::add-mask::$admin"
+          echo "::add-mask::$user"
+          {
+            echo "SEED_ADMIN_EMAIL=admin@example.com"
+            echo "SEED_ADMIN_PASSWORD=$admin"
+            echo "SEED_USER_PASSWORD=$user"
+          } >> "$GITHUB_ENV"
+          cp apps/api/.env.example apps/api/.env
+          sed -i \
+            -e "s|^JWT_ACCESS_SECRET=.*|JWT_ACCESS_SECRET=$jwt|" \
+            -e "s|^SEED_ADMIN_PASSWORD=.*|SEED_ADMIN_PASSWORD=$admin|" \
+            -e "s|^SEED_USER_PASSWORD=.*|SEED_USER_PASSWORD=$user|" \
+            apps/api/.env
+
+      - name: Start Docker Compose stack
+        env:
+          THROTTLE_LIMIT: "10000"
+          AUTH_THROTTLE_LIMIT: "1000"
+        run: docker compose up -d --build --wait
+
+      - name: Migrate and seed
+        working-directory: apps/api
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/marketplace_dev
+        run: |
+          npm ci
+          npx prisma generate
+          npx prisma migrate deploy
+          npx prisma db seed
+
+      - name: Run E2E
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps ${{ matrix.browser }}
+          npm test -- --project=${{ matrix.browser }}
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ matrix.browser }}
+          path: e2e/playwright-report
+          retention-days: 7

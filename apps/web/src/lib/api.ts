@@ -113,6 +113,8 @@ type QueryValue = string | number | boolean | null | undefined;
 export interface RequestOptions {
   query?: Record<string, QueryValue>;
   signal?: AbortSignal;
+  /** Header thêm vào request, ví dụ `visitorHeaders()` ở Server Components. */
+  headers?: Record<string, string>;
   /** Cache của `fetch` (Server Components). */
   cache?: RequestCache;
   /** Tùy chọn riêng của Next.js, ví dụ `{ revalidate: 60 }`. */
@@ -141,7 +143,7 @@ function buildUrl(path: string, query?: Record<string, QueryValue>): string {
 }
 
 async function send(path: string, options: InternalOptions): Promise<Response> {
-  const headers = new Headers({ Accept: "application/json" });
+  const headers = new Headers({ Accept: "application/json", ...options.headers });
   let body: BodyInit | undefined;
   if (options.body instanceof FormData) {
     body = options.body;
@@ -195,10 +197,11 @@ async function parse<T>(response: Response): Promise<{ data: T; meta?: Paginatio
   );
 }
 
-async function request<T>(
+/** Gửi request; gặp 401 trên trình duyệt thì refresh token một lần rồi gửi lại. */
+async function sendWithRefresh(
   path: string,
   options: InternalOptions,
-): Promise<{ data: T; meta?: PaginationMeta }> {
+): Promise<Response> {
   let response = await send(path, options);
 
   const canRefresh =
@@ -214,7 +217,21 @@ async function request<T>(
     }
   }
 
-  return parse<T>(response);
+  return response;
+}
+
+async function request<T>(
+  path: string,
+  options: InternalOptions,
+): Promise<{ data: T; meta?: PaginationMeta }> {
+  return parse<T>(await sendWithRefresh(path, options));
+}
+
+/** Tên file trong header `Content-Disposition: attachment; filename="..."`. */
+function filenameFrom(response: Response): string | null {
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const match = /filename="([^"]+)"/.exec(disposition);
+  return match?.[1] ?? null;
 }
 
 export const api = {
@@ -241,4 +258,19 @@ export const api = {
 
   delete: async <T = void>(path: string, options: RequestOptions = {}) =>
     (await request<T>(path, { ...options, method: "DELETE" })).data,
+
+  /**
+   * Tải một file (ví dụ báo cáo CSV) kèm access token. Lỗi vẫn ném `ApiError`
+   * như các lời gọi khác.
+   */
+  download: async (
+    path: string,
+    options: RequestOptions = {},
+  ): Promise<{ blob: Blob; filename: string | null }> => {
+    const response = await sendWithRefresh(path, { ...options, method: "GET" });
+    if (!response.ok) {
+      await parse<never>(response);
+    }
+    return { blob: await response.blob(), filename: filenameFrom(response) };
+  },
 };

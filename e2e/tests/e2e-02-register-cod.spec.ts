@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { randomPassword, uniqueEmail } from '../support/helpers';
+import { mainContent, randomPassword, uniqueEmail } from '../support/helpers';
 
 /**
  * E2E-02 – Đăng ký và mua hàng COD:
  * đăng ký → thêm địa chỉ → thêm 2 sản phẩm của 2 store vào giỏ → checkout COD
- * → thấy đơn trong lịch sử với 2 phần đơn.
+ * → thấy đơn trong lịch sử với 2 phần đơn → hủy một kiện, số tiền phải trả giảm đúng
+ * bằng kiện đó và không có khoản hoàn tiền nào (khách chưa trả gì).
  * Sản phẩm seed: "Áo thun cotton basic" (An Fashion) và "Sạc nhanh 20W USB-C" (Bình Minh Tech).
  */
 test('E2E-02: a new customer registers and checks out a two-store cart with COD', async ({
@@ -39,8 +40,8 @@ test('E2E-02: a new customer registers and checks out a two-store cart with COD'
   // Hai sản phẩm của hai store khác nhau.
   for (const slug of ['ao-thun-cotton-basic', 'sac-nhanh-20w-usb-c']) {
     await page.goto(`/products/${slug}`);
-    await page.getByTestId('add-to-cart-button').click();
-    await expect(page.getByTestId('product-cart-feedback')).toContainText(
+    await mainContent(page).getByTestId('add-to-cart-button').click();
+    await expect(mainContent(page).getByTestId('product-cart-feedback')).toContainText(
       'Đã thêm',
     );
   }
@@ -63,6 +64,17 @@ test('E2E-02: a new customer registers and checks out a two-store cart with COD'
   const code = title.replace('Đơn hàng', '').trim();
   expect(code).not.toBe('');
   await expect(page.locator('[data-testid^="seller-order-card-"]')).toHaveCount(2);
+
+  // Hủy kiện đầu tiên (149.000 hoặc 189.000, cộng 30.000 ship): còn trả đúng kiện kia.
+  const first = page.locator('[data-testid^="seller-order-card-"]').first();
+  const firstTotal = (await first.innerText()).includes('149.000') ? 179_000 : 219_000;
+  await first.locator('[data-testid^="cancel-seller-order-"]').click();
+  await page.getByTestId('confirm-cancel-order-button').click();
+  await expect(first).toContainText('Kiện hàng này đã bị hủy');
+  await expect(page.getByTestId('order-cod-due')).toContainText(
+    (398_000 - firstTotal).toLocaleString('vi-VN'),
+  );
+  await expect(page.getByTestId('order-refund')).toHaveCount(0);
 
   await page.goto('/orders');
   await expect(page.getByTestId(`order-card-${code}`)).toBeVisible();

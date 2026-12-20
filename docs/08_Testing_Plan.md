@@ -95,7 +95,7 @@ Cổng thanh toán được thay bằng provider giả; riêng việc kiểm tra
 | IT-15 | Seller A xem đơn | Không thấy seller order của Seller B trong cùng order |
 | IT-16 | Customer A xem đơn của Customer B | 404 |
 | IT-17 | Review sau khi DELIVERED | Thành công; `ratingAvg` và `ratingCount` của sản phẩm cập nhật; review lần hai nhận 409 |
-| IT-18 | Tìm kiếm không dấu: tìm "ao thun" | Trả về sản phẩm "Áo thun" |
+| IT-18 | Tìm kiếm không dấu: tìm "ao thun" | Trả về sản phẩm "Áo thun"; tìm "ao" không trả về "Sách giao tiếp" |
 | IT-19 | Admin khóa user | User đó đăng nhập và refresh đều bị từ chối |
 | IT-20 | Thông báo | Seller nhận thông báo đơn mới; Customer nhận thông báo đổi trạng thái |
 
@@ -119,12 +119,14 @@ Mật khẩu của các tài khoản này chỉ dùng cho môi trường develop
 | ID | Kịch bản | Các bước chính |
 |----|----------|----------------|
 | E2E-01 | Guest duyệt sản phẩm | Mở trang chủ → tìm kiếm → lọc theo danh mục và giá → mở chi tiết sản phẩm |
-| E2E-02 | Đăng ký và mua hàng COD | Đăng ký → thêm địa chỉ → thêm 2 sản phẩm của 2 store vào giỏ → checkout COD → thấy đơn trong lịch sử với 2 phần đơn |
+| E2E-02 | Đăng ký và mua hàng COD | Đăng ký → thêm địa chỉ → thêm 2 sản phẩm của 2 store vào giỏ → checkout COD → thấy đơn trong lịch sử với 2 phần đơn → hủy một kiện, số tiền phải trả giảm đúng phần đó, không có khoản hoàn tiền |
 | E2E-03 | Trở thành người bán | Customer gửi hồ sơ → Admin đăng nhập và duyệt → Seller tạo sản phẩm kèm ảnh → sản phẩm tìm thấy được ở trang công khai |
 | E2E-04 | Xử lý đơn và đánh giá | Seller xác nhận → giao → đã giao → Customer xác nhận nhận hàng → viết review → review hiển thị ở trang sản phẩm |
 | E2E-05 | Quản trị | Admin khóa một user → user đó không đăng nhập được; Admin cấm một sản phẩm → sản phẩm biến mất khỏi tìm kiếm |
 | E2E-06 | Mã giảm giá | Admin tạo mã của sàn → khách áp mã của shop và tự nhập mã của sàn ở checkout → tổng tiền đã trừ giảm giá → đặt COD → chi tiết đơn hiện các khoản giảm |
 | E2E-07 | Theo dõi và chat với shop | Khách theo dõi An Fashion → mở chat từ trang sản phẩm, tin đầu kèm thẻ sản phẩm → seller1 thấy tin chưa đọc trong hộp thư Seller Center và trả lời → khách nhận câu trả lời nhờ polling, không tải lại trang → khách bỏ theo dõi |
+| E2E-08 | Bảo mật trên trình duyệt | Tên người dùng chứa `<img onerror>` hiện dạng chữ, không chạy; `?redirect=//evil.example` và `javascript:` đưa về trang chủ; CSP chặn script từ site khác; form ẩn trên site khác gửi tới `/api/auth/login` nhận 403, không có cookie |
+| E2E-09 | Giao diện mobile | Khổ 360px: trang chủ, sản phẩm, tài khoản, đơn hàng, tin nhắn, giỏ hàng không cuộn ngang → khung thông báo nằm trọn trong màn hình → khách thêm vào giỏ, thanh toán COD bằng thanh dính dưới màn hình → seller1 thấy nút "Chi tiết" của đơn hàng ngay trong màn hình |
 
 Thanh toán VNPay không đưa vào E2E tự động vì phụ thuộc trang bên ngoài; phần này được bao phủ bởi integration test (IT-09 đến IT-11) và kiểm thử thủ công.
 
@@ -149,6 +151,7 @@ Kiểm tra thủ công theo checklist, thực hiện ở Phase 5 (task T-32).
 | 13 | Secret | Chạy `git log -p` tìm khóa; kiểm tra `.gitignore` | Không có secret trong lịch sử |
 | 14 | Dependency | `npm audit --omit=dev` | Không có lỗ hổng mức high hoặc critical chưa xử lý |
 | 15 | Header và CORS | Kiểm tra response header; gọi API từ origin lạ | Có header của Helmet; origin lạ bị chặn |
+| 16 | CSRF | Gửi POST tới API (đăng nhập, refresh, sửa hồ sơ) từ trang web khác: `Origin` lạ, `Origin: null`, form HTML | 403 (`CROSS_SITE_REQUEST_REJECTED`) hoặc 415 với body dạng form; dữ liệu và cookie không đổi |
 
 ## 7. Kiểm thử thủ công
 
@@ -157,7 +160,7 @@ Thực hiện cuối mỗi milestone, mỗi thành viên kiểm tra phần của
 - **Responsive:** 360px, 768px, 1280px cho mọi trang Customer.
 - **Trình duyệt:** Chrome, Edge, Firefox.
 - **Trạng thái giao diện:** loading, rỗng, lỗi mạng (tắt backend rồi thao tác).
-- **Thanh toán VNPay sandbox:** thành công, hủy giữa chừng, để hết hạn, thanh toán lại.
+- **Thanh toán VNPay sandbox** (cách làm ở doc 09 mục 4.1): thành công, hủy giữa chừng, để hết hạn, thanh toán lại, hoàn một phần và toàn phần.
 - **Phiên đăng nhập:** để quá 15 phút rồi thao tác tiếp (kiểm tra tự refresh); đăng xuất ở tab này rồi thao tác ở tab khác.
 - **Hai tab:** mở cùng một đơn ở hai tab, xử lý ở cả hai.
 
@@ -193,12 +196,26 @@ Vị trí các bộ test theo mục 4 và mục 6:
 | `apps/api/test/commerce.e2e-spec.ts` | IT-06 → IT-17 (giỏ hàng, đặt hàng, thanh toán, vòng đời đơn, review) |
 | `apps/api/test/commerce-challenger.e2e-spec.ts` | Các tình huống đồng thời, IDOR, mass assignment của luồng mua bán |
 | `apps/api/test/core-flows.e2e-spec.ts` | IT-01 → IT-05, IT-18 → IT-20 (T-29) |
+| `apps/api/test/vnpay-querydr.e2e-spec.ts` | Đối soát querydr với cổng VNPay giả có kiểm chữ ký: khách quay về trước IPN, trả tiền bằng link cũ, đơn quá hạn; querydr hỏng thì ghi nhận theo URL return đã ký, và không tin URL bị sửa, thất bại hay sai số tiền |
+| `apps/api/test/vnpay-refund.e2e-spec.ts` | Hoàn tiền với cổng VNPay giả: hoàn một phần rồi hoàn tiếp khi hủy kiện khác, hoàn toàn phần, VNPay từ chối, chưa rõ kết quả (HTTP 500, mã 94/99, chữ ký giả) thì chặn hoàn tiếp, hủy thêm kiện lúc đang chờ VNPay, hai Admin bấm cùng lúc, khách trả trùng, phân quyền |
 | `apps/api/test/vouchers.e2e-spec.ts` | Mã giảm giá: quyền quản lý, kiểm tra điều kiện, tính tiền, lượt dùng (kể cả hai đơn tranh lượt cuối), trả lượt khi hủy hoặc hết hạn thanh toán, doanh thu |
 | `apps/api/src/modules/vouchers/voucher-pricing.spec.ts` | Unit test cách tính giảm giá và chia mã sàn theo tỷ lệ |
+| `apps/api/test/admin-tools.e2e-spec.ts` | Công cụ Admin: nhật ký chỉ ghi thao tác thành công (kèm ID đối tượng, body, IP), lọc nhật ký; thông báo hệ thống tới đúng nhóm (bỏ qua tài khoản bị khóa và Admin), từ chối link ra ngoài; banner theo trạng thái, khung giờ và thứ tự, kiểm tra link, tải/thay/gỡ ảnh; CSV đơn hàng và doanh thu (BOM, header tải file, chống chèn công thức), giới hạn khoảng ngày, chặn role khác ADMIN |
+| `apps/api/src/modules/audit/*.spec.ts`, `announcements/*.spec.ts`, `banners/*.spec.ts`, `admin/admin-reports.service.spec.ts`, `common/utils/csv.spec.ts` | Unit test làm sạch `details`, interceptor nhật ký, chọn người nhận thông báo, logic banner và ảnh, tạo file CSV |
+| `apps/api/test/user-avatar.e2e-spec.ts` | Ảnh đại diện (Cloudinary giả): tải lên, đổi (xóa ảnh cũ), gỡ, file giả mạo/quá lớn/thiếu, cần đăng nhập, không đặt avatar bằng link ngoài, mỗi người một ảnh |
 | `apps/api/test/follows-chat.e2e-spec.ts` | Theo dõi shop: gọi lại không lỗi, các bộ đếm, shop của chính mình, shop chưa duyệt hoặc bị đình chỉ, lọc sản phẩm theo shop đang theo dõi, thông báo sản phẩm mới chỉ gửi một lần. Chat: trao đổi hai chiều và số chưa đọc, polling `after`, phân trang tin cũ, 10 tin gửi cùng lúc có thời điểm khác nhau, thẻ sản phẩm/đơn hàng hợp lệ và không hợp lệ, kiểm tra nội dung, quyền riêng tư giữa khách, shop và Admin |
-| `apps/api/test/security.e2e-spec.ts` | Checklist bảo mật mục 6 (T-32), xem `docs/19_T-32_Security_Review.md` |
+| `apps/api/test/security.e2e-spec.ts` | Checklist bảo mật mục 6 (T-32 và lần rà soát 18/12, gồm mục 16 CSRF), xem `docs/19_T-32_Security_Review.md` |
+| `apps/api/src/common/guards/csrf.guard.spec.ts` | Unit test `CsrfGuard`: origin hợp lệ, site khác, subdomain, `Origin: null`, `Sec-Fetch-Site`, body dạng form/text |
+| `e2e/tests/e2e-08-security.spec.ts` | E2E-08: XSS, CSP, open redirect và CSRF trên trình duyệt thật |
+| `apps/api/test/authorization-matrix.e2e-spec.ts` | Đọc mọi route từ OpenAPI, gọi bằng khách, Customer, Seller: 401 khi chưa đăng nhập, 403 khi sai vai trò. Endpoint mới tự động được kiểm tra; endpoint công khai phải khai báo trong danh sách của file |
+| `apps/api/src/common/pipes/safe-input.pipe.spec.ts` | Unit test chặn ký tự NUL, surrogate lẻ và JSON lồng sâu |
+| `apps/api/src/common/logging/request-logger.spec.ts` | Unit test log theo request: không ghi query string và email, thay mã request lạ, mức log theo mã trạng thái |
+| `e2e/tests/e2e-10-accessibility.spec.ts` | E2E-10: quét 22 trang bằng axe theo WCAG 2.2 AA, khổ máy tính và điện thoại |
+| `perf/` | Kiểm thử tải và Lighthouse, chạy tay trên máy local ([perf/README.md](../perf/README.md)) |
 
-CI chạy cả ba loại trên mỗi PR vào `develop` và `main`: job Backend (unit + integration) và job E2E (Playwright).
+CI chạy cả ba loại trên mỗi PR vào `develop` và `main`: job Backend (unit + integration) và job E2E (Playwright). Hai workflow riêng chạy hằng tuần, chạy tay, hoặc khi PR sửa file liên quan: `browsers.yml` (E2E trên Firefox, Edge) và `security.yml` (`npm audit`, OWASP ZAP).
+
+Kết quả lần kiểm thử gần nhất: [20_Test_Report.md](20_Test_Report.md).
 
 ## 9. Quản lý lỗi
 

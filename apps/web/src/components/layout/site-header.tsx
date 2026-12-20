@@ -6,6 +6,7 @@ import {
   LogOut,
   Package,
   Search,
+  ShieldCheck,
   ShoppingCart,
   Store,
   User,
@@ -15,6 +16,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ChatHeaderLink } from "@/components/chat/chat-unread";
 import { NotificationBell } from "@/components/notifications/notification-bell";
+import { UserAvatar } from "@/components/user/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/contexts/auth-context";
@@ -32,6 +34,9 @@ export function SiteHeader() {
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   const canShop = isAuthenticated && hasRole("CUSTOMER");
+  const isAdmin = isAuthenticated && hasRole("ADMIN");
+  // Tài khoản chỉ có role ADMIN không mua hàng, không mở shop: thay lối vào kênh người bán.
+  const showShopperLinks = !isAdmin || canShop;
 
   const cartQuery = useQuery({
     queryKey: ["cart"],
@@ -55,6 +60,7 @@ export function SiteHeader() {
   }, [menuOpen]);
 
   const itemCount = canShop ? (cartQuery.data?.itemCount ?? 0) : 0;
+  const itemCountLabel = itemCount > 99 ? "99+" : String(itemCount);
 
   async function handleLogout() {
     setMenuOpen(false);
@@ -67,13 +73,13 @@ export function SiteHeader() {
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5 md:h-16 md:flex-nowrap md:py-0">
         <Link
           href="/"
-          className="order-1 flex shrink-0 items-center gap-2 text-lg font-bold tracking-tight"
+          className="order-1 flex shrink-0 items-center gap-2 text-base font-bold tracking-tight sm:text-lg"
           data-testid="header-logo"
         >
           <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-sm font-bold text-primary-foreground">
             M
           </span>
-          <span>Marketplace</span>
+          <span className="max-[359px]:sr-only">Marketplace</span>
         </Link>
 
         {/* Form GET thường: hỗ trợ cả SSR/progressive enhancement */}
@@ -97,7 +103,7 @@ export function SiteHeader() {
           <Button
             type="submit"
             size="icon"
-            className="size-9 shrink-0"
+            className="size-9 shrink-0 pointer-coarse:size-9"
             aria-label="Tìm kiếm"
             data-testid="header-search-submit"
           >
@@ -105,24 +111,37 @@ export function SiteHeader() {
           </Button>
         </form>
 
-        <nav className="order-2 flex items-center gap-1 md:order-3 md:gap-1.5">
-          <Button
-            asChild
-            variant="ghost"
-            size="sm"
-            className="hidden lg:inline-flex"
-          >
-            <Link href="/seller" data-testid="header-seller-link">
-              <Store className="size-4" />
-              Kênh người bán
-            </Link>
-          </Button>
+        <nav className="order-2 flex items-center sm:gap-1 md:order-3 md:gap-1.5">
+          {isAdmin ? (
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/admin" data-testid="header-admin-link">
+                <ShieldCheck className="size-4" />
+                <span className="hidden sm:inline">Trang quản trị</span>
+              </Link>
+            </Button>
+          ) : null}
+
+          {showShopperLinks ? (
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              className="hidden lg:inline-flex"
+            >
+              <Link href="/seller" data-testid="header-seller-link">
+                <Store className="size-4" />
+                Kênh người bán
+              </Link>
+            </Button>
+          ) : null}
 
           <Button
             asChild
             variant="ghost"
             size="icon"
-            aria-label="Giỏ hàng"
+            aria-label={
+              itemCount > 0 ? `Giỏ hàng, ${itemCountLabel} sản phẩm` : "Giỏ hàng"
+            }
             className="relative"
           >
             <Link href="/cart" data-testid="header-cart-link">
@@ -132,7 +151,7 @@ export function SiteHeader() {
                   data-testid="header-cart-badge"
                   className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground"
                 >
-                  {itemCount > 99 ? "99+" : itemCount}
+                  {itemCountLabel}
                 </span>
               ) : null}
             </Link>
@@ -151,10 +170,16 @@ export function SiteHeader() {
                 variant="outline"
                 size="sm"
                 onClick={() => setMenuOpen((prev) => !prev)}
-                className="gap-1.5 px-2.5"
+                className="gap-1.5 px-2.5 pointer-coarse:h-9"
+                aria-expanded={menuOpen}
                 data-testid="header-user-menu-trigger"
               >
-                <User className="size-4" />
+                <span className="sr-only">Menu tài khoản</span>
+                <UserAvatar
+                  src={user.avatarUrl}
+                  name={user.fullName}
+                  size={20}
+                />
                 <span className="hidden max-w-[120px] truncate sm:inline">
                   {user.fullName}
                 </span>
@@ -175,6 +200,17 @@ export function SiteHeader() {
                     </p>
                   </div>
                   <div className="mt-1 flex flex-col gap-0.5">
+                    {isAdmin ? (
+                      <Link
+                        href="/admin"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium hover:bg-muted"
+                        data-testid="header-menu-admin-link"
+                      >
+                        <ShieldCheck className="size-4 text-muted-foreground" />
+                        Trang quản trị
+                      </Link>
+                    ) : null}
                     <Link
                       href="/account"
                       onClick={() => setMenuOpen(false)}
@@ -183,22 +219,26 @@ export function SiteHeader() {
                       <User className="size-4 text-muted-foreground" />
                       Tài khoản
                     </Link>
-                    <Link
-                      href="/orders"
-                      onClick={() => setMenuOpen(false)}
-                      className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-muted"
-                    >
-                      <Package className="size-4 text-muted-foreground" />
-                      Đơn hàng của tôi
-                    </Link>
-                    <Link
-                      href="/seller"
-                      onClick={() => setMenuOpen(false)}
-                      className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-muted"
-                    >
-                      <Store className="size-4 text-muted-foreground" />
-                      Kênh người bán
-                    </Link>
+                    {showShopperLinks ? (
+                      <>
+                        <Link
+                          href="/orders"
+                          onClick={() => setMenuOpen(false)}
+                          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-muted"
+                        >
+                          <Package className="size-4 text-muted-foreground" />
+                          Đơn hàng của tôi
+                        </Link>
+                        <Link
+                          href="/seller"
+                          onClick={() => setMenuOpen(false)}
+                          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-muted"
+                        >
+                          <Store className="size-4 text-muted-foreground" />
+                          Kênh người bán
+                        </Link>
+                      </>
+                    ) : null}
                   </div>
                   <div className="mt-1 border-t pt-1">
                     <button

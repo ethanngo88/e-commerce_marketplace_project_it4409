@@ -1,0 +1,18 @@
+{
+  "name": "marketplace-perf",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Kiểm thử hiệu năng và chịu tải (NFR-01, NFR-02, doc 20), chỉ chạy trên máy local",
+  "scripts": {
+    "seed": "node seed.mjs",
+    "load": "node load.mjs",
+    "lighthouse": "node lighthouse.mjs"
+  },
+  "dependencies": {
+    "autocannon": "9.0.0",
+    "chrome-launcher": "1.2.1",
+    "lighthouse": "13.9.1",
+    "pg": "8.14.1"
+  }
+}

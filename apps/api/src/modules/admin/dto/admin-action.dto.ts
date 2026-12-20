@@ -74,3 +74,13 @@ export class AdminRefundPaymentDto {
   @MaxLength(500, { message: 'Ghi chú hoàn tiền tối đa 500 ký tự' })
   note?: string;
 }
+
+export class AdminResolveRefundDto extends AdminRefundPaymentDto {
+  @ApiProperty({
+    example: true,
+    description:
+      'Kết quả tra cứu trên cổng VNPay: true nếu đã hoàn, false nếu chưa hoàn',
+  })
+  @IsBoolean({ message: 'succeeded phải là kiểu boolean' })
+  succeeded!: boolean;
+}

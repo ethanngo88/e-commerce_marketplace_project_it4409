@@ -12,6 +12,11 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import {
+  AuditAction,
+  AuditLog,
+  AuditTarget,
+} from '../../common/audit/audit-log.decorator';
 import { Role } from '../../common/auth/auth-user';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { AppException, ErrorCode } from '../../common/errors/error-codes';
@@ -36,6 +41,10 @@ export class AdminSellersStatusController {
   constructor(private readonly sellers: SellersService) {}
 
   @Patch(':id/status')
+  @AuditLog({
+    action: AuditAction.SELLER_STATUS_UPDATED,
+    targetType: AuditTarget.SELLER,
+  })
   @ApiOperation({ summary: 'Duyệt, từ chối, tạm ngưng hoặc mở lại người bán' })
   @ApiResponse({ status: 200, type: SellerDto })
   @ApiResponse({ status: 404, description: 'SELLER_NOT_FOUND' })

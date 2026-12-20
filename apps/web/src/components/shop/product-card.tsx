@@ -25,20 +25,22 @@ export function ProductCard({ product, priority }: ProductCardProps) {
           src={product.thumbnailUrl}
           alt={product.name}
           className="transition-transform duration-300 group-hover:scale-105"
+          sizes="(min-width: 1280px) 296px, (min-width: 768px) 33vw, 50vw"
           priority={priority}
         />
       </Link>
       <CardContent className="flex flex-1 flex-col justify-between gap-2 p-3.5">
-        <div className="space-y-1">
+        {/* min-h-6 và py-1: mỗi liên kết cao ít nhất 24px để chạm không nhầm (WCAG 2.5.8). */}
+        <div>
           <Link
             href={`/products/${product.slug}`}
-            className="line-clamp-2 text-sm font-medium leading-snug text-foreground hover:text-primary"
+            className="line-clamp-2 min-h-6 text-sm font-medium leading-snug text-foreground hover:text-primary"
           >
             {product.name}
           </Link>
           <Link
             href={`/stores/${product.store.slug}`}
-            className="block truncate text-xs text-muted-foreground hover:underline"
+            className="block truncate py-1 text-xs text-muted-foreground hover:underline"
           >
             {product.store.name}
           </Link>
@@ -48,14 +50,14 @@ export function ProductCard({ product, priority }: ProductCardProps) {
           <p className="text-base font-bold text-primary">
             {formatVnd(product.minPrice)}
           </p>
-          <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-1">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1 whitespace-nowrap">
               <Star className="size-3.5 fill-amber-400 text-amber-400" />
               {product.ratingCount > 0
                 ? `${product.ratingAvg.toFixed(1)} (${product.ratingCount})`
                 : "Chưa có đánh giá"}
             </span>
-            <span>Đã bán {formatNumber(product.soldCount)}</span>
+            <span className="whitespace-nowrap">Đã bán {formatNumber(product.soldCount)}</span>
           </div>
         </div>
       </CardContent>

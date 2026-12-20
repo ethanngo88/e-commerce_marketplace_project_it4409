@@ -23,5 +23,22 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    // NFR-13. Chỉ bật khi `E2E_ALL_BROWSERS=1` để `npm test` không đòi cài thêm trình duyệt.
+    // Firefox không giả lập được thiết bị di động nên bỏ E2E-09.
+    ...(process.env.E2E_ALL_BROWSERS
+      ? [
+          {
+            name: 'firefox',
+            use: { ...devices['Desktop Firefox'] },
+            testIgnore: /e2e-09/,
+          },
+          {
+            name: 'msedge',
+            use: { ...devices['Desktop Edge'], channel: 'msedge' },
+          },
+        ]
+      : []),
+  ],
 });

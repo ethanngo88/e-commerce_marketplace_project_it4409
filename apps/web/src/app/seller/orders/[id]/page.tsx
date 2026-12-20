@@ -152,7 +152,7 @@ function SellerOrderDetailContent() {
               <h1 className="font-mono text-xl font-bold tracking-tight">
                 {order.code}
               </h1>
-              <StatusBadge status={order.status} />
+              <StatusBadge status={order.status} kind="package" />
               <Badge variant="outline">{order.paymentMethod}</Badge>
             </div>
             <p className="text-xs text-muted-foreground">

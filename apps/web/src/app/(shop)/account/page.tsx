@@ -3,6 +3,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { AccountShell } from "@/components/shop/account-shell";
+import { AvatarUploader } from "@/components/user/avatar-uploader";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -148,10 +149,11 @@ function ProfileForms() {
         <CardHeader>
           <CardTitle>Hồ sơ cá nhân</CardTitle>
           <CardDescription>
-            Quản lý tên hiển thị và số điện thoại liên hệ của bạn.
+            Quản lý ảnh đại diện, tên hiển thị và số điện thoại liên hệ của bạn.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-6">
+          <AvatarUploader />
           <form onSubmit={handleProfileSubmit} className="max-w-md space-y-4">
             {profileMsg ? (
               <div
@@ -166,8 +168,11 @@ function ProfileForms() {
             ) : null}
 
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">Email</label>
+              <label htmlFor="account-email" className="text-sm font-medium">
+                Email
+              </label>
               <Input
+                id="account-email"
                 type="email"
                 value={user?.email ?? ""}
                 disabled

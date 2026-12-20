@@ -90,7 +90,7 @@ Mức ưu tiên: **M** = MVP, **E** = mở rộng.
 
 | ID | Yêu cầu | Ưu tiên |
 |----|---------|---------|
-| FR-SEARCH-01 | Tìm theo từ khóa trên tên sản phẩm, không phân biệt hoa thường và dấu tiếng Việt. | M |
+| FR-SEARCH-01 | Tìm theo từ khóa trên tên sản phẩm, không phân biệt hoa thường và dấu tiếng Việt. Mỗi từ khóa khớp từ đầu một từ: "ao" ra "Áo thun", không ra "Sách giao tiếp". | M |
 | FR-SEARCH-02 | Lọc theo danh mục (gồm cả danh mục con), khoảng giá, rating tối thiểu, store. | M |
 | FR-SEARCH-03 | Sắp xếp: mới nhất, giá tăng/giảm, bán chạy, rating. | M |
 | FR-SEARCH-04 | Phân trang, mặc định 20, tối đa 100 mỗi trang. | M |
@@ -137,7 +137,7 @@ Mức ưu tiên: **M** = MVP, **E** = mở rộng.
 | FR-PAY-05 | Xử lý callback idempotent. | M |
 | FR-PAY-06 | Hệ thống không lưu số thẻ, CVV hay bất kỳ dữ liệu thẻ nào. | M |
 | FR-PAY-07 | Customer thanh toán lại đơn còn hạn nếu lần trước thất bại. | M |
-| FR-PAY-08 | Đơn đã thanh toán online bị hủy được ghi nhận cần hoàn tiền; Admin xử lý thủ công. | M |
+| FR-PAY-08 | Đơn đã thanh toán online bị hủy được ghi nhận cần hoàn tiền; Admin hoàn qua API của VNPay hoặc xác nhận đã hoàn thủ công. | M |
 
 ### 2.9 Review (FR-REVIEW)
 

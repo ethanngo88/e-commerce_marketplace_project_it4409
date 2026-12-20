@@ -5,6 +5,8 @@ import {
   PaymentMethod,
   PaymentStatus,
   ProductStatus,
+  RefundMethod,
+  RefundStatus,
   SellerOrderStatus,
   SellerStatus,
   UserStatus,
@@ -301,6 +303,42 @@ export class AdminSellerOrderDto {
   }>;
 }
 
+export class AdminRefundDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ enum: RefundMethod })
+  method!: RefundMethod;
+
+  @ApiProperty()
+  amount!: number;
+
+  @ApiProperty({
+    enum: RefundStatus,
+    description:
+      'PENDING: đã gửi sang VNPay nhưng chưa rõ kết quả, cần Admin tra cứu và kết luận',
+  })
+  status!: RefundStatus;
+
+  @ApiPropertyOptional({ nullable: true })
+  providerTxnId!: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Lý do bị từ chối hoặc vì sao chưa rõ kết quả',
+  })
+  message!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  note!: string | null;
+
+  @ApiProperty()
+  createdAt!: Date;
+
+  @ApiPropertyOptional({ nullable: true })
+  completedAt!: Date | null;
+}
+
 export class AdminPaymentItemDto {
   @ApiProperty({ format: 'uuid' })
   id!: string;
@@ -331,11 +369,24 @@ export class AdminPaymentItemDto {
 
   @ApiProperty({
     description:
-      'Số tiền cần hoàn cho giao dịch này: tổng tiền các kiện hàng đã hủy của đơn. ' +
-      'Bằng 0 khi chưa hủy kiện nào và bằng `amount` khi cả đơn bị hủy; dùng khi ' +
-      'trạng thái là REFUND_PENDING để hoàn đúng số tiền của phần đã hủy.',
+      'Tổng phải trả lại khách, kể cả phần đã hoàn: tổng tiền các kiện đã hủy của đơn, ' +
+      'hoặc bằng `amount` khi khách trả trùng. Bằng 0 khi chưa hủy kiện nào.',
   })
   refundableAmount!: number;
+
+  @ApiProperty({ description: 'Đã hoàn thành công' })
+  refundedAmount!: number;
+
+  @ApiProperty({
+    description: 'Còn phải hoàn = refundableAmount − refundedAmount',
+  })
+  outstandingAmount!: number;
+
+  @ApiProperty({
+    type: [AdminRefundDto],
+    description: 'Các lần hoàn tiền, mới nhất trước',
+  })
+  refunds!: AdminRefundDto[];
 
   @ApiProperty()
   createdAt!: Date;

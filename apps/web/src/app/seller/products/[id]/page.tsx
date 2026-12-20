@@ -16,6 +16,10 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useState, type ChangeEvent, type FormEvent } from "react";
 import { ActionDialog } from "@/components/dashboard/action-dialog";
+import {
+  DataTable,
+  type DataTableColumn,
+} from "@/components/dashboard/data-table";
 import { StatusBadge } from "@/components/dashboard/status-badge";
 import { LeafCategorySelect } from "@/components/seller/category-select";
 import { Badge } from "@/components/ui/badge";
@@ -539,6 +543,88 @@ function SellerProductDetailContent() {
   const product = productQuery.data;
   const isBanned = product.status === "BANNED";
 
+  const variantColumns: DataTableColumn<SellerProductVariant>[] = [
+    {
+      key: "name",
+      header: "Tên biến thể",
+      cell: (variant) => <span className="font-medium">{variant.name}</span>,
+    },
+    {
+      key: "sku",
+      header: "SKU",
+      cell: (variant) => (
+        <span className="font-mono text-xs">{variant.sku}</span>
+      ),
+    },
+    {
+      key: "price",
+      header: "Giá bán",
+      cell: (variant) => (
+        <span className="whitespace-nowrap">{formatVnd(variant.price)}</span>
+      ),
+    },
+    {
+      key: "stock",
+      header: "Tồn kho",
+      cell: (variant) => (
+        <span className="font-medium">{formatNumber(variant.stock)}</span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Trạng thái",
+      cell: (variant) => (
+        <StatusBadge
+          status={variant.isActive ? "ACTIVE" : "HIDDEN"}
+          label={variant.isActive ? "Đang bật" : "Đang tắt"}
+        />
+      ),
+    },
+    {
+      key: "actions",
+      header: "Thao tác",
+      className: "text-right",
+      cell: (variant) =>
+        isBanned ? null : (
+          <div className="flex justify-end gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setStockDialog(variant);
+                setStockQty(String(variant.stock));
+                setStockError(null);
+              }}
+              data-testid={`update-stock-${variant.sku}`}
+            >
+              <Boxes className="size-3.5" />
+              Kho
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => openEditVariant(variant)}
+              data-testid={`edit-variant-${variant.sku}`}
+            >
+              <Pencil className="size-3.5" />
+              Sửa
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Xóa biến thể ${variant.name}`}
+              onClick={() => setDeleteVariantTarget(variant)}
+            >
+              <Trash2 className="size-3.5 text-destructive" />
+            </Button>
+          </div>
+        ),
+    },
+  ];
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -555,7 +641,7 @@ function SellerProductDetailContent() {
               <h1 className="text-2xl font-bold tracking-tight">
                 {product.name}
               </h1>
-              <StatusBadge status={product.status} />
+              <StatusBadge status={product.status} kind="product" />
             </div>
             <p className="text-xs text-muted-foreground">
               Giá từ {formatVnd(product.minPrice)} · Đã bán{" "}
@@ -594,14 +680,14 @@ function SellerProductDetailContent() {
 
       {isBanned ? (
         <div className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          Sản phẩm này đã bị quản trị viên cấm bán (BANNED). Bạn không thể
+          Sản phẩm này đã bị quản trị viên cấm bán. Bạn không thể
           chỉnh sửa hoặc mở bán lại sản phẩm này.
         </div>
       ) : null}
 
       {product.status === "DRAFT" ? (
         <div className="rounded-xl border border-amber-300 bg-amber-50/70 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
-          Sản phẩm đang ở trạng thái <strong>Bản nháp (DRAFT)</strong>. Hãy đảm
+          Sản phẩm đang ở trạng thái <strong>Bản nháp</strong>. Hãy đảm
           bảo sản phẩm có ít nhất 1 ảnh và 1 biến thể hoạt động rồi bấm{" "}
           <strong>Đăng bán</strong> để hiển thị tới khách hàng.
         </div>
@@ -765,81 +851,11 @@ function SellerProductDetailContent() {
           ) : null}
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto rounded-lg border">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b bg-muted/40 text-xs font-medium text-muted-foreground">
-                  <th className="px-3 py-2.5">SKU</th>
-                  <th className="px-3 py-2.5">Tên biến thể</th>
-                  <th className="px-3 py-2.5">Giá bán</th>
-                  <th className="px-3 py-2.5">Tồn kho</th>
-                  <th className="px-3 py-2.5">Trạng thái</th>
-                  <th className="px-3 py-2.5 text-right">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {product.variants.map((variant) => (
-                  <tr key={variant.id} className="hover:bg-muted/20">
-                    <td className="px-3 py-2.5 font-mono text-xs">
-                      {variant.sku}
-                    </td>
-                    <td className="px-3 py-2.5 font-medium">{variant.name}</td>
-                    <td className="px-3 py-2.5 whitespace-nowrap">
-                      {formatVnd(variant.price)}
-                    </td>
-                    <td className="px-3 py-2.5 font-medium">
-                      {formatNumber(variant.stock)}
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <StatusBadge
-                        status={variant.isActive ? "ACTIVE" : "HIDDEN"}
-                        label={variant.isActive ? "Đang bật" : "Đang tắt"}
-                      />
-                    </td>
-                    <td className="px-3 py-2.5 text-right">
-                      {!isBanned ? (
-                        <div className="flex justify-end gap-1">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="xs"
-                            onClick={() => {
-                              setStockDialog(variant);
-                              setStockQty(String(variant.stock));
-                              setStockError(null);
-                            }}
-                            data-testid={`update-stock-${variant.sku}`}
-                          >
-                            <Boxes className="size-3" />
-                            Kho
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="xs"
-                            onClick={() => openEditVariant(variant)}
-                            data-testid={`edit-variant-${variant.sku}`}
-                          >
-                            <Pencil className="size-3" />
-                            Sửa
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            aria-label={`Xóa biến thể ${variant.name}`}
-                            onClick={() => setDeleteVariantTarget(variant)}
-                          >
-                            <Trash2 className="size-3 text-destructive" />
-                          </Button>
-                        </div>
-                      ) : null}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            columns={variantColumns}
+            rows={product.variants}
+            rowKey={(variant) => variant.id}
+          />
         </CardContent>
       </Card>
 

@@ -18,6 +18,7 @@ import {
   OrderStatus,
   PaymentStatus,
   ProductStatus,
+  SellerOrderStatus,
   SellerStatus,
   UserStatus,
 } from '../../../generated/prisma/client';
@@ -230,4 +231,12 @@ export class AdminTopStoresQueryDto extends AdminRevenueQueryDto {
   @Min(1, { message: 'limit phải lớn hơn hoặc bằng 1' })
   @Max(50, { message: 'limit tối đa là 50' })
   limit = 5;
+}
+
+export class AdminOrdersReportQueryDto extends AdminRevenueQueryDto {
+  @ApiPropertyOptional({ enum: SellerOrderStatus })
+  @IsOptional()
+  @Transform(({ value }) => trimOptional(value))
+  @IsEnum(SellerOrderStatus, { message: 'status không hợp lệ' })
+  status?: SellerOrderStatus;
 }

@@ -4,6 +4,8 @@ import { Role } from '../../common/auth/auth-user';
 import { AppException, ErrorCode } from '../../common/errors/error-codes';
 import { DomainEvent } from '../../common/events/domain-events';
 import { Paginated } from '../../common/pagination/paginated';
+import { statusLabel } from '../../common/utils/status-label';
+import { findIdsIgnoringAccents } from '../../common/utils/text-search';
 import {
   OrderStatus,
   PaymentMethod,
@@ -22,12 +24,18 @@ import {
   lockOrder,
   settleCodPaymentIfFulfilled,
 } from '../orders/order-transaction.helpers';
+import {
+  findPaymentToRefund,
+  summarizeRefund,
+} from '../payments/refund.helpers';
+import { RefundsService } from '../payments/refunds.service';
 import { recalculateProductRating } from '../reviews/reviews.service';
 import { resolveDateRange } from '../sellers/sellers.service';
 import { releaseVoucherRedemptions } from '../vouchers/voucher-redemption.helpers';
 import {
   AdminCancelSellerOrderDto,
   AdminRefundPaymentDto,
+  AdminResolveRefundDto,
   UpdateAdminProductStatusDto,
   UpdateReviewVisibilityDto,
   UpdateUserStatusDto,
@@ -58,9 +66,9 @@ import {
   AdminUserItemDto,
 } from './dto/admin-response.dto';
 
-/** Khóa cache Redis cho thống kê tổng quan Admin (doc 03 mục 9: TTL 5 phút). */
+/** Khóa cache Redis cho thống kê tổng quan Admin (doc 03 mục 9: TTL 30 giây). */
 export const ADMIN_STATS_OVERVIEW_CACHE_KEY = 'admin:stats:overview';
-export const ADMIN_STATS_OVERVIEW_TTL_SECONDS = 300;
+export const ADMIN_STATS_OVERVIEW_TTL_SECONDS = 30;
 
 const DEFAULT_STATS_DAYS = 30;
 const MAX_REVENUE_RANGE_DAYS = 90;
@@ -77,22 +85,58 @@ const ADMIN_USER_SELECT = {
   seller: { select: { status: true } },
 } satisfies Prisma.UserSelect;
 
-/**
- * Số tiền cần hoàn của một giao dịch: tổng tiền các kiện hàng đã hủy trong đơn.
- *
- * Mỗi đơn chỉ có một bản ghi `payments` (doc 04 mục 5.3) nên khi khách/seller/admin
- * hủy MỘT kiện của đơn đã trả tiền, cả giao dịch chuyển sang REFUND_PENDING. Nếu chỉ
- * nhìn `amount`, Admin sẽ hoàn thừa tiền của những kiện vẫn đang giao; giá trị này
- * cho biết đúng phần phải hoàn.
- */
-function refundableAmountOf(
-  amount: number,
-  sellerOrders: Array<{ status: SellerOrderStatus; total: number }>,
-): number {
-  const cancelled = sellerOrders
-    .filter((so) => so.status === SellerOrderStatus.CANCELLED)
-    .reduce((sum, so) => sum + so.total, 0);
-  return Math.min(cancelled, amount);
+/** Các cột của một giao dịch trong trang quản trị, kèm những lần hoàn tiền. */
+const ADMIN_PAYMENT_SELECT = {
+  id: true,
+  orderId: true,
+  method: true,
+  amount: true,
+  status: true,
+  providerTxnId: true,
+  expiresAt: true,
+  paidAt: true,
+  createdAt: true,
+  refunds: {
+    orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }],
+    select: {
+      id: true,
+      method: true,
+      amount: true,
+      status: true,
+      providerTxnId: true,
+      message: true,
+      note: true,
+      createdAt: true,
+      completedAt: true,
+    },
+  },
+} satisfies Prisma.PaymentSelect;
+
+/** Giao dịch kèm đơn hàng, đủ để tính số tiền cần hoàn. */
+const ADMIN_PAYMENT_ITEM_SELECT = {
+  ...ADMIN_PAYMENT_SELECT,
+  order: {
+    select: {
+      code: true,
+      sellerOrders: { select: { status: true, total: true } },
+      payments: { select: { id: true, status: true, paidAt: true } },
+    },
+  },
+} satisfies Prisma.PaymentSelect;
+
+type AdminPaymentRecord = Prisma.PaymentGetPayload<{
+  select: typeof ADMIN_PAYMENT_ITEM_SELECT;
+}>;
+
+function toAdminPaymentItem({
+  order,
+  ...payment
+}: AdminPaymentRecord): AdminPaymentItemDto {
+  return {
+    ...payment,
+    orderCode: order.code,
+    ...summarizeRefund({ ...payment, order }),
+  };
 }
 
 const ADMIN_SELLER_ORDER_SELECT = {
@@ -144,6 +188,7 @@ export class AdminService {
     private readonly redis: RedisService,
     private readonly events: EventEmitter2,
     private readonly bannedUsers: BannedUsersService,
+    private readonly refunds: RefundsService,
   ) {}
 
   // ===========================================================================
@@ -165,6 +210,16 @@ export class AdminService {
             OR: [
               { email: { contains: query.q, mode: 'insensitive' } },
               { fullName: { contains: query.q, mode: 'insensitive' } },
+              {
+                id: {
+                  in: await findIdsIgnoringAccents(this.prisma, query.q, {
+                    from: Prisma.sql`users u`,
+                    id: Prisma.sql`u.id`,
+                    createdAt: Prisma.sql`u.created_at`,
+                    columns: [Prisma.sql`u.full_name`],
+                  }),
+                },
+              },
             ],
           }
         : {}),
@@ -287,6 +342,20 @@ export class AdminService {
               {
                 user: { fullName: { contains: query.q, mode: 'insensitive' } },
               },
+              {
+                id: {
+                  in: await findIdsIgnoringAccents(this.prisma, query.q, {
+                    from: Prisma.sql`sellers s JOIN users u ON u.id = s.user_id LEFT JOIN stores st ON st.seller_id = s.id`,
+                    id: Prisma.sql`s.id`,
+                    createdAt: Prisma.sql`s.created_at`,
+                    columns: [
+                      Prisma.sql`s.business_name`,
+                      Prisma.sql`st.name`,
+                      Prisma.sql`u.full_name`,
+                    ],
+                  }),
+                },
+              },
             ],
           }
         : {}),
@@ -408,6 +477,16 @@ export class AdminService {
             OR: [
               { name: { contains: query.q, mode: 'insensitive' } },
               { store: { name: { contains: query.q, mode: 'insensitive' } } },
+              {
+                id: {
+                  in: await findIdsIgnoringAccents(this.prisma, query.q, {
+                    from: Prisma.sql`products p JOIN stores st ON st.id = p.store_id`,
+                    id: Prisma.sql`p.id`,
+                    createdAt: Prisma.sql`p.created_at`,
+                    columns: [Prisma.sql`p.name`, Prisma.sql`st.name`],
+                  }),
+                },
+              },
             ],
           }
         : {}),
@@ -679,17 +758,7 @@ export class AdminService {
         },
         payments: {
           orderBy: { createdAt: 'desc' },
-          select: {
-            id: true,
-            orderId: true,
-            method: true,
-            amount: true,
-            status: true,
-            providerTxnId: true,
-            expiresAt: true,
-            paidAt: true,
-            createdAt: true,
-          },
+          select: ADMIN_PAYMENT_SELECT,
         },
       },
     });
@@ -719,11 +788,7 @@ export class AdminService {
       sellerOrderCount: order.sellerOrders.length,
       latestPaymentStatus: order.payments[0]?.status ?? null,
       sellerOrders: order.sellerOrders,
-      payments: order.payments.map((p) => ({
-        ...p,
-        orderCode: order.code,
-        refundableAmount: refundableAmountOf(p.amount, order.sellerOrders),
-      })),
+      payments: order.payments.map((p) => toAdminPaymentItem({ ...p, order })),
       createdAt: order.createdAt,
     };
   }
@@ -758,7 +823,14 @@ export class AdminService {
               status: true,
               paymentMethod: true,
               sellerOrders: { select: { id: true, status: true } },
-              payments: { select: { id: true, status: true, method: true } },
+              payments: {
+                select: {
+                  id: true,
+                  status: true,
+                  method: true,
+                  paidAt: true,
+                },
+              },
             },
           },
         },
@@ -772,7 +844,7 @@ export class AdminService {
         existing.status !== SellerOrderStatus.CONFIRMED
       ) {
         throw invalidTransition(
-          `Không thể hủy kiện hàng đang ở trạng thái ${existing.status}`,
+          `Không thể hủy kiện hàng đang ở trạng thái ${statusLabel(existing.status)}`,
         );
       }
 
@@ -797,7 +869,7 @@ export class AdminService {
       });
       if (cancelled.count !== 1) {
         throw invalidTransition(
-          `Trạng thái kiện hàng đã thay đổi, không thể hủy (đang là ${existing.status})`,
+          `Trạng thái kiện hàng đã thay đổi, không thể hủy (đang là ${statusLabel(existing.status)})`,
         );
       }
       const updated = await tx.sellerOrder.findUniqueOrThrow({
@@ -841,12 +913,10 @@ export class AdminService {
       await releaseVoucherRedemptions(tx, existing.order.id, now);
 
       // Cập nhật thanh toán (PAID → REFUND_PENDING; COD PENDING + toàn đơn hủy → CANCELLED).
-      const paidPayment = existing.order.payments.find(
-        (p) => p.status === PaymentStatus.PAID,
-      );
+      const paidPayment = findPaymentToRefund(existing.order.payments);
       if (paidPayment) {
         await tx.payment.updateMany({
-          where: { id: paidPayment.id, status: PaymentStatus.PAID },
+          where: { id: paidPayment.id, status: paidPayment.status },
           data: { status: PaymentStatus.REFUND_PENDING },
         });
       } else if (
@@ -932,7 +1002,7 @@ export class AdminService {
 
       if (existing.status !== SellerOrderStatus.DELIVERED) {
         throw invalidTransition(
-          `Chỉ có thể hoàn tất kiện hàng đang ở trạng thái DELIVERED (hiện tại: ${existing.status})`,
+          `Chỉ có thể hoàn tất kiện hàng đang ở trạng thái "Đã giao" (hiện tại: ${statusLabel(existing.status)})`,
         );
       }
 
@@ -946,7 +1016,7 @@ export class AdminService {
       });
       if (completed.count !== 1) {
         throw invalidTransition(
-          `Trạng thái kiện hàng đã thay đổi, không thể hoàn tất (đang là ${existing.status})`,
+          `Trạng thái kiện hàng đã thay đổi, không thể hoàn tất (đang là ${statusLabel(existing.status)})`,
         );
       }
       const updated = await tx.sellerOrder.findUniqueOrThrow({
@@ -1028,106 +1098,56 @@ export class AdminService {
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         skip: (page - 1) * limit,
         take: limit,
-        select: {
-          id: true,
-          orderId: true,
-          method: true,
-          amount: true,
-          status: true,
-          providerTxnId: true,
-          expiresAt: true,
-          paidAt: true,
-          createdAt: true,
-          order: {
-            select: {
-              code: true,
-              sellerOrders: { select: { status: true, total: true } },
-            },
-          },
-        },
+        select: ADMIN_PAYMENT_ITEM_SELECT,
       }),
       this.prisma.payment.count({ where }),
     ]);
 
-    const items: AdminPaymentItemDto[] = rows.map(({ order, ...payment }) => ({
-      ...payment,
-      orderCode: order.code,
-      refundableAmount: refundableAmountOf(payment.amount, order.sellerOrders),
-    }));
-
-    return Paginated.of(items, page, limit, total);
+    return Paginated.of(rows.map(toAdminPaymentItem), page, limit, total);
   }
 
-  async refundPayment(
+  /** Gửi yêu cầu hoàn tiền sang VNPay; kết quả nằm ở phần tử đầu của `refunds`. */
+  async refundPaymentViaVnpay(
+    adminId: string,
     paymentId: string,
     dto: AdminRefundPaymentDto,
   ): Promise<AdminPaymentItemDto> {
-    const existing = await this.prisma.payment.findUnique({
-      where: { id: paymentId },
-      select: {
-        id: true,
-        status: true,
-        providerPayload: true,
-      },
-    });
-    if (!existing) {
-      throw new AppException(
-        ErrorCode.PAYMENT_NOT_FOUND,
-        'Không tìm thấy giao dịch thanh toán',
-        HttpStatus.NOT_FOUND,
-      );
-    }
+    await this.refunds.refundViaVnpay(adminId, paymentId, dto.note);
+    return this.getPaymentItem(paymentId);
+  }
 
-    if (existing.status !== PaymentStatus.REFUND_PENDING) {
-      throw invalidTransition(
-        `Chỉ xác nhận hoàn tiền cho giao dịch ở trạng thái REFUND_PENDING (hiện tại: ${existing.status})`,
-      );
-    }
+  async refundPayment(
+    adminId: string,
+    paymentId: string,
+    dto: AdminRefundPaymentDto,
+  ): Promise<AdminPaymentItemDto> {
+    await this.refunds.confirmManualRefund(adminId, paymentId, dto.note);
+    return this.getPaymentItem(paymentId);
+  }
 
-    const basePayload =
-      existing.providerPayload !== null &&
-      typeof existing.providerPayload === 'object' &&
-      !Array.isArray(existing.providerPayload)
-        ? (existing.providerPayload as Record<string, unknown>)
-        : {};
+  async resolveRefund(
+    paymentId: string,
+    refundId: string,
+    dto: AdminResolveRefundDto,
+  ): Promise<AdminPaymentItemDto> {
+    await this.refunds.resolvePendingRefund(
+      paymentId,
+      refundId,
+      dto.succeeded,
+      dto.note,
+    );
+    return this.getPaymentItem(paymentId);
+  }
 
-    const nextPayload: Prisma.InputJsonValue = {
-      ...basePayload,
-      refundedAt: new Date().toISOString(),
-      ...(dto.note ? { refundNote: dto.note } : {}),
-    } as Prisma.InputJsonValue;
-
-    const updated = await this.prisma.payment.update({
-      where: { id: paymentId },
-      data: {
-        status: PaymentStatus.REFUNDED,
-        providerPayload: nextPayload,
-      },
-      select: {
-        id: true,
-        orderId: true,
-        method: true,
-        amount: true,
-        status: true,
-        providerTxnId: true,
-        expiresAt: true,
-        paidAt: true,
-        createdAt: true,
-        order: {
-          select: {
-            code: true,
-            sellerOrders: { select: { status: true, total: true } },
-          },
-        },
-      },
-    });
-
-    const { order, ...payment } = updated;
-    return {
-      ...payment,
-      orderCode: order.code,
-      refundableAmount: refundableAmountOf(payment.amount, order.sellerOrders),
-    };
+  private async getPaymentItem(
+    paymentId: string,
+  ): Promise<AdminPaymentItemDto> {
+    return toAdminPaymentItem(
+      await this.prisma.payment.findUniqueOrThrow({
+        where: { id: paymentId },
+        select: ADMIN_PAYMENT_ITEM_SELECT,
+      }),
+    );
   }
 
   // ===========================================================================

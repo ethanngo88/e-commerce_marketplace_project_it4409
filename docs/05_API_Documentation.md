@@ -73,6 +73,8 @@ Tham số phân trang chung: `page` (mặc định 1, tối đa 10.000), `limit`
 - `code`: hằng số để frontend xử lý theo logic.
 - `message`: tiếng Việt, hiển thị được cho người dùng.
 - `details`: tùy chọn; với lỗi validate là danh sách `{ field, message }`.
+- Mọi response, kể cả lỗi, có header `X-Request-Id`; kèm mã này khi báo lỗi để tìm được log (doc 09 mục 7.1).
+- Chuỗi chứa ký tự NUL hoặc JSON lồng quá 10 cấp bị từ chối với `VALIDATION_ERROR`.
 
 ### 1.6 HTTP status codes
 
@@ -87,6 +89,7 @@ Tham số phân trang chung: `page` (mặc định 1, tối đa 10.000), `limit`
 | 404 | Không tìm thấy tài nguyên, hoặc tài nguyên không thuộc về người gọi |
 | 409 | Xung đột với trạng thái hiện tại (trùng, hết hàng, chuyển trạng thái sai) |
 | 413 | Body gửi lên vượt giới hạn kích thước |
+| 415 | Body không phải JSON (hoặc multipart khi tải ảnh) |
 | 422 | Không dùng; lỗi validate trả 400 |
 | 429 | Vượt rate limit |
 | 500 | Lỗi không lường trước |
@@ -99,10 +102,12 @@ Lỗi chung áp dụng cho mọi endpoint, không lặp lại trong các bảng 
 | 400 | `VALIDATION_ERROR` | Body, query hoặc param không hợp lệ |
 | 401 | `UNAUTHORIZED` | Endpoint cần đăng nhập nhưng thiếu token hoặc token không hợp lệ |
 | 403 | `FORBIDDEN` | Sai role |
+| 403 | `CROSS_SITE_REQUEST_REJECTED` | Request ghi dữ liệu (POST, PUT, PATCH, DELETE) gửi từ trang web khác: header `Origin` không phải frontend (`CORS_ORIGIN`) hay chính API, hoặc `Sec-Fetch-Site: cross-site`. Chống CSRF, xem doc 03 mục 8 |
 | 403 | `SELLER_NOT_APPROVED` | Gọi `/api/seller/*` khi seller chưa APPROVED |
 | 404 | `NOT_FOUND` | Đường dẫn không tồn tại. Tài nguyên cụ thể dùng mã riêng của module, ví dụ `PRODUCT_NOT_FOUND` |
 | 409 | `CONFLICT` | Xung đột chung, khi module chưa có mã riêng |
 | 413 | `PAYLOAD_TOO_LARGE` | Body vượt giới hạn kích thước (JSON tối đa 100 kB) |
+| 415 | `UNSUPPORTED_MEDIA_TYPE` | Request ghi dữ liệu có body `application/x-www-form-urlencoded` hoặc `text/plain` (kiểu mà form HTML của site khác gửi được) |
 | 4xx khác | `BAD_REQUEST` | Các lỗi phía client còn lại, ví dụ sai `Content-Type` |
 | 429 | `TOO_MANY_REQUESTS` | Vượt rate limit |
 | 500 | `INTERNAL_ERROR` | Lỗi server |
@@ -176,6 +181,8 @@ Các quy tắc khác:
 |--------|-----|----------|------|--------------|------------|-----------|
 | GET | `/api/users/me` | Xem hồ sơ | User | – | 200 `user` | – |
 | PATCH | `/api/users/me` | Sửa hồ sơ | User | `fullName?`, `phone?` | 200 `user` | – |
+| POST | `/api/users/me/avatar` | Tải ảnh đại diện | User | `multipart/form-data`, field `file` (JPEG/PNG/WebP, ≤ 5MB) | 200 `user` với `avatarUrl` mới | 400 `INVALID_FILE`; 503 `SERVICE_UNAVAILABLE` (chưa cấu hình Cloudinary) |
+| DELETE | `/api/users/me/avatar` | Gỡ ảnh đại diện | User | – | 200 `user`, `avatarUrl = null` | – |
 | PATCH | `/api/users/me/password` | Đổi mật khẩu | User | `currentPassword`, `newPassword` | 204; thu hồi mọi phiên khác, phiên hiện tại nhận cookie `refreshToken` mới | 400 `WRONG_PASSWORD` |
 | GET | `/api/users/me/addresses` | Danh sách địa chỉ | User | – | 200 `Address[]` | – |
 | POST | `/api/users/me/addresses` | Thêm địa chỉ | User | `recipientName`, `phone`, `province`, `district`, `ward`, `street`, `isDefault?` | 201 `Address` | 400 `ADDRESS_LIMIT_REACHED` |
@@ -183,6 +190,8 @@ Các quy tắc khác:
 | DELETE | `/api/users/me/addresses/:id` | Xóa địa chỉ | User | – | 204 | 404 `ADDRESS_NOT_FOUND` |
 
 Validation: `phone` là số điện thoại Việt Nam (10 chữ số, bắt đầu bằng 0).
+
+Ảnh đại diện: API kiểm tra cả MIME lẫn magic bytes của file, rồi tải lên Cloudinary thư mục `marketplace/avatars`, cắt vuông 400x400 (`crop: fill`, `gravity: auto`). Đổi hoặc gỡ ảnh thì ảnh cũ bị xóa khỏi Cloudinary kèm xóa cache CDN. Giới hạn 10 lần tải mỗi phút. `PATCH /api/users/me` không nhận `avatarUrl`, nên không đặt được avatar bằng link ngoài.
 
 ## 5. Seller Management
 
@@ -364,6 +373,8 @@ Tồn kho công khai được trả qua field `stock` trong `ProductDetail.varia
 
 `paymentUrl` là `null` với COD; với VNPAY là URL để frontend chuyển hướng.
 
+`order.refund` là `{ pendingAmount, refundedAmount }` khi đơn có khoản chờ hoàn hoặc đã hoàn, ngược lại là `null`.
+
 Ví dụ checkout:
 
 ```http
@@ -382,7 +393,7 @@ Authorization: Bearer …
 {
   "success": true,
   "data": {
-    "paymentUrl": "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?…",
+    "paymentUrl": "https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html?…",
     "order": {
       "id": "…", "code": "ORD-20261110-K3P9ZQ",
       "status": "PENDING_PAYMENT", "paymentMethod": "VNPAY",
@@ -391,6 +402,7 @@ Authorization: Bearer …
       "subtotal": 800000, "shippingFee": 60000, "total": 860000,
       "note": "Giao giờ hành chính",
       "payment": { "id": "…", "status": "PENDING", "expiresAt": "2026-11-10T08:45:00.000Z" },
+      "refund": null,
       "sellerOrders": [
         {
           "id": "…", "code": "ORD-20261110-K3P9ZQ-1", "status": "PENDING",
@@ -457,7 +469,7 @@ Quy tắc khi gửi `voucherCodes` (chữ thường được đổi sang chữ h
 | GET | `/api/payments/order/:orderId` | Trạng thái thanh toán hiện tại của đơn | Customer | – | 200 `Payment` | 404 `ORDER_NOT_FOUND` |
 | POST | `/api/payments/order/:orderId/retry` | Tạo lần thanh toán mới cho đơn còn hạn | Customer | – | 201 `{ payment, paymentUrl }` | 404 `ORDER_NOT_FOUND`; 409 `ORDER_ALREADY_PAID`, `PAYMENT_EXPIRED`, `PAYMENT_METHOD_NOT_ONLINE` |
 | GET | `/api/payments/vnpay/ipn` | VNPay gọi để báo kết quả (server-to-server) | Public, xác thực bằng chữ ký | Query do VNPay gửi | 200 `{ RspCode, Message }` theo định dạng của VNPay | Mã lỗi trả trong `RspCode` |
-| GET | `/api/payments/vnpay/return` | Kiểm tra chữ ký tham số trên URL return để frontend hiển thị kết quả; payment còn PENDING thì đối soát bằng querydr | Public | Query do VNPay gửi | 200 `{ orderId, orderCode, success }` | 400 `INVALID_SIGNATURE` |
+| GET | `/api/payments/vnpay/return` | Kiểm tra chữ ký tham số trên URL return để frontend hiển thị kết quả; payment chưa ghi nhận tiền thì đối soát bằng querydr | Public | Query do VNPay gửi | 200 `{ orderId, orderCode, success, message }`; `message` là lý do thất bại theo mã lỗi VNPay | 400 `INVALID_SIGNATURE` |
 
 Luồng thanh toán online:
 
@@ -494,11 +506,12 @@ vẫn trả `RspCode 00` và vẫn được ghi nhận: đơn còn chờ thanh t
 chuyển PAID, đơn đã kết thúc thì chuyển REFUND_PENDING để Admin hoàn tiền. Mọi
 IPN trùng của một giao dịch đã thành công đều trả `RspCode 00` (idempotent).
 
-Endpoint `return` **không** dùng tham số trên URL return để thay đổi trạng thái đơn. Lý do: URL return đi qua trình duyệt nên khách có thể không quay lại, hoặc cố tình sửa tham số.
+Endpoint `return` không phải kênh xác nhận chính: khách có thể đóng trình duyệt và không quay lại. Tham số bị sửa thì chữ ký sai và trả 400.
 
-Nếu payment vẫn còn PENDING (IPN chưa tới), endpoint gọi API **querydr** của VNPay (server-to-server, có chữ ký hai chiều) để hỏi trạng thái thật của giao dịch, rồi ghi nhận kết quả như một IPN:
+Nếu payment vẫn còn PENDING (IPN chưa tới), hoặc URL return báo thành công mà lần thanh toán đó đã FAILED/EXPIRED/CANCELLED (khách trả tiền bằng link cũ), endpoint gọi API **querydr** của VNPay (server-to-server, có chữ ký hai chiều) để hỏi trạng thái thật của giao dịch, rồi ghi nhận kết quả như một IPN:
 - `vnp_TransactionStatus` `00` → PAID; `02` → FAILED.
 - Các trạng thái khác giữ nguyên.
+- Không hỏi được VNPay (lỗi mạng, VNPay trả mã lỗi như `99`) mà URL return có chữ ký đúng và báo thành công: ghi nhận PAID theo URL return, kiểm tra số tiền như IPN.
 
 Job hết hạn cũng hỏi querydr trước khi hủy đơn quá hạn: VNPay xác nhận đã trả tiền thì đơn được ghi nhận PAID thay vì bị hủy. querydr chỉ chạy khi đã cấu hình `VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET`.
 
@@ -537,9 +550,11 @@ Tên người đánh giá được che bớt khi hiển thị công khai.
 | PATCH | `/api/notifications/:id/read` | Đánh dấu đã đọc | User | – | 200 `Notification` | 404 `NOTIFICATION_NOT_FOUND` |
 | PATCH | `/api/notifications/read-all` | Đánh dấu tất cả đã đọc | User | – | 200 `{ updated }` | – |
 
-Giá trị `type`: `SELLER_APPROVED`, `SELLER_REJECTED`, `ORDER_NEW`, `ORDER_STATUS_CHANGED`, `PAYMENT_SUCCEEDED`, `PAYMENT_FAILED`, `STORE_NEW_PRODUCT`.
+Giá trị `type`: `SELLER_APPROVED`, `SELLER_REJECTED`, `ORDER_NEW`, `ORDER_STATUS_CHANGED`, `PAYMENT_SUCCEEDED`, `PAYMENT_FAILED`, `PAYMENT_REFUNDED`, `STORE_NEW_PRODUCT`, `SYSTEM_ANNOUNCEMENT`.
 
 `STORE_NEW_PRODUCT` gửi cho mọi người theo dõi khi Seller đăng bán (ACTIVE) một sản phẩm lần đầu; ẩn rồi đăng bán lại không gửi nữa. `data`: `{ productId, productSlug, storeId, storeSlug }`, frontend bấm vào thì mở `/products/:productSlug`.
+
+`SYSTEM_ANNOUNCEMENT` là thông báo hệ thống Admin gửi (mục 14.8). `data`: `{ announcementId, link }`; `link` là đường dẫn nội bộ hoặc `null`, frontend kiểm tra lại bằng `getSafeRedirect` trước khi mở.
 
 ## 14. Admin
 
@@ -582,8 +597,12 @@ Gỡ cấm đưa sản phẩm về HIDDEN để Seller tự bật lại.
 | GET | `/api/admin/orders/:id` | Chi tiết đơn, gồm mọi seller order và payment | – | 200 `Order` | 404 `ORDER_NOT_FOUND` |
 | POST | `/api/admin/seller-orders/:id/cancel` | Hủy một seller order (PENDING hoặc CONFIRMED) | `reason` | 200 `SellerOrder` | 404 `ORDER_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION`, `ORDER_NOT_PAID` |
 | POST | `/api/admin/seller-orders/:id/complete` | Hoàn tất thay khách (DELIVERED → COMPLETED) | – | 200 `SellerOrder` | 409 `INVALID_STATUS_TRANSITION` |
-| GET | `/api/admin/payments` | Danh sách thanh toán | Query: `status?`, `page`, `limit` | 200 danh sách + `meta`; mỗi phần tử có `refundableAmount` = tổng tiền các kiện hàng đã hủy (≤ `amount`) | – |
-| PATCH | `/api/admin/payments/:id/refund` | Xác nhận đã hoàn tiền thủ công (REFUND_PENDING → REFUNDED) | `note?` | 200 `Payment` | 404 `PAYMENT_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION` |
+| GET | `/api/admin/payments` | Danh sách thanh toán | Query: `status?`, `page`, `limit` | 200 danh sách + `meta`; mỗi phần tử có `refundableAmount` (tổng phải trả lại khách), `refundedAmount`, `outstandingAmount` (còn phải hoàn) và `refunds[]` mới nhất trước | – |
+| POST | `/api/admin/payments/:id/refund/vnpay` | Hoàn phần còn thiếu qua API refund của VNPay | `note?` | 200 `Payment`, kể cả khi VNPay từ chối hoặc chưa rõ kết quả: xem `refunds[0].status` và `message` | 404 `PAYMENT_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION`, `PAYMENT_METHOD_NOT_ONLINE`, `REFUND_IN_PROGRESS`; 503 `SERVICE_UNAVAILABLE` (chưa cấu hình VNPay) |
+| PATCH | `/api/admin/payments/:id/refund` | Xác nhận đã tự chuyển khoản phần còn thiếu | `note?` | 200 `Payment` | 404 `PAYMENT_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION`, `REFUND_IN_PROGRESS` |
+| PATCH | `/api/admin/payments/:id/refunds/:refundId` | Kết luận một yêu cầu hoàn VNPay còn PENDING sau khi tra cứu trên cổng VNPay. Chỉ dùng được sau khi gửi 30 giây | `succeeded`, `note?` | 200 `Payment` | 404 `REFUND_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION`, `REFUND_IN_PROGRESS` |
+
+Client không gửi số tiền hoàn: server tính từ các kiện đã hủy (doc 04 mục 5.4).
 
 ### 14.5 Thống kê
 
@@ -606,6 +625,70 @@ Doanh thu tính `total + platformDiscount` của seller order COMPLETED, giống
 
 Mã của sàn và mã của shop dùng chung một không gian `code`. Chi tiết đơn của Admin (mục 14.4) có `shopDiscount`, `platformDiscount` và `vouchers` như đơn của khách.
 
+### 14.7 Banner trang chủ
+
+| Method | URL | Mục đích | Auth | Request | Thành công | Lỗi riêng |
+|--------|-----|----------|------|---------|------------|-----------|
+| GET | `/api/banners` | Banner đang hiển thị trên trang chủ: đang bật, đang trong khung giờ, theo `sortOrder`, tối đa 10 | Public | – | 200 `PublicBanner[]` | – |
+| GET | `/api/admin/banners` | Mọi banner (kể cả đang tắt) | Admin | – | 200 `Banner[]` | – |
+| POST | `/api/admin/banners` | Tạo banner, xếp cuối | Admin | `BannerInput` | 201 `Banner` | 400 `VALIDATION_ERROR`; 409 `BANNER_LIMIT_REACHED` (tối đa 20) |
+| PATCH | `/api/admin/banners/:id` | Sửa, bật/tắt, đổi khung giờ | Admin | Các field của `BannerInput`, tùy chọn; `eyebrow`, `description`, `startsAt`, `endsAt` gửi `null` để xóa | 200 `Banner` | 400 `VALIDATION_ERROR`; 404 `BANNER_NOT_FOUND` |
+| PUT | `/api/admin/banners/order` | Xếp lại thứ tự | Admin | `ids`: ID của **mọi** banner theo thứ tự mới | 200 `Banner[]` | 400 `VALIDATION_ERROR` (thiếu, thừa hoặc trùng ID) |
+| DELETE | `/api/admin/banners/:id` | Xóa banner và ảnh của nó | Admin | – | 204 | 404 `BANNER_NOT_FOUND` |
+| POST | `/api/admin/banners/:id/image` | Tải ảnh nền (multipart, field `file`; JPEG/PNG/WebP ≤ 5MB), thay ảnh cũ | Admin | `file` | 200 `Banner` | 400 `INVALID_FILE`; 404 `BANNER_NOT_FOUND` |
+| DELETE | `/api/admin/banners/:id/image` | Gỡ ảnh nền | Admin | – | 200 `Banner` | 404 `BANNER_NOT_FOUND` |
+
+`BannerInput`: `title` (≤ 120), `ctaLabel` (≤ 40), `linkUrl` (≤ 300), `eyebrow?` (≤ 60), `description?` (≤ 300), `theme?` (`TECH`, `FASHION`, `BOOKS`, `SELLER`, `PROMO`; mặc định `PROMO`), `isActive?` (mặc định `true`), `startsAt?`, `endsAt?` (ISO 8601, `endsAt` phải sau `startsAt`).
+
+`linkUrl` chỉ nhận đường dẫn nội bộ: bắt đầu bằng đúng một `/`, không phải `//` hay `/\`, không có khoảng trắng hay ký tự điều khiển. Database có ràng buộc CHECK tương ứng. `PublicBanner` gồm `id`, `eyebrow`, `title`, `description`, `ctaLabel`, `linkUrl`, `theme`, `imageUrl`; `Banner` thêm `sortOrder`, `isActive`, `startsAt`, `endsAt`, `createdAt`, `updatedAt`.
+
+Trang chủ không gọi được `GET /api/banners` thì dùng 4 banner mặc định có sẵn trong frontend; API trả danh sách rỗng thì ẩn khu vực banner.
+
+### 14.8 Thông báo hệ thống
+
+| Method | URL | Mục đích | Request | Thành công | Lỗi riêng |
+|--------|-----|----------|---------|------------|-----------|
+| POST | `/api/admin/announcements` | Gửi thông báo tới một nhóm người dùng | `title` (≤ 120), `body` (≤ 1000), `audience`, `link?` (đường dẫn nội bộ như `linkUrl` ở mục 14.7) | 201 `Announcement` (có `recipientCount`) | 400 `VALIDATION_ERROR`; 409 `NO_RECIPIENTS` |
+| GET | `/api/admin/announcements` | Lịch sử đã gửi, mới nhất trước | Query: `page`, `limit` | 200 `Announcement[]` + `meta` | – |
+
+`audience`: `ALL` (mọi người dùng), `CUSTOMERS` (chưa có hồ sơ seller đã duyệt), `SELLERS` (seller đã duyệt). Không gửi cho tài khoản BANNED và tài khoản có role ADMIN. Mỗi người nhận có một dòng `notifications` loại `SYSTEM_ANNOUNCEMENT` (mục 13), ghi bằng một câu `INSERT … SELECT` cùng transaction với lịch sử gửi. Endpoint giới hạn 10 lần gửi mỗi phút.
+
+### 14.9 Xuất báo cáo CSV
+
+| Method | URL | Mục đích | Query | Thành công | Lỗi riêng |
+|--------|-----|----------|-------|------------|-----------|
+| GET | `/api/admin/reports/orders.csv` | Mỗi dòng một seller order đặt trong khoảng ngày | `from?`, `to?`, `status?` (`SellerOrderStatus`) | 200 file CSV | 400 `VALIDATION_ERROR` |
+| GET | `/api/admin/reports/revenue.csv` | Doanh thu theo ngày, có cả ngày bằng 0, dòng cuối là tổng | `from?`, `to?` | 200 file CSV | 400 `VALIDATION_ERROR` |
+
+- Thiếu `from`/`to` thì lấy 30 ngày gần nhất; mỗi lần tối đa 366 ngày. Ngày tính theo UTC, doanh thu tính như mục 14.5.
+- Báo cáo đơn hàng tối đa 50.000 dòng; vượt thì trả 400 và yêu cầu thu hẹp khoảng ngày.
+- Response không bọc `{ success, data }`: `Content-Type: text/csv; charset=utf-8`, `Content-Disposition: attachment; filename="..."` (CORS cho frontend đọc header này), `Cache-Control: no-store`. Lỗi vẫn trả JSON như mục 1.5.
+- File có BOM UTF-8 để Excel đọc đúng tiếng Việt, xuống dòng CRLF, chuỗi luôn đặt trong ngoặc kép. Ô bắt đầu bằng `=`, `+`, `-`, `@`, tab hoặc CR được thêm `'` phía trước để Excel không chạy như công thức (chống CSV injection).
+
+### 14.10 Nhật ký thao tác
+
+| Method | URL | Mục đích | Query | Thành công |
+|--------|-----|----------|-------|------------|
+| GET | `/api/admin/audit-logs` | Nhật ký thao tác của Admin, mới nhất trước | `action?`, `targetType?`, `targetId?`, `adminId?`, `from?`, `to?`, `page`, `limit` | 200 `AuditLog[]` + `meta` |
+
+Mọi thao tác thay đổi dữ liệu của Admin (mục 6, 14.1–14.9) và mỗi lần xuất báo cáo được ghi một dòng **sau khi thành công**: `admin`, `action`, `targetType`, `targetId` (route param `:id`, hoặc `id` của bản ghi vừa tạo), `details` (body đã làm sạch, hoặc query với báo cáo; với file chỉ ghi loại và kích thước), `ip`, `createdAt`. Thao tác lỗi không được ghi.
+
+`details` không bao giờ chứa khóa có tên giống `password`, `secret`, `token`, `otp`, `signature`, `hash`; chuỗi dài quá 300 ký tự bị cắt, mảng quá 50 phần tử bị cắt, cả `details` lớn quá 4KB thì chỉ ghi `{ truncated: true, originalBytes }`.
+
+| `action` | `targetType` |
+|----------|--------------|
+| `USER_STATUS_UPDATED` | `USER` |
+| `SELLER_STATUS_UPDATED` | `SELLER` |
+| `PRODUCT_STATUS_UPDATED` | `PRODUCT` |
+| `REVIEW_VISIBILITY_UPDATED` | `REVIEW` |
+| `SELLER_ORDER_CANCELLED`, `SELLER_ORDER_COMPLETED` | `SELLER_ORDER` |
+| `PAYMENT_REFUNDED` (hoàn thủ công), `PAYMENT_REFUND_REQUESTED`, `PAYMENT_REFUND_RESOLVED` | `PAYMENT` |
+| `CATEGORY_CREATED`, `CATEGORY_UPDATED`, `CATEGORY_DELETED` | `CATEGORY` |
+| `VOUCHER_CREATED`, `VOUCHER_UPDATED`, `VOUCHER_DELETED` | `VOUCHER` |
+| `BANNER_CREATED`, `BANNER_UPDATED`, `BANNER_DELETED`, `BANNER_REORDERED`, `BANNER_IMAGE_UPDATED`, `BANNER_IMAGE_REMOVED` | `BANNER` |
+| `ANNOUNCEMENT_SENT` | `ANNOUNCEMENT` |
+| `REPORT_EXPORTED` (`targetId` = `orders` hoặc `revenue`) | `REPORT` |
+
 ## 15. Tổng hợp mã lỗi theo module
 
 | Module | Mã lỗi |
@@ -619,12 +702,13 @@ Mã của sàn và mã của shop dùng chung một không gian `code`. Chi ti�
 | Cart | `CART_ITEM_NOT_FOUND`, `VARIANT_NOT_AVAILABLE`, `CANNOT_BUY_OWN_PRODUCT`, `CART_LIMIT_REACHED` |
 | Inventory | `INSUFFICIENT_STOCK` |
 | Order | `ORDER_NOT_FOUND`, `ORDER_ITEM_NOT_FOUND`, `CART_EMPTY`, `ITEMS_NOT_AVAILABLE`, `ORDER_TOTAL_EXCEEDED`, `INVALID_STATUS_TRANSITION`, `ORDER_NOT_PAID` |
-| Payment | `PAYMENT_NOT_FOUND`, `PAYMENT_EXPIRED`, `ORDER_ALREADY_PAID`, `PAYMENT_METHOD_NOT_ONLINE`, `INVALID_SIGNATURE`, `PAYMENT_AMOUNT_TOO_LOW` |
+| Payment | `PAYMENT_NOT_FOUND`, `PAYMENT_EXPIRED`, `ORDER_ALREADY_PAID`, `PAYMENT_METHOD_NOT_ONLINE`, `INVALID_SIGNATURE`, `PAYMENT_AMOUNT_TOO_LOW`, `REFUND_NOT_FOUND`, `REFUND_IN_PROGRESS` |
 | Voucher | `VOUCHER_NOT_FOUND`, `VOUCHER_UNAVAILABLE`, `VOUCHER_USAGE_LIMIT_REACHED`, `VOUCHER_USER_LIMIT_REACHED`, `VOUCHER_MIN_ORDER_NOT_MET`, `VOUCHER_NOT_APPLICABLE`, `VOUCHER_CODE_TAKEN`, `VOUCHER_IN_USE` |
 | Review | `REVIEW_NOT_FOUND`, `REVIEW_NOT_ALLOWED`, `REVIEW_ALREADY_EXISTS`, `REVIEW_EDIT_EXPIRED` |
 | Notification | `NOTIFICATION_NOT_FOUND` |
 | Follow | `CANNOT_FOLLOW_OWN_STORE` (cùng `STORE_NOT_FOUND`) |
 | Chat | `CONVERSATION_NOT_FOUND`, `CANNOT_CHAT_OWN_STORE`, `CHAT_STORE_UNAVAILABLE`, `CHAT_ATTACHMENT_INVALID` |
+| Công cụ Admin | `BANNER_NOT_FOUND`, `BANNER_LIMIT_REACHED`, `NO_RECIPIENTS` |
 
 Các mã lỗi được định nghĩa một lần trong `apps/api/src/common/errors/error-codes.ts`; frontend dùng chung danh sách này.
 

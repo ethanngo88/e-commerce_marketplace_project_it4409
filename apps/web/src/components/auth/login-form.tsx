@@ -16,12 +16,25 @@ import { useAuth } from "@/contexts/auth-context";
 import { ApiError } from "@/lib/api";
 import { getSafeRedirect } from "@/lib/safe-redirect";
 
+/**
+ * Trang chuyển tới sau khi đăng nhập: `?redirect=` (nếu an toàn) được ưu tiên;
+ * không có thì Admin vào trang quản trị, người dùng khác về trang chủ.
+ */
+function destinationFor(roles: readonly string[], explicitRedirect: string): string {
+  if (explicitRedirect) return explicitRedirect;
+  return roles.includes("ADMIN") ? "/admin" : "/";
+}
+
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { isAuthenticated, login } = useAuth();
+  const { isAuthenticated, user, login } = useAuth();
 
-  const redirectTo = getSafeRedirect(searchParams.get("redirect"));
+  const explicitRedirect = getSafeRedirect(searchParams.get("redirect"), "");
+  const redirectTo = explicitRedirect || "/";
+  const signedInDestination = user
+    ? destinationFor(user.roles, explicitRedirect)
+    : null;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -29,10 +42,10 @@ export function LoginForm() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (isAuthenticated) {
-      router.replace(redirectTo);
+    if (isAuthenticated && signedInDestination) {
+      router.replace(signedInDestination);
     }
-  }, [isAuthenticated, redirectTo, router]);
+  }, [isAuthenticated, signedInDestination, router]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -50,8 +63,8 @@ export function LoginForm() {
 
     setSubmitting(true);
     try {
-      await login(trimmedEmail, password);
-      router.replace(redirectTo);
+      const profile = await login(trimmedEmail, password);
+      router.replace(destinationFor(profile.roles, explicitRedirect));
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);

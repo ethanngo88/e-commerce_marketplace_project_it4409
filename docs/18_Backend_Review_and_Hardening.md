@@ -129,10 +129,9 @@ DATABASE_URL="postgresql://postgres:postgres@localhost:55432/marketplace_test" n
 
 ## 4. Điểm còn lại, có chủ ý
 
-- **Hoàn tiền vẫn thủ công.** Hệ thống chỉ đánh dấu `REFUND_PENDING` và hiển thị
-  số tiền cần hoàn; không gọi API hoàn tiền của VNPay. Đúng phạm vi MVP ở doc 04
-  mục 5.3. Khi làm tự động thì thêm provider method `refund()` và một bảng
-  `refunds` riêng cho đơn nhiều seller.
+- **Hoàn tiền không tự chạy.** Từ 19/12 hệ thống gọi được API hoàn tiền của VNPay
+  (doc 04 mục 5.4), nhưng Admin vẫn phải bấm từng giao dịch: tiền ra khỏi tài khoản
+  của sàn nên cần người duyệt.
 - **`reconcilePaidOrders()` và job hết hạn dùng `setInterval` trong tiến trình
   API.** Chạy nhiều instance thì mỗi instance đều quét, nhưng mọi thao tác đều
   khóa đơn bằng `SELECT … FOR UPDATE` và `updateMany` có điều kiện trạng thái nên

@@ -9,6 +9,7 @@ import {
   SellerOrderStatusChangedEvent,
 } from '../../common/events/domain-events';
 import { Paginated } from '../../common/pagination/paginated';
+import { statusLabel } from '../../common/utils/status-label';
 import {
   OrderStatus,
   PaymentMethod,
@@ -21,6 +22,10 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { PaymentsService } from '../payments/payments.service';
+import {
+  findPaymentToRefund,
+  summarizeRefund,
+} from '../payments/refund.helpers';
 import { VNPAY_MIN_AMOUNT } from '../payments/vnpay.provider';
 import { UsersService } from '../users/users.service';
 import { AppliedVoucherDto } from '../vouchers/dto/voucher.dto';
@@ -43,6 +48,7 @@ import {
   OrderPreviewDto,
   OrderPreviewGroupDto,
   OrderPreviewItemDto,
+  OrderRefundDto,
   OrderSummaryDto,
   PreviewOrderDto,
   QueryOrdersDto,
@@ -124,11 +130,14 @@ const ORDER_DETAIL_SELECT = {
   },
   payments: {
     orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }],
-    take: 1,
     select: {
       id: true,
+      method: true,
       status: true,
+      amount: true,
       expiresAt: true,
+      paidAt: true,
+      refunds: { select: { amount: true, status: true } },
     },
   },
   sellerOrders: {
@@ -608,7 +617,7 @@ export class OrdersService {
           id: true,
           customerId: true,
           status: true,
-          payments: { select: { id: true, status: true } },
+          payments: { select: { id: true, status: true, paidAt: true } },
           sellerOrders: {
             select: {
               id: true,
@@ -680,12 +689,10 @@ export class OrdersService {
       }
       await releaseVoucherRedemptions(tx, order.id, now);
 
-      const paidPayment = order.payments.find(
-        (p) => p.status === PaymentStatus.PAID,
-      );
+      const paidPayment = findPaymentToRefund(order.payments);
       if (paidPayment) {
         await tx.payment.updateMany({
-          where: { id: paidPayment.id, status: PaymentStatus.PAID },
+          where: { id: paidPayment.id, status: paidPayment.status },
           data: { status: PaymentStatus.REFUND_PENDING },
         });
       } else {
@@ -737,7 +744,7 @@ export class OrdersService {
           customerId: true,
           status: true,
           paymentMethod: true,
-          payments: { select: { id: true, status: true } },
+          payments: { select: { id: true, status: true, paidAt: true } },
           sellerOrders: {
             select: {
               id: true,
@@ -766,7 +773,7 @@ export class OrdersService {
         throw invalidTransition(
           order.status === OrderStatus.PENDING_PAYMENT
             ? 'Đơn hàng chưa thanh toán chỉ hỗ trợ hủy toàn bộ đơn'
-            : `Không thể hủy kiện hàng đang ở trạng thái ${target.status}`,
+            : `Không thể hủy kiện hàng đang ở trạng thái ${statusLabel(target.status)}`,
         );
       }
 
@@ -787,7 +794,7 @@ export class OrdersService {
       });
       if (sellerOrderUpdate.count !== 1) {
         throw invalidTransition(
-          `Không thể hủy kiện hàng đang ở trạng thái ${target.status}`,
+          `Không thể hủy kiện hàng đang ở trạng thái ${statusLabel(target.status)}`,
         );
       }
 
@@ -807,12 +814,10 @@ export class OrdersService {
       }
       await releaseVoucherRedemptions(tx, order.id, now);
 
-      const paidPayment = order.payments.find(
-        (p) => p.status === PaymentStatus.PAID,
-      );
+      const paidPayment = findPaymentToRefund(order.payments);
       if (paidPayment) {
         await tx.payment.updateMany({
-          where: { id: paidPayment.id, status: PaymentStatus.PAID },
+          where: { id: paidPayment.id, status: paidPayment.status },
           data: { status: PaymentStatus.REFUND_PENDING },
         });
       } else if (nextOrderStatus === OrderStatus.CANCELLED) {
@@ -867,7 +872,7 @@ export class OrdersService {
           customerId: true,
           status: true,
           paymentMethod: true,
-          payments: { select: { id: true, status: true } },
+          payments: { select: { id: true, status: true, paidAt: true } },
           sellerOrders: {
             select: {
               id: true,
@@ -891,7 +896,7 @@ export class OrdersService {
 
       if (target.status !== SellerOrderStatus.DELIVERED) {
         throw invalidTransition(
-          `Chỉ có thể xác nhận đã nhận hàng khi kiện hàng ở trạng thái DELIVERED (hiện tại: ${target.status})`,
+          `Chỉ có thể xác nhận đã nhận hàng khi kiện hàng ở trạng thái "Đã giao" (hiện tại: ${statusLabel(target.status)})`,
         );
       }
 
@@ -908,7 +913,7 @@ export class OrdersService {
       });
       if (sellerOrderUpdate.count !== 1) {
         throw invalidTransition(
-          `Chỉ có thể xác nhận đã nhận hàng khi kiện hàng ở trạng thái DELIVERED (hiện tại: ${target.status})`,
+          `Chỉ có thể xác nhận đã nhận hàng khi kiện hàng ở trạng thái "Đã giao" (hiện tại: ${statusLabel(target.status)})`,
         );
       }
 
@@ -1051,7 +1056,7 @@ export class OrdersService {
               status: true,
               paymentMethod: true,
               sellerOrders: { select: { id: true, status: true } },
-              payments: { select: { id: true, status: true } },
+              payments: { select: { id: true, status: true, paidAt: true } },
             },
           },
         },
@@ -1070,7 +1075,7 @@ export class OrdersService {
       if (targetStatus === SellerOrderStatus.CONFIRMED) {
         if (existing.status !== SellerOrderStatus.PENDING) {
           throw invalidTransition(
-            `Không thể chuyển trạng thái từ ${existing.status} sang CONFIRMED`,
+            `Không thể chuyển trạng thái từ ${statusLabel(existing.status)} sang ${statusLabel('CONFIRMED')}`,
           );
         }
         if (existing.order.status === OrderStatus.PENDING_PAYMENT) {
@@ -1082,21 +1087,21 @@ export class OrdersService {
         }
         if (existing.order.status !== OrderStatus.PROCESSING) {
           throw invalidTransition(
-            `Không thể xác nhận đơn hàng đang ở trạng thái ${existing.order.status}`,
+            `Không thể xác nhận đơn hàng đang ở trạng thái ${statusLabel(existing.order.status)}`,
           );
         }
         updateData.confirmedAt = now;
       } else if (targetStatus === SellerOrderStatus.SHIPPING) {
         if (existing.status !== SellerOrderStatus.CONFIRMED) {
           throw invalidTransition(
-            `Không thể chuyển trạng thái từ ${existing.status} sang SHIPPING`,
+            `Không thể chuyển trạng thái từ ${statusLabel(existing.status)} sang ${statusLabel('SHIPPING')}`,
           );
         }
         updateData.shippedAt = now;
       } else if (targetStatus === SellerOrderStatus.DELIVERED) {
         if (existing.status !== SellerOrderStatus.SHIPPING) {
           throw invalidTransition(
-            `Không thể chuyển trạng thái từ ${existing.status} sang DELIVERED`,
+            `Không thể chuyển trạng thái từ ${statusLabel(existing.status)} sang ${statusLabel('DELIVERED')}`,
           );
         }
         updateData.deliveredAt = now;
@@ -1106,7 +1111,7 @@ export class OrdersService {
           existing.status !== SellerOrderStatus.CONFIRMED
         ) {
           throw invalidTransition(
-            `Không thể hủy kiện hàng đang ở trạng thái ${existing.status}`,
+            `Không thể hủy kiện hàng đang ở trạng thái ${statusLabel(existing.status)}`,
           );
         }
         if (existing.order.status === OrderStatus.PENDING_PAYMENT) {
@@ -1179,12 +1184,10 @@ export class OrdersService {
         }
         await releaseVoucherRedemptions(tx, existing.order.id, now);
 
-        const paidPayment = existing.order.payments.find(
-          (p) => p.status === PaymentStatus.PAID,
-        );
+        const paidPayment = findPaymentToRefund(existing.order.payments);
         if (paidPayment) {
           await tx.payment.updateMany({
-            where: { id: paidPayment.id, status: PaymentStatus.PAID },
+            where: { id: paidPayment.id, status: paidPayment.status },
             data: { status: PaymentStatus.REFUND_PENDING },
           });
         } else if (
@@ -1481,6 +1484,17 @@ function generateOrderCode(): string {
   return `ORD-${ymd}-${suffix}`;
 }
 
+/** Tổng tiền đã hoàn và đang chờ hoàn của đơn, cộng mọi lần thanh toán. */
+function toOrderRefundDto(order: OrderDetailRecord): OrderRefundDto | null {
+  const refund = { pendingAmount: 0, refundedAmount: 0 };
+  for (const payment of order.payments) {
+    const summary = summarizeRefund({ ...payment, order });
+    refund.pendingAmount += summary.outstandingAmount;
+    refund.refundedAmount += summary.refundedAmount;
+  }
+  return refund.pendingAmount > 0 || refund.refundedAmount > 0 ? refund : null;
+}
+
 function toOrderDetailDto(order: OrderDetailRecord): OrderDetailDto {
   const latestPayment = order.payments[0] ?? null;
   return {
@@ -1515,6 +1529,7 @@ function toOrderDetailDto(order: OrderDetailRecord): OrderDetailDto {
           expiresAt: latestPayment.expiresAt,
         }
       : null,
+    refund: toOrderRefundDto(order),
     sellerOrders: order.sellerOrders.map((so) => ({
       id: so.id,
       code: so.code,

@@ -4,13 +4,18 @@ import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
+import { CsrfGuard } from './common/guards/csrf.guard';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
 import { validateEnv } from './config/env.validation';
 import { HealthController } from './health/health.controller';
 import { AdminModule } from './modules/admin/admin.module';
+import { AdminAuditInterceptor } from './modules/audit/admin-audit.interceptor';
+import { AnnouncementsModule } from './modules/announcements/announcements.module';
+import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { BannersModule } from './modules/banners/banners.module';
 import { CartModule } from './modules/cart/cart.module';
 import { CategoriesModule } from './modules/categories/categories.module';
 import { ChatModule } from './modules/chat/chat.module';
@@ -32,6 +37,9 @@ import { UploadModule } from './upload/upload.module';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      // Test chỉ dùng biến do test tự đặt: khóa thật trong .env của máy (VNPay,
+      // Cloudinary) sẽ làm test gọi ra dịch vụ bên ngoài.
+      ignoreEnvFile: process.env.NODE_ENV === 'test',
       validate: validateEnv,
     }),
     EventEmitterModule.forRoot(),
@@ -46,6 +54,7 @@ import { UploadModule } from './upload/upload.module';
     }),
     PrismaModule,
     RedisModule,
+    AuditModule,
     UploadModule,
     AuthModule,
     UsersModule,
@@ -61,11 +70,17 @@ import { UploadModule } from './upload/upload.module';
     PaymentsModule,
     ReviewsModule,
     NotificationsModule,
+    AnnouncementsModule,
+    BannersModule,
     AdminModule,
   ],
   controllers: [HealthController],
   providers: [
-    // Guard toàn cục chạy theo thứ tự khai báo: rate limit → đăng nhập → role.
+    // Guard toàn cục chạy theo thứ tự khai báo: chống CSRF → rate limit → đăng nhập → role.
+    {
+      provide: APP_GUARD,
+      useClass: CsrfGuard,
+    },
     {
       provide: APP_GUARD,
       useClass: ThrottlerGuard,
@@ -85,6 +100,11 @@ import { UploadModule } from './upload/upload.module';
     {
       provide: APP_INTERCEPTOR,
       useClass: ResponseInterceptor,
+    },
+    // Khai báo sau ResponseInterceptor để chạy bên trong nó: nhận kết quả chưa bọc.
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: AdminAuditInterceptor,
     },
   ],
 })

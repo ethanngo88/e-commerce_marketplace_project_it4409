@@ -1,6 +1,7 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, ErrorCode } from '../../common/errors/error-codes';
 import { Paginated } from '../../common/pagination/paginated';
+import { findIdsIgnoringAccents } from '../../common/utils/text-search';
 import {
   Prisma,
   VoucherDiscountType,
@@ -80,6 +81,16 @@ export class VouchersService {
             OR: [
               { code: { contains: query.q, mode: 'insensitive' } },
               { name: { contains: query.q, mode: 'insensitive' } },
+              {
+                id: {
+                  in: await findIdsIgnoringAccents(this.prisma, query.q, {
+                    from: Prisma.sql`vouchers v`,
+                    id: Prisma.sql`v.id`,
+                    createdAt: Prisma.sql`v.created_at`,
+                    columns: [Prisma.sql`v.name`],
+                  }),
+                },
+              },
             ],
           }
         : {}),

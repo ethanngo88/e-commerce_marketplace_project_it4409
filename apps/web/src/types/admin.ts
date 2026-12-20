@@ -172,14 +172,32 @@ export interface AdminSellerOrder {
   items: AdminSellerOrderItem[];
 }
 
+export interface AdminRefund {
+  id: string;
+  method: "VNPAY" | "MANUAL";
+  amount: number;
+  /** PENDING: đã gửi sang VNPay nhưng chưa rõ kết quả. */
+  status: "PENDING" | "SUCCEEDED" | "FAILED";
+  providerTxnId: string | null;
+  message: string | null;
+  note: string | null;
+  createdAt: string;
+  completedAt: string | null;
+}
+
 export interface AdminPaymentItem {
   id: string;
   orderId: string;
   orderCode: string;
   method: PaymentMethod;
   amount: number;
-  /** Tổng tiền các kiện hàng đã hủy của đơn, tối đa bằng `amount`. */
+  /** Tổng phải trả lại khách, kể cả phần đã hoàn. */
   refundableAmount: number;
+  refundedAmount: number;
+  /** Còn phải hoàn. */
+  outstandingAmount: number;
+  /** Các lần hoàn tiền, mới nhất trước. */
+  refunds: AdminRefund[];
   status: PaymentStatus;
   providerTxnId: string | null;
   expiresAt: string | null;
@@ -217,4 +235,54 @@ export interface AdminTopStore {
   name: string;
   revenue: number;
   orderCount: number;
+}
+
+// ---------------------------------------------------------------------------
+// Công cụ quản trị: nhật ký thao tác, thông báo hệ thống, banner
+// ---------------------------------------------------------------------------
+
+export interface AuditLogItem {
+  id: string;
+  action: string;
+  targetType: string;
+  targetId: string | null;
+  details: Record<string, unknown> | null;
+  ip: string | null;
+  admin: { id: string; fullName: string; email: string };
+  createdAt: string;
+}
+
+export type AnnouncementAudience = "ALL" | "CUSTOMERS" | "SELLERS";
+
+export interface AnnouncementItem {
+  id: string;
+  title: string;
+  body: string;
+  audience: AnnouncementAudience;
+  link: string | null;
+  recipientCount: number;
+  admin: { id: string; fullName: string };
+  createdAt: string;
+}
+
+export type BannerTheme = "TECH" | "FASHION" | "BOOKS" | "SELLER" | "PROMO";
+
+export interface PublicBanner {
+  id: string;
+  eyebrow: string | null;
+  title: string;
+  description: string | null;
+  ctaLabel: string;
+  linkUrl: string;
+  theme: BannerTheme;
+  imageUrl: string | null;
+}
+
+export interface AdminBanner extends PublicBanner {
+  sortOrder: number;
+  isActive: boolean;
+  startsAt: string | null;
+  endsAt: string | null;
+  createdAt: string;
+  updatedAt: string;
 }

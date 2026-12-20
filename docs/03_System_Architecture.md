@@ -51,6 +51,9 @@ flowchart TB
         subgraph Platform["Platform (M1)"]
             Admin[Admin]
             Notifications[Notifications]
+            Banners[Banners]
+            Announcements[Announcements]
+            Audit[Audit log]
         end
         subgraph Social["Social"]
             Follows[Follows]
@@ -146,6 +149,7 @@ flowchart LR
     Reviews --> Products
     Sellers --> Users
     Admin --> Users & Sellers & Products & Orders & Vouchers
+    Audit -. "interceptor sau thao tác Admin" .-> Admin
     Follows --> Products
     Follows --> Sellers
     Chat --> Sellers
@@ -206,7 +210,10 @@ marketplace/
 │   │   │       ├── chat/             # chat khách – cửa hàng
 │   │   │       ├── reviews/
 │   │   │       ├── notifications/
-│   │   │       └── admin/
+│   │   │       ├── announcements/    # thông báo hệ thống của Admin
+│   │   │       ├── banners/          # banner trang chủ
+│   │   │       ├── audit/            # nhật ký thao tác của Admin
+│   │   │       └── admin/            # gồm cả xuất báo cáo CSV
 │   │   └── test/                     # integration test
 │   └── web/                          # Next.js
 │       └── src/
@@ -295,7 +302,7 @@ Mỗi module dưới đây nêu mục tiêu, entity, business logic và lỗi ch
 ### 6.6 Search và Filtering (M3)
 
 - **Mục tiêu:** giúp người mua tìm sản phẩm.
-- **Triển khai:** nằm trong module `products`, là endpoint `GET /api/products`. Dùng PostgreSQL với extension `unaccent` và `pg_trgm` để tìm không dấu. Không dùng Elasticsearch.
+- **Triển khai:** nằm trong module `products`, là endpoint `GET /api/products`. Dùng PostgreSQL với extension `unaccent` và `pg_trgm` để tìm không dấu; từ khóa phải khớp đầu một từ. Danh sách của Admin và Seller cũng tìm không dấu (`common/utils/text-search.ts`). Không dùng Elasticsearch.
 - **Business logic:** chỉ trả sản phẩm ACTIVE, chưa xóa, thuộc store của Seller APPROVED. Lọc danh mục cha bao gồm danh mục con. Sắp xếp luôn kèm `id` làm khóa phụ để phân trang ổn định.
 - **Lỗi chính:** `VALIDATION_ERROR` (400) khi tham số sai.
 
@@ -335,7 +342,7 @@ Mỗi module dưới đây nêu mục tiêu, entity, business logic và lỗi ch
 ### 6.10 Payment (M4)
 
 - **Mục tiêu:** ghi nhận thanh toán cho đơn hàng.
-- **Entities:** `payments`.
+- **Entities:** `payments`, `refunds`.
 - **Business logic:**
   - Interface `PaymentProvider { createPaymentUrl(); verifyCallback(); }` với hai cài đặt: `CodProvider`, `VnpayProvider`. Thêm cổng mới không đụng đến `OrdersService`.
   - COD: payment PENDING, order sang PROCESSING ngay; payment thành PAID khi tất cả seller order của đơn đã giao.
@@ -343,14 +350,17 @@ Mỗi module dưới đây nêu mục tiêu, entity, business logic và lỗi ch
   - IPN: kiểm tra chữ ký → kiểm tra số tiền → khóa đơn (`SELECT ... FOR UPDATE`) → cập nhật payment. Nếu payment đã PAID thì trả `RspCode 00` mà không làm gì thêm (idempotent), kể cả khi nhiều IPN đến song song.
   - IPN thành công đến sau khi lần thanh toán đó đã đóng (EXPIRED/FAILED/CANCELLED): tiền của khách đã bị trừ thật nên luôn được ghi nhận — đơn còn chờ thanh toán thì chuyển PAID (và đóng lần thanh toán PENDING còn sót), đơn đã kết thúc thì chuyển REFUND_PENDING cho Admin hoàn tiền (doc 04 mục 5.3).
   - IPN có thể không tới (máy local, mạng lỗi, server tạm tắt). Khi đã cấu hình khóa VNPay, backend hỏi trạng thái thật của giao dịch bằng API querydr của VNPay (chữ ký HMAC-SHA512 cả hai chiều):
-    - lúc khách quay về trang return, nếu payment còn PENDING;
+    - lúc khách quay về trang return, nếu payment còn PENDING, hoặc URL return báo thành công mà lần thanh toán đó đã đóng (khách trả tiền bằng link cũ sau khi bấm "Thanh toán lại");
     - trước khi job hết hạn hủy đơn quá hạn.
 
     Kết quả đi qua đúng hàm ghi nhận của IPN (khóa đơn, chỉ đổi payment còn đúng trạng thái), nên IPN, querydr và job hết hạn chạy song song vẫn chỉ ghi nhận một lần. querydr lỗi hoặc không tìm thấy giao dịch thì giữ nguyên trạng thái như trước.
+
+    Riêng lúc khách quay về mà không hỏi được VNPay (lỗi mạng, VNPay trả mã lỗi), backend ghi nhận kết quả **thành công** theo chính URL return: VNPay ký URL này bằng cùng khóa với IPN, và nó đi qua đúng các bước kiểm chữ ký, số tiền, khóa đơn của IPN. Nếu VNPay có trả lời querydr thì luôn theo câu trả lời đó.
   - Listener của event thanh toán chạy sau khi transaction commit và lỗi của nó chỉ được log, không làm IPN trả `99`: tiền đã ghi nhận xong. Job `reconcilePaidOrders()` mỗi phút phát lại `payment.succeeded` cho đơn đã có payment PAID quá 1 phút mà vẫn còn `PENDING_PAYMENT`.
   - Cron mỗi phút tìm payment PENDING quá `expires_at`, đánh dấu EXPIRED và phát event để hủy đơn; nếu payment đã EXPIRED mà đơn vẫn `PENDING_PAYMENT` (lần trước listener lỗi) thì phát lại event.
   - Không nhận và không lưu dữ liệu thẻ.
-- **Lỗi chính:** `PAYMENT_NOT_FOUND` (404), `PAYMENT_EXPIRED` (409), `ORDER_ALREADY_PAID` (409), `INVALID_SIGNATURE` (400).
+  - Hoàn tiền (`RefundsService`, quy tắc ở doc 04 mục 5.4): server tự tính số tiền từ các kiện đã hủy, ghi một dòng `refunds` PENDING và commit **trước** khi gọi API refund của VNPay. VNPay nhận thì chuyển SUCCEEDED, từ chối thì FAILED. Timeout, phản hồi sai chữ ký hay mã lạ là chưa rõ kết quả: giữ PENDING và chặn mọi lần hoàn mới cho tới khi Admin tra cứu trên cổng VNPay rồi kết luận, vì gửi lại có thể hoàn hai lần.
+- **Lỗi chính:** `PAYMENT_NOT_FOUND` (404), `PAYMENT_EXPIRED` (409), `ORDER_ALREADY_PAID` (409), `INVALID_SIGNATURE` (400), `REFUND_IN_PROGRESS` (409).
 
 ### 6.11 Review và Rating (M4)
 
@@ -362,9 +372,13 @@ Mỗi module dưới đây nêu mục tiêu, entity, business logic và lỗi ch
 ### 6.12 Admin Dashboard (M1)
 
 - **Mục tiêu:** công cụ quản trị và thống kê.
-- **Entities:** không có bảng riêng; đọc từ các bảng khác.
-- **Business logic:** thao tác thay đổi dữ liệu (khóa user, duyệt seller, ban sản phẩm, hủy đơn) gọi service của module sở hữu. Thống kê dùng truy vấn aggregate; doanh thu chỉ tính seller order COMPLETED. Kết quả tổng quan cache Redis 5 phút.
-- **Lỗi chính:** `FORBIDDEN` (403), `CANNOT_BAN_SELF` (400).
+- **Entities:** `admin_audit_logs` (module Audit), `announcements` (Announcements), `banners` (Banners); phần còn lại đọc từ các bảng khác.
+- **Business logic:** thao tác thay đổi dữ liệu (khóa user, duyệt seller, ban sản phẩm, hủy đơn) gọi service của module sở hữu. Thống kê dùng truy vấn aggregate; doanh thu chỉ tính seller order COMPLETED. Kết quả tổng quan cache Redis 30 giây.
+- **Nhật ký thao tác:** handler gắn `@AuditLog({ action, targetType })`; `AdminAuditInterceptor` (interceptor toàn cục, chạy bên trong `ResponseInterceptor`) ghi một dòng sau khi handler thành công, với body đã bỏ khóa nhạy cảm. Thao tác mới của Admin chỉ cần thêm decorator.
+- **Thông báo hệ thống:** một câu `INSERT … SELECT` ghi thông báo cho cả nhóm người nhận trong cùng transaction với lịch sử gửi; không đi qua event.
+- **Banner:** `GET /api/banners` công khai cho trang chủ; Admin sửa nội dung, khung giờ, thứ tự và ảnh nền (Cloudinary, thư mục `marketplace/banners`).
+- **Báo cáo CSV:** `AdminReportsService` tạo file trong bộ nhớ (tối đa 50.000 dòng), trả `StreamableFile`; ô có thể bị hiểu là công thức được thêm `'` phía trước.
+- **Lỗi chính:** `FORBIDDEN` (403), `CANNOT_BAN_SELF` (400), `BANNER_NOT_FOUND` (404), `BANNER_LIMIT_REACHED`, `NO_RECIPIENTS` (409).
 
 ### 6.13 Notification (M1)
 
@@ -407,10 +421,11 @@ Mỗi module dưới đây nêu mục tiêu, entity, business logic và lỗi ch
 | Mối nguy | Biện pháp |
 |----------|-----------|
 | Lộ mật khẩu | bcrypt; không log mật khẩu; không trả hash trong response |
+| XSS | React tự escape; không dùng `dangerouslySetInnerHTML`; link lấy từ dữ liệu đi qua `getSafeRedirect` hoặc phải là đường dẫn nội bộ; CSP của frontend chỉ cho chạy script của chính website và chỉ cho gọi API (`next.config.ts`) |
 | Token bị đánh cắp qua XSS | Access token ngắn hạn, giữ trong bộ nhớ; refresh token httpOnly |
-| CSRF trên `/auth/refresh` | Cookie `sameSite=lax`, CORS whitelist origin của frontend |
+| CSRF | API xác thực bằng Bearer token (trình duyệt không tự gửi). Cookie refresh token `sameSite=lax`, chỉ gửi tới `/api/auth`. `CsrfGuard` toàn cục: request ghi dữ liệu có `Origin` lạ, `Origin: null` hoặc `Sec-Fetch-Site: cross-site` trả 403; body dạng form/text trả 415 |
 | IDOR (xem/sửa dữ liệu người khác) | Mọi truy vấn theo id đều kèm điều kiện chủ sở hữu trong service |
-| SQL injection | Prisma; truy vấn raw dùng tham số hóa |
+| SQL injection | Prisma; truy vấn raw dùng tagged template của Prisma (tham số hóa), cột sắp xếp lấy từ danh sách cố định; `ValidationPipe` từ chối object thay cho chuỗi |
 | Brute force | `@nestjs/throttler` trên login, register |
 | Upload file độc hại | Kiểm tra MIME và kích thước; file lưu ở Cloudinary |
 | Giả mạo callback thanh toán | Kiểm tra chữ ký HMAC và số tiền |
@@ -423,7 +438,7 @@ Redis là tùy chọn, hệ thống vẫn chạy đúng khi không có cache. Ch
 | Dữ liệu | Key | TTL | Xóa khi |
 |---------|-----|-----|---------|
 | Cây danh mục | `categories:tree` | 10 phút | Admin sửa danh mục |
-| Thống kê Admin | `admin:stats:overview` | 5 phút | Hết hạn |
+| Thống kê Admin | `admin:stats:overview` | 30 giây | Hết hạn |
 | Rate limit | do throttler quản lý | – | – |
 
 Không cache giỏ hàng, tồn kho, đơn hàng.

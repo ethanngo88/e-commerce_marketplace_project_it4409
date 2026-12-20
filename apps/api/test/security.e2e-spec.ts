@@ -21,7 +21,8 @@ import {
 /**
  * T-32: các mục trong checklist bảo mật (doc 08 mục 6) chưa có test trên DB thật.
  * Mục 1, 2, 4, 9, 11 đã có ở app/core-flows/commerce e2e; mục 13, 14 kiểm tra
- * bằng công cụ (xem docs/19_T-32_Security_Review.md).
+ * bằng công cụ (xem docs/19_T-32_Security_Review.md). Mục 16 (CSRF) thêm ở lần
+ * rà soát 18/12 (doc 19 mục 5).
  */
 
 const PASSWORD = 'matkhau123';
@@ -321,6 +322,81 @@ describe('Security checklist (T-32, doc 08 section 6) Real-DB (e2e)', () => {
 
       expect(await prisma.product.count()).toBe(1);
     });
+
+    it('should reject operator objects and drop prototype keys', async () => {
+      const m = await seedMarket();
+
+      // Kiểu "NoSQL injection": object thay cho chuỗi.
+      const operators = await http()
+        .post('/api/auth/login')
+        .send({ email: { $ne: null }, password: { $gt: '' } })
+        .expect(400);
+      expect(operators.body.error.code).toBe('VALIDATION_ERROR');
+
+      // Prototype pollution qua JSON: class-transformer bỏ qua key `__proto__` và
+      // `constructor`, nên DTO chỉ còn field hợp lệ và prototype dùng chung không đổi.
+      for (const body of [
+        '{"fullName":"Alice","__proto__":{"roles":["ADMIN"],"polluted":true}}',
+        '{"fullName":"Alice","constructor":{"prototype":{"polluted":true}}}',
+      ]) {
+        const res = await http()
+          .patch('/api/users/me')
+          .set('Authorization', `Bearer ${m.aliceToken}`)
+          .set('Content-Type', 'application/json')
+          .send(body)
+          .expect(200);
+        expect(res.body.data.fullName).toBe('Alice');
+        expect(res.body.data.polluted).toBeUndefined();
+        expect(res.body.data.roles).toEqual([Role.CUSTOMER]);
+      }
+      expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+      const me = await http()
+        .get('/api/auth/me')
+        .set('Authorization', `Bearer ${m.aliceToken}`)
+        .expect(200);
+      expect(me.body.data.user.roles).toEqual([Role.CUSTOMER]);
+
+      // SQL trong path param và tham số lặp lại: 400, không phải 500.
+      await http()
+        .get(`/api/orders/${encodeURIComponent(SQLI)}`)
+        .set('Authorization', `Bearer ${m.aliceToken}`)
+        .expect(400);
+      await http().get('/api/products?sort=newest&sort=price_asc').expect(400);
+    });
+
+    it('should answer 400, not 500, to text PostgreSQL cannot store and to very deep JSON', async () => {
+      const m = await seedMarket();
+      const expectInvalid = async (req: request.Test) => {
+        const res = await req.expect(400);
+        expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      };
+
+      for (const path of [
+        '/api/products?q=%00',
+        '/api/products?categorySlug=%00',
+        '/api/products/%00',
+        '/api/stores/%00',
+        '/api/categories/%00',
+      ]) {
+        await expectInvalid(http().get(path));
+      }
+      for (const fullName of ['A\0B', 'A\ud800B']) {
+        await expectInvalid(
+          http()
+            .patch('/api/users/me')
+            .set('Authorization', `Bearer ${m.aliceToken}`)
+            .send({ fullName }),
+        );
+      }
+
+      // 40 KB, dưới giới hạn 100 KB của body, nhưng lồng 20.000 cấp.
+      await expectInvalid(
+        http()
+          .post('/api/auth/login')
+          .set('Content-Type', 'application/json')
+          .send(`{"email":${'['.repeat(20_000)}${']'.repeat(20_000)}}`),
+      );
+    });
   });
 
   describe('#8 XSS', () => {
@@ -543,6 +619,134 @@ describe('Security checklist (T-32, doc 08 section 6) Real-DB (e2e)', () => {
         expect(header).not.toBe('https://evil.example');
         expect(header).not.toBe('*');
       }
+    });
+  });
+
+  describe('#16 CSRF', () => {
+    const EVIL = 'https://evil.example';
+
+    /** Đăng ký qua frontend hợp lệ, trả cookie refresh token như trình duyệt đang giữ. */
+    async function registerFromWeb(email: string) {
+      const res = await http()
+        .post('/api/auth/register')
+        .set('Origin', allowedOrigin)
+        .send({ email, password: PASSWORD, fullName: 'Nạn Nhân' })
+        .expect(201);
+      const cookies = ([] as string[]).concat(res.headers['set-cookie'] ?? []);
+      const refresh = cookies.find((c) => c.startsWith('refreshToken='));
+      expect(refresh).toBeDefined();
+      return {
+        cookie: refresh!.split(';')[0],
+        accessToken: res.body.data.accessToken as string,
+      };
+    }
+
+    it('should not let another site use the refresh cookie', async () => {
+      const victim = await registerFromWeb('victim@test.local');
+
+      for (const headers of [
+        { Origin: EVIL },
+        { Origin: 'null' },
+        { 'Sec-Fetch-Site': 'cross-site' },
+      ]) {
+        const res = await http()
+          .post('/api/auth/refresh')
+          .set('Cookie', victim.cookie)
+          .set(headers)
+          .expect(403);
+        expect(res.body.error.code).toBe('CROSS_SITE_REQUEST_REJECTED');
+        expect(res.headers['set-cookie']).toBeUndefined();
+      }
+
+      // Cookie cũ chưa bị dùng (nếu đã xoay vòng thì lần này bị coi là dùng lại token).
+      const ok = await http()
+        .post('/api/auth/refresh')
+        .set('Cookie', victim.cookie)
+        .set('Origin', allowedOrigin)
+        .expect(200);
+      expect(ok.body.data.accessToken).toEqual(expect.any(String));
+    });
+
+    it('should refuse login CSRF from a hidden HTML form', async () => {
+      const attacker = await registerFromWeb('attacker@test.local');
+      expect(attacker.accessToken).toEqual(expect.any(String));
+      const form = { email: 'attacker@test.local', password: PASSWORD };
+
+      // Form trên site khác: trình duyệt gửi Origin của site đó.
+      const crossSite = await http()
+        .post('/api/auth/login')
+        .set('Origin', EVIL)
+        .type('form')
+        .send(form)
+        .expect(403);
+      expect(crossSite.headers['set-cookie']).toBeUndefined();
+
+      // Kể cả khi Origin hợp lệ, API không nhận body dạng form hay text.
+      for (const send of [
+        () =>
+          http()
+            .post('/api/auth/login')
+            .set('Origin', allowedOrigin)
+            .type('form')
+            .send(form),
+        () =>
+          http()
+            .post('/api/auth/login')
+            .set('Origin', allowedOrigin)
+            .set('Content-Type', 'text/plain')
+            .send(JSON.stringify(form)),
+      ]) {
+        const res = await send().expect(415);
+        expect(res.body.error.code).toBe('UNSUPPORTED_MEDIA_TYPE');
+        expect(res.headers['set-cookie']).toBeUndefined();
+      }
+
+      // Frontend thật (JSON, đúng origin) vẫn đăng nhập được.
+      await http()
+        .post('/api/auth/login')
+        .set('Origin', allowedOrigin)
+        .send(form)
+        .expect(200);
+    });
+
+    it('should block writes from another site even with a token, but not reads', async () => {
+      const m = await seedMarket();
+
+      await http()
+        .patch('/api/users/me')
+        .set('Authorization', `Bearer ${m.aliceToken}`)
+        .set('Origin', EVIL)
+        .send({ fullName: 'Bị đổi tên' })
+        .expect(403);
+      await http()
+        .delete(`/api/users/me/addresses/${m.aliceAddress.id}`)
+        .set('Authorization', `Bearer ${m.aliceToken}`)
+        .set('Sec-Fetch-Site', 'cross-site')
+        .expect(403);
+
+      const alice = await prisma.user.findUniqueOrThrow({
+        where: { id: m.alice.id },
+      });
+      expect(alice.fullName).not.toBe('Bị đổi tên');
+      expect(
+        await prisma.address.count({ where: { id: m.aliceAddress.id } }),
+      ).toBe(1);
+
+      // Đọc từ site khác không bị guard chặn; CORS mới là lớp không cho đọc kết quả.
+      await http().get('/api/products').set('Origin', EVIL).expect(200);
+
+      // Frontend thật và request không có Origin (server, curl) vẫn ghi được.
+      await http()
+        .patch('/api/users/me')
+        .set('Authorization', `Bearer ${m.aliceToken}`)
+        .set('Origin', allowedOrigin)
+        .send({ fullName: 'Alice Nguyễn' })
+        .expect(200);
+      await http()
+        .patch('/api/users/me')
+        .set('Authorization', `Bearer ${m.aliceToken}`)
+        .send({ fullName: 'Alice' })
+        .expect(200);
     });
   });
 });
