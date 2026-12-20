@@ -5,6 +5,7 @@ import { ProductDetailView } from "@/components/shop/product-detail-view";
 import { Card, CardContent } from "@/components/ui/card";
 import { api, ApiError } from "@/lib/api";
 import { SITE_NAME, metaDescription } from "@/lib/site";
+import { visitorHeaders } from "@/lib/visitor-headers";
 import type { ProductDetail } from "@/types/shop";
 
 interface ProductPageProps {
@@ -24,7 +25,7 @@ const loadProduct = cache(async (slug: string): Promise<ProductResult> => {
   try {
     const product = await api.get<ProductDetail>(
       `/products/${encodeURIComponent(slug)}`,
-      { cache: "no-store" },
+      { headers: await visitorHeaders(), cache: "no-store" },
     );
     return { kind: "ok", product };
   } catch (err) {
@@ -93,12 +94,17 @@ export default function ProductDetailPage({ params }: ProductPageProps) {
   return (
     <Suspense
       fallback={
-        <div className="grid gap-8 md:grid-cols-2">
-          <div className="aspect-square animate-pulse rounded-xl bg-muted" />
-          <div className="space-y-4">
-            <div className="h-8 w-3/4 animate-pulse rounded bg-muted" />
-            <div className="h-12 w-1/2 animate-pulse rounded bg-muted" />
-            <div className="h-24 animate-pulse rounded bg-muted" />
+        // min-h-screen giữ footer ngoài khung nhìn, để nó không bị đẩy xuống khi nội dung
+        // hiện ra (CLS).
+        <div className="min-h-screen space-y-8">
+          <div className="h-5 w-64 max-w-full animate-pulse rounded bg-muted" />
+          <div className="grid gap-8 md:grid-cols-2">
+            <div className="aspect-square animate-pulse rounded-xl bg-muted" />
+            <div className="space-y-4">
+              <div className="h-8 w-3/4 animate-pulse rounded bg-muted" />
+              <div className="h-12 w-1/2 animate-pulse rounded bg-muted" />
+              <div className="h-24 animate-pulse rounded bg-muted" />
+            </div>
           </div>
         </div>
       }

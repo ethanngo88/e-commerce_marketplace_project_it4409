@@ -8,6 +8,9 @@ RUN npm ci
 FROM deps AS builder
 ARG NEXT_PUBLIC_API_URL=http://localhost:4000/api
 ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
+# URL công khai của website, ghi vào canonical, Open Graph, robots.txt lúc build.
+ARG NEXT_PUBLIC_SITE_URL=http://localhost:3000
+ENV NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL}
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY . .
 RUN mkdir -p public

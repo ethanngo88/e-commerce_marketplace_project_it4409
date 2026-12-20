@@ -10,6 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { api } from "@/lib/api";
 import { DEFAULT_BANNERS } from "@/lib/default-banners";
 import { SITE_DESCRIPTION, SITE_NAME } from "@/lib/site";
+import { visitorHeaders } from "@/lib/visitor-headers";
 import type { PublicBanner } from "@/types/admin";
 import type { CategoryTreeItem, ProductSummary } from "@/types/shop";
 
@@ -29,7 +30,10 @@ export const metadata: Metadata = {
 async function HomePromo() {
   let banners: PublicBanner[];
   try {
-    banners = await api.get<PublicBanner[]>("/banners", { cache: "no-store" });
+    banners = await api.get<PublicBanner[]>("/banners", {
+      headers: await visitorHeaders(),
+      cache: "no-store",
+    });
   } catch {
     banners = DEFAULT_BANNERS;
   }
@@ -91,6 +95,7 @@ async function HomeLatestProducts() {
   try {
     const page = await api.getPage<ProductSummary>("/products", {
       query: { sort: "newest", limit: 8, page: 1 },
+      headers: await visitorHeaders(),
       cache: "no-store",
     });
     products = page.data;

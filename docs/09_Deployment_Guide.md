@@ -229,7 +229,7 @@ Lưu ý:
 | Mật khẩu PostgreSQL | `postgres` | Mật khẩu mạnh; không mở cổng 5432 ra Internet |
 | Cookie refresh token | `secure=false` | `secure=true` |
 | `CORS_ORIGIN` | `http://localhost:3000` | Domain thật |
-| `TRUST_PROXY_HOPS` | `0` | `1` (backend đứng sau Caddy) |
+| `TRUST_PROXY_HOPS` | `0` | `1`: request của trình duyệt qua Caddy, request của Server Components do web gửi kèm IP của khách (`visitorHeaders()`), cả hai đều có đúng một tầng. Để `0` thì mọi trang render trên server bị tính chung một IP và chạm rate limit |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:4000/api` | `https://<domain>/api`; phải đặt trước khi build frontend |
 | `NEXT_PUBLIC_SITE_URL` | `http://localhost:3000` | `https://<domain>`; phải đặt trước khi build frontend vì `robots.txt` được sinh lúc build |
 | Swagger | Bật | Tắt hoặc đặt sau xác thực |
@@ -239,6 +239,33 @@ Lưu ý:
 
 ### 6.3 Các bước triển khai lần đầu
 
+Các file dùng cho production:
+
+| File | Nội dung |
+|------|----------|
+| `docker-compose.prod.yml` | 6 service: `caddy`, `postgres`, `redis`, `migrate`, `api`, `web`, và `seed` chạy tay |
+| `deploy/Caddyfile` | HTTPS tự động; `/api/*` đi tới API, còn lại đi tới web, cùng một domain |
+| `deploy/.env.example` | Mẫu biến môi trường production |
+| `deploy/backup-db.sh`, `deploy/restore-db.sh` | Sao lưu và khôi phục (mục 7.2) |
+
+```mermaid
+flowchart LR
+    U["Trình duyệt"] -- "HTTPS 443" --> C["Caddy"]
+    V["VNPay (IPN)"] -- "HTTPS 443" --> C
+    subgraph VPS["VPS – mạng nội bộ Docker"]
+        C -- "/api/*" --> A["api :4000"]
+        C -- "còn lại" --> W["web :3000"]
+        W -- "SSR, kèm IP của khách" --> A
+        A --> P[("postgres :5432")]
+        A --> R[("redis :6379")]
+        M["migrate (chạy rồi thoát)"] --> P
+    end
+    A --> CL["Cloudinary"]
+    A --> VQ["VNPay API"]
+```
+
+Chỉ Caddy mở cổng 80 và 443. PostgreSQL, Redis, API và web không truy cập được từ Internet.
+
 ```bash
 # Trên VPS (Ubuntu), đã cài Docker và trỏ domain về IP của VPS
 
@@ -246,44 +273,41 @@ Lưu ý:
 git clone <repo-url> marketplace && cd marketplace
 git checkout main
 
-# 2. Tạo file .env production (không nằm trong repo)
-nano .env
+# 2. Tạo file .env production (không nằm trong repo) và điền đủ giá trị
+cp deploy/.env.example .env
+nano .env && chmod 600 .env
 
-# 3. Build và khởi động
-docker compose -f docker-compose.prod.yml up -d --build
+# 3. Build và khởi động. Service `migrate` áp dụng migration trước khi API chạy;
+#    thiếu biến bắt buộc thì Compose báo tên biến và dừng.
+docker compose -f docker-compose.prod.yml up -d --build --wait
 
-# 4. Áp dụng migration
-docker compose -f docker-compose.prod.yml exec api npx prisma migrate deploy
+# 4. Tạo role, tài khoản Admin và danh mục (chỉ lần đầu)
+docker compose -f docker-compose.prod.yml run --rm seed
 
-# 5. Seed dữ liệu tối thiểu (chỉ lần đầu)
-docker compose -f docker-compose.prod.yml exec api npx prisma db seed
-
-# 6. Kiểm tra
+# 5. Kiểm tra
 curl https://<domain>/api/health
 ```
-
-Bước 5 **chưa chạy được**: lệnh seed dùng `tsx` (devDependency) và mã nguồn TypeScript, mà image production đã bỏ cả hai. Khi `NODE_ENV=production`, script seed chỉ tạo roles, Admin và danh mục. Cách chạy seed trên production được chốt trong T-34.
 
 Sau đó khai báo IPN URL `https://<domain>/api/payments/vnpay/ipn` trong trang quản trị VNPay sandbox.
 
 ### 6.4 Cập nhật phiên bản
 
 ```bash
+deploy/backup-db.sh                                   # sao lưu trước khi chạy migration mới
 git pull origin main
-docker compose -f docker-compose.prod.yml up -d --build
-docker compose -f docker-compose.prod.yml exec api npx prisma migrate deploy
+docker compose -f docker-compose.prod.yml up -d --build --wait
 ```
 
-Sao lưu database trước mỗi lần có migration (mục 7.2).
+Migration tự chạy. Nếu migration lỗi, `migrate` thoát với mã khác 0 và API bản mới không khởi động.
 
 ### 6.5 Quay lại phiên bản trước
 
 ```bash
 git checkout <tag-phiên-bản-trước>
-docker compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml up -d --build --wait
 ```
 
-Prisma không tự đảo ngược migration. Nếu phiên bản mới đã thay đổi schema theo cách không tương thích với code cũ, cần khôi phục database từ bản sao lưu.
+Prisma không tự đảo ngược migration. Nếu phiên bản mới đã thay đổi schema theo cách không tương thích với code cũ, cần khôi phục database từ bản sao lưu (mục 7.2).
 
 ## 7. Vận hành
 
@@ -293,23 +317,21 @@ Prisma không tự đảo ngược migration. Nếu phiên bản mới đã thay
 |----------|----------|
 | Health check | `GET /api/health`; khai báo `healthcheck` trong Docker Compose để container tự khởi động lại |
 | Kiểm tra từ bên ngoài | Dịch vụ uptime miễn phí (ví dụ UptimeRobot) gọi health check mỗi 5 phút |
-| Log | `docker compose logs -f api`; log dạng JSON có request id, đường dẫn, mã trạng thái, thời gian xử lý |
-| Lỗi | Mọi lỗi 500 được log kèm stack trace ở server, không trả về client |
+| Log | `docker compose -f docker-compose.prod.yml logs -f api`. Mỗi request một dòng JSON: `requestId`, phương thức, đường dẫn, mã trạng thái, thời gian xử lý, `userId`. Không ghi query string, body, token hay email |
+| Truy vết một lỗi | Response nào cũng có header `X-Request-Id`. Lấy mã đó rồi `docker compose -f docker-compose.prod.yml logs api \| grep <mã>` để thấy dòng request và stack trace |
+| Lỗi | Mọi lỗi 500 được log kèm stack trace và `requestId` ở server, không trả về client |
 | Tài nguyên | `docker stats` |
 
 ### 7.2 Sao lưu và khôi phục
 
 ```bash
-# Sao lưu
-docker compose -f docker-compose.prod.yml exec -T postgres \
-  pg_dump -U <user> <db> | gzip > backup_$(date +%F).sql.gz
-
-# Khôi phục
-gunzip -c backup_2026-12-20.sql.gz | \
-  docker compose -f docker-compose.prod.yml exec -T postgres psql -U <user> <db>
+deploy/backup-db.sh                                        # tạo backups/marketplace_<ngày>_<giờ>.dump
+deploy/restore-db.sh backups/marketplace_20261220_020000.dump   # ghi đè toàn bộ dữ liệu, có hỏi lại
 ```
 
-Đặt cron sao lưu hằng ngày và giữ 7 bản gần nhất. Ảnh sản phẩm nằm ở Cloudinary nên không cần sao lưu riêng.
+`backup-db.sh` chỉ giữ 7 bản gần nhất và đặt quyền file chỉ chủ sở hữu đọc được, vì bản sao lưu chứa thông tin cá nhân của khách. `restore-db.sh` đọc thử file trước khi đụng tới database và khôi phục trong một transaction, nên file hỏng hoặc lỗi giữa chừng không làm mất dữ liệu đang có. Kết quả thử khôi phục: doc 20 mục 5.
+
+Đặt cron chạy `backup-db.sh` hằng ngày (mẫu dòng cron ở đầu file) và chép bản sao lưu sang máy khác. Ảnh sản phẩm nằm ở Cloudinary nên không cần sao lưu riêng.
 
 ## 8. Checklist trước khi phát hành
 

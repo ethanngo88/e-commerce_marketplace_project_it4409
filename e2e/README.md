@@ -13,6 +13,7 @@
 | `tests/e2e-07-follow-chat.spec.ts` | E2E-07 Khách theo dõi An Fashion, hỏi shop từ trang sản phẩm (kèm thẻ sản phẩm); seller1 trả lời trong Seller Center; khách nhận tin qua polling rồi bỏ theo dõi |
 | `tests/e2e-08-security.spec.ts` | E2E-08 Tên chứa mã XSS hiện dạng chữ, CSP chặn script ngoài, `?redirect` không ra ngoài website, form trên site khác không đăng nhập được người xem (CSRF) |
 | `tests/e2e-09-mobile.spec.ts` | E2E-09 Khổ 360px: các trang chính không cuộn ngang, khung thông báo không bị cắt, khách mua hàng bằng thanh dính dưới màn hình; người bán thấy nút thao tác mà không phải vuốt ngang bảng |
+| `tests/e2e-10-accessibility.spec.ts` | E2E-10 Quét 22 trang bằng axe theo WCAG 2.2 AA ở khổ máy tính và điện thoại |
 
 Mỗi lần chạy, test tạo tài khoản mới với email duy nhất, nên chạy lại nhiều lần trên cùng database vẫn được. E2E-05 cấm sản phẩm seed "Đèn ngủ gỗ để bàn", sau đó tự mở bán lại.
 

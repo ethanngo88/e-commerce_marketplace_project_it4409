@@ -1,0 +1,16 @@
+# Caddy tự xin và gia hạn chứng chỉ HTTPS cho SITE_DOMAIN, tự chuyển HTTP sang HTTPS.
+# Website và API chung một domain nên cookie refresh giữ được SameSite=Lax.
+{$SITE_DOMAIN} {
+	encode zstd gzip
+
+	handle /api/* {
+		# Caddy ghi đè X-Forwarded-For do client tự gửi; API dùng IP này để rate limit.
+		reverse_proxy api:4000 {
+			header_up X-Request-Id {http.request.uuid}
+		}
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}

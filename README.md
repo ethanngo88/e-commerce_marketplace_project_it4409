@@ -22,6 +22,8 @@ Nền tảng thương mại điện tử nhiều người bán, lấy cảm hứ
 | [apps/web/](apps/web/) | Frontend Next.js + shadcn/ui + API client dùng chung |
 | [e2e/](e2e/README.md) | E2E test Playwright (T-31): 5 kịch bản chạy trên stack Docker Compose |
 | [.github/](.github/) | Workflow CI (PostgreSQL, migration, seed, lint, test, build), template PR/Issue, CODEOWNERS |
+| [perf/](perf/README.md) | Kiểm thử tải và Lighthouse |
+| [docker-compose.prod.yml](docker-compose.prod.yml), [deploy/](deploy/) | Triển khai production: Caddy, migration, sao lưu |
 | [docker-compose.yml](docker-compose.yml) | Hạ tầng đầy đủ 4 service: `postgres`, `redis`, `api`, `web` |
 
 ## Khởi chạy cục bộ
@@ -88,5 +90,6 @@ CI chạy cả ba loại trên mỗi PR vào `develop` và `main`. Kết quả k
 | [07 – Git Workflow](docs/07_Git_Workflow.md) | Quy trình Git/GitHub, template, Definition of Done |
 | [08 – Testing Plan](docs/08_Testing_Plan.md) | Kế hoạch kiểm thử |
 | [09 – Deployment Guide](docs/09_Deployment_Guide.md) | Cài đặt và triển khai |
-| [19 – T-32 Security Review](docs/19_T-32_Security_Review.md) | Kết quả checklist bảo mật doc 08 mục 6 |
+| [19 – T-32 Security Review](docs/19_T-32_Security_Review.md) | Kết quả checklist bảo mật doc 08 mục 6 và kiểm thử xâm nhập |
+| [20 – Test Report](docs/20_Test_Report.md) | Kết quả kiểm thử chức năng, hiệu năng, giao diện, bảo mật |
 | [Wireframes (T-04)](docs/wireframes/README.md) | Wireframe 6 màn hình Customer chính |

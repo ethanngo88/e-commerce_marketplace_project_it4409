@@ -113,6 +113,8 @@ type QueryValue = string | number | boolean | null | undefined;
 export interface RequestOptions {
   query?: Record<string, QueryValue>;
   signal?: AbortSignal;
+  /** Header thêm vào request, ví dụ `visitorHeaders()` ở Server Components. */
+  headers?: Record<string, string>;
   /** Cache của `fetch` (Server Components). */
   cache?: RequestCache;
   /** Tùy chọn riêng của Next.js, ví dụ `{ revalidate: 60 }`. */
@@ -141,7 +143,7 @@ function buildUrl(path: string, query?: Record<string, QueryValue>): string {
 }
 
 async function send(path: string, options: InternalOptions): Promise<Response> {
-  const headers = new Headers({ Accept: "application/json" });
+  const headers = new Headers({ Accept: "application/json", ...options.headers });
   let body: BodyInit | undefined;
   if (options.body instanceof FormData) {
     body = options.body;

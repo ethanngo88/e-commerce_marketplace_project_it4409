@@ -60,6 +60,7 @@ export function SiteHeader() {
   }, [menuOpen]);
 
   const itemCount = canShop ? (cartQuery.data?.itemCount ?? 0) : 0;
+  const itemCountLabel = itemCount > 99 ? "99+" : String(itemCount);
 
   async function handleLogout() {
     setMenuOpen(false);
@@ -138,7 +139,9 @@ export function SiteHeader() {
             asChild
             variant="ghost"
             size="icon"
-            aria-label="Giỏ hàng"
+            aria-label={
+              itemCount > 0 ? `Giỏ hàng, ${itemCountLabel} sản phẩm` : "Giỏ hàng"
+            }
             className="relative"
           >
             <Link href="/cart" data-testid="header-cart-link">
@@ -148,7 +151,7 @@ export function SiteHeader() {
                   data-testid="header-cart-badge"
                   className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground"
                 >
-                  {itemCount > 99 ? "99+" : itemCount}
+                  {itemCountLabel}
                 </span>
               ) : null}
             </Link>
@@ -168,10 +171,10 @@ export function SiteHeader() {
                 size="sm"
                 onClick={() => setMenuOpen((prev) => !prev)}
                 className="gap-1.5 px-2.5 pointer-coarse:h-9"
-                aria-label={`Menu tài khoản ${user.fullName}`}
                 aria-expanded={menuOpen}
                 data-testid="header-user-menu-trigger"
               >
+                <span className="sr-only">Menu tài khoản</span>
                 <UserAvatar
                   src={user.avatarUrl}
                   name={user.fullName}

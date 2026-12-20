@@ -130,3 +130,41 @@ Thêm `Cross-Origin-Opener-Policy: same-origin` và `Strict-Transport-Security` 
 | E2E-08 (Playwright) | Trên Chromium: tên chứa `<img onerror>` hiện dạng chữ, `?redirect=//evil.example` và `javascript:` về trang chủ, CSP chặn script ngoài, form ẩn trên site khác gửi tới `/api/auth/login` nhận 403 và không có cookie |
 
 Ngoài ra đã chạy lại toàn bộ Playwright (E2E-01 → E2E-08) trên bản build production của frontend: CSP không chặn nhầm ảnh, đăng nhập, giỏ hàng, đặt đơn, Seller Center hay trang Admin.
+
+## 6. Kiểm thử xâm nhập ngày 19–20/12/2026
+
+Phạm vi: nhánh `feature/quality-testing` (gồm hoàn tiền VNPay của PR #26). Ứng dụng chạy bản build production trên máy local với database riêng. Không quét Supabase, VNPay hay bất kỳ hệ thống nào khác.
+
+### 6.1 Kết quả
+
+| Hoạt động | Công cụ | Kết quả |
+|-----------|---------|---------|
+| Lỗ hổng thư viện | `npm audit` | Dependency production của `api` và `web`: 0. Dev dependency của `api`: 22 mức moderate, không có trong image chạy thật |
+| Bí mật trong mã nguồn | detect-secrets, quét toàn bộ lịch sử git | Không có khóa thật. Các chỗ bị báo là giá trị mẫu, khóa giả của test và tên hằng số |
+| Phân tích tĩnh | njsscan trên mã đã biên dịch | 6 cảnh báo, đều là báo nhầm sau khi đọc code. Đã thử với một file cố ý có lỗi: công cụ bắt đủ 3 lỗi |
+| Ma trận phân quyền | Script đọc OpenAPI | 134 endpoint với 4 vai, 410 request: không endpoint nào mở sai. Đã chuyển thành test chạy trong CI (`authorization-matrix.e2e-spec.ts`) |
+| Dò lỗi API tự động | Schemathesis | 19.336 request sinh từ OpenAPI bằng 3 vai: không có lỗi 500 |
+| SQL injection | sqlmap (level 3, risk 2), 9 điểm nhập | Không tham số nào chèn được |
+| Quét ứng dụng web và API | Wapiti, 196 URL | Web: 1 cảnh báo đã biết (CSP cho phép `unsafe-inline`, mục 3). API: không có |
+| Quét OWASP ZAP | Workflow `security.yml` trên GitHub Actions, quét bản production qua HTTPS | Báo cáo ở phần Summary và artifact `zap-report` của mỗi lần chạy |
+| Tấn công theo kịch bản | Script riêng | 13 kịch bản: JWT `alg=none`, sửa role, khóa yếu; dữ liệu bất thường; đo thời gian để dò email; dùng lại refresh token; tranh mua; tranh mã giảm giá. Phát hiện 2 lỗi ở mục 6.2, đã sửa, chạy lại đạt 13/13 |
+| Cấu hình production | curl qua Caddy, HTTPS | Swagger tắt (404); cookie `HttpOnly; Secure; SameSite=Lax`; đủ HSTS, CSP, chống iframe; sai mật khẩu lần thứ 11 bị chặn dù client tự đổi `X-Forwarded-For` |
+
+### 6.2 Lỗi tìm thấy và đã sửa
+
+| Mã | Lỗi | Mức | Cách sửa |
+|----|-----|-----|----------|
+| BUG-001 | Một ký tự NUL (`%00` trên URL, `\u0000` trong JSON) hoặc surrogate lẻ làm 9 endpoint trả 500 (13 trường hợp thử), trong đó có tìm kiếm, chi tiết sản phẩm và đăng ký là endpoint công khai. Không lộ dữ liệu, nhưng ai cũng làm đầy được log lỗi | Trung bình | `SafeInputPipe` chạy trước `ValidationPipe`, trả 400 |
+| BUG-002 | JSON lồng 20.000 cấp (40 KB, dưới giới hạn 100 KB) làm class-transformer tràn stack, trả 500 | Trung bình | Cùng pipe: tối đa 10 cấp, duyệt bằng vòng lặp |
+| BUG-003 | Mọi trang render trên server bị tính chung một IP khi rate limit. Một người mở 100 trang sản phẩm trong một phút là mọi khách khác thấy trang lỗi | Cao | Web gửi IP của khách cho API (`visitorHeaders()`), API tin khi `TRUST_PROXY_HOPS=1` |
+
+### 6.3 Rủi ro còn lại
+
+Ngoài các mục ở phần 3:
+
+| Rủi ro | Mức | Hướng xử lý |
+|--------|-----|-------------|
+| Không khóa tài khoản khi bị dò mật khẩu từ nhiều IP; chỉ giới hạn 10 lần/phút/IP | Trung bình | Đếm số lần sai theo email trong Redis, bắt chờ tăng dần |
+| Chưa có xác minh email và quên mật khẩu (FR-AUTH-07, giai đoạn mở rộng) | Trung bình | Cần dịch vụ gửi email |
+| Sau khi đổi mật khẩu, access token cũ còn dùng được tối đa 15 phút (refresh token bị thu hồi ngay) | Thấp | Thêm phiên bản token vào payload nếu cần thu hồi tức thì |
+| Rate limit đếm trong bộ nhớ của từng tiến trình | Thấp | Chuyển sang Redis khi chạy nhiều bản API |
