@@ -59,6 +59,12 @@ export async function loginAdminViaUi(page: Page): Promise<void> {
   await expect(page).toHaveURL(/\/admin$/);
 }
 
+/** Mở chuông và bấm vào thông báo mới nhất có tiêu đề `title`. */
+export async function openNotification(page: Page, title: string): Promise<void> {
+  await page.getByRole('button', { name: /^Thông báo/ }).click();
+  await page.getByTestId('notification-link').filter({ hasText: title }).first().click();
+}
+
 /** Gọi API trực tiếp để chuẩn bị dữ liệu nhanh; trả `data` trong envelope của doc 05. */
 export async function apiCall<T = unknown>(
   request: APIRequestContext,

@@ -196,11 +196,15 @@ jobs:
             -e "s|^VNPAY_HASH_SECRET=.*|VNPAY_HASH_SECRET=$(openssl rand -hex 16)|" \
             apps/api/.env
           docker compose -f docker-compose.supabase.yml up -d --build --wait
-          curl -fsS http://localhost:4000/api/health | grep -q '"db":"up"'
+          # Qua cổng của web: kiểm tra luôn phần chuyển tiếp /api dùng trên Render.
+          curl -fsS http://localhost:3000/api/health | grep -q '"db":"up"'
 
       - name: Run the checkout scenarios on it
         working-directory: e2e
         run: npx playwright test e2e-01 e2e-02 --project=chromium
+
+      - name: Change the seed passwords
+        run: docker compose -f docker-compose.supabase.yml run --rm passwords
 
       - name: Upload Playwright report
         if: failure()

@@ -2,13 +2,10 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, CheckCheck } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { NotificationRow } from "@/components/notifications/notification-row";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
-import { formatDateTime } from "@/lib/format";
-import { notificationHref } from "@/lib/notifications";
-import { cn } from "@/lib/utils";
 import type { NotificationItem } from "@/types/admin";
 
 /**
@@ -17,7 +14,6 @@ import type { NotificationItem } from "@/types/admin";
  */
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
-  const router = useRouter();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const queryClient = useQueryClient();
 
@@ -36,13 +32,8 @@ export function NotificationBell() {
         signal,
       }),
     enabled: open,
-  });
-
-  const markReadMutation = useMutation({
-    mutationFn: (id: string) => api.patch(`/notifications/${id}/read`),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
-    },
+    // Mở chuông là để xem thông báo mới nhất, không dùng danh sách đã cache.
+    staleTime: 0,
   });
 
   const markAllMutation = useMutation({
@@ -118,39 +109,12 @@ export function NotificationBell() {
               </div>
             ) : (
               listQuery.data.data.map((item) => (
-                <button
+                <NotificationRow
                   key={item.id}
-                  type="button"
-                  onClick={() => {
-                    if (!item.isRead) {
-                      markReadMutation.mutate(item.id);
-                    }
-                    const href = notificationHref(item);
-                    if (href) {
-                      setOpen(false);
-                      router.push(href);
-                    }
-                  }}
-                  className={cn(
-                    "flex w-full flex-col gap-1 px-3.5 py-2.5 text-left text-xs transition-colors hover:bg-muted/50",
-                    !item.isRead && "bg-primary/5",
-                  )}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="font-medium text-foreground">
-                      {item.title}
-                    </span>
-                    {!item.isRead ? (
-                      <span className="mt-1 size-2 shrink-0 rounded-full bg-primary" />
-                    ) : null}
-                  </div>
-                  <p className="line-clamp-2 text-muted-foreground">
-                    {item.body}
-                  </p>
-                  <span className="text-[11px] text-muted-foreground/80">
-                    {formatDateTime(item.createdAt)}
-                  </span>
-                </button>
+                  item={item}
+                  compact
+                  onNavigate={() => setOpen(false)}
+                />
               ))
             )}
           </div>

@@ -3,7 +3,11 @@ import { JwtService } from '@nestjs/jwt';
 import { DeepMockProxy, mockDeep } from 'jest-mock-extended';
 import { Role } from '../../common/auth/auth-user';
 import { PrismaService } from '../../prisma/prisma.service';
-import { hashRefreshToken, TokenService } from './token.service';
+import {
+  hashRefreshToken,
+  ROTATION_GRACE_MS,
+  TokenService,
+} from './token.service';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -81,31 +85,99 @@ describe('TokenService', () => {
     expect(prisma.refreshToken.create).toHaveBeenCalledTimes(1);
   });
 
-  it('should revoke all tokens of the user when a revoked token is reused', async () => {
-    prisma.refreshToken.findUnique.mockResolvedValue(
-      storedToken({ revokedAt: new Date() }) as never,
+  /** Bảng refresh_tokens trong bộ nhớ, đủ cho luồng xoay vòng. */
+  function useTable(...rows: ReturnType<typeof storedToken>[]) {
+    const table = new Map(rows.map((row) => [row.tokenHash, row]));
+    prisma.refreshToken.findUnique.mockImplementation(((args: {
+      where: { tokenHash: string };
+    }) =>
+      Promise.resolve(
+        structuredClone(table.get(args.where.tokenHash) ?? null),
+      )) as never);
+    prisma.refreshToken.updateMany.mockImplementation(((args: {
+      where: { id?: string; userId?: string };
+      data: { revokedAt: Date };
+    }) => {
+      const hits = [...table.values()].filter(
+        (row) =>
+          row.revokedAt === null &&
+          (args.where.id ? row.id === args.where.id : true),
+      );
+      hits.forEach((row) => Object.assign(row, args.data));
+      return Promise.resolve({ count: hits.length });
+    }) as never);
+    prisma.refreshToken.create.mockImplementation(((args: {
+      data: { tokenHash: string; expiresAt: Date };
+    }) => {
+      const row = storedToken({ id: `token-${table.size + 1}`, ...args.data });
+      table.set(row.tokenHash, row);
+      return Promise.resolve(row);
+    }) as never);
+    return table;
+  }
+
+  it('should give every tab the same new token when they refresh at the same time', async () => {
+    const table = useTable(storedToken());
+
+    const results = await Promise.all(
+      [1, 2, 3].map(() => service.rotateRefreshToken('old-token')),
     );
+
+    const tokens = new Set(results.map((r) => r.refresh.token));
+    expect(tokens.size).toBe(1);
+    expect(table.size).toBe(2);
+    // Cookie vừa nhận vẫn dùng tiếp được.
+    const [next] = tokens;
+    await expect(service.rotateRefreshToken(next)).resolves.toMatchObject({
+      userId: 'user-1',
+    });
+    // Tab chậm gửi token gốc sau hai lần xoay vẫn nhận token đang còn hiệu lực.
+    const late = await service.rotateRefreshToken('old-token');
+    expect(table.get(hashRefreshToken(late.refresh.token))?.revokedAt).toBe(
+      null,
+    );
+  });
+
+  it('should revoke all sessions when a rotated token comes back after the grace period', async () => {
+    const table = useTable(storedToken());
+    await service.rotateRefreshToken('old-token');
+    const old = table.get(hashRefreshToken('old-token'))!;
+    Object.assign(old, {
+      revokedAt: new Date(Date.now() - ROTATION_GRACE_MS - 1),
+    });
+
+    await expect(service.rotateRefreshToken('old-token')).rejects.toMatchObject(
+      { code: 'INVALID_REFRESH_TOKEN' },
+    );
+    expect([...table.values()].every((row) => row.revokedAt !== null)).toBe(
+      true,
+    );
+  });
+
+  it('should not extend the grace period to a token revoked by logout, a ban or a password change', async () => {
+    const table = useTable(storedToken(), storedToken({ tokenHash: 'other' }));
+    await service.revokeAllForUser('user-1');
+
+    await expect(service.rotateRefreshToken('old-token')).rejects.toMatchObject(
+      { code: 'INVALID_REFRESH_TOKEN' },
+    );
+    expect(table.size).toBe(2);
+  });
+
+  it('should revoke all tokens of the user when a revoked token is reused', async () => {
+    prisma.refreshToken.findUnique.mockImplementation(((args: {
+      where: { tokenHash: string };
+    }) =>
+      Promise.resolve(
+        args.where.tokenHash === hashRefreshToken('old-token')
+          ? storedToken({ revokedAt: new Date() })
+          : null,
+      )) as never);
 
     await expect(service.rotateRefreshToken('old-token')).rejects.toMatchObject(
       { code: 'INVALID_REFRESH_TOKEN' },
     );
     expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
-      where: { userId: 'user-1', revokedAt: null },
-      data: { revokedAt: expect.any(Date) },
-    });
-    expect(prisma.refreshToken.create).not.toHaveBeenCalled();
-  });
-
-  it('should treat a token rotated concurrently by another request as reused', async () => {
-    prisma.refreshToken.findUnique.mockResolvedValue(storedToken() as never);
-    prisma.refreshToken.updateMany
-      .mockResolvedValueOnce({ count: 0 })
-      .mockResolvedValueOnce({ count: 2 });
-
-    await expect(service.rotateRefreshToken('old-token')).rejects.toMatchObject(
-      { code: 'INVALID_REFRESH_TOKEN' },
-    );
-    expect(prisma.refreshToken.updateMany).toHaveBeenLastCalledWith({
       where: { userId: 'user-1', revokedAt: null },
       data: { revokedAt: expect.any(Date) },
     });

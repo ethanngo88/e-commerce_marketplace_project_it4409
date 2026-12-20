@@ -35,6 +35,12 @@ import {
   SeedProduct,
   SeedUser,
 } from './seed-data';
+import {
+  bcryptRounds,
+  isRemoteDatabase,
+  requireEnv,
+  requirePassword,
+} from '../src/scripts/seed-env';
 import { SEED_PRODUCT_PHOTOS, unsplashPhotoUrl } from './seed-photos';
 
 /** Ảnh giữ chỗ của các bản seed trước khi có `seed-photos.ts`. */
@@ -50,44 +56,6 @@ function track(stats: Stats, label: string, created: boolean): void {
     entry.existing += 1;
   }
   stats.set(label, entry);
-}
-
-// ---------------------------------------------------------------------------
-// Biến môi trường
-// ---------------------------------------------------------------------------
-
-function requireEnv(name: string): string {
-  const value = process.env[name]?.trim();
-  if (!value) {
-    throw new Error(
-      `Thiếu biến môi trường ${name}. Xem apps/api/.env.example và docs/09_Deployment_Guide.md mục 3.`,
-    );
-  }
-  return value;
-}
-
-/** Cùng quy tắc mật khẩu với API đăng ký (doc 05 mục 3), để đăng nhập được qua giao diện. */
-function requirePassword(name: string): string {
-  const value = requireEnv(name);
-  const valid =
-    value.length >= 8 &&
-    value.length <= 72 &&
-    /[A-Za-z]/.test(value) &&
-    /\d/.test(value);
-  if (!valid) {
-    throw new Error(
-      `${name} phải dài 8–72 ký tự, có ít nhất một chữ cái và một chữ số.`,
-    );
-  }
-  return value;
-}
-
-function bcryptRounds(): number {
-  const rounds = Number(process.env.BCRYPT_ROUNDS?.trim() || 10);
-  if (!Number.isInteger(rounds) || rounds < 4) {
-    throw new Error('BCRYPT_ROUNDS phải là số nguyên ≥ 4.');
-  }
-  return rounds;
 }
 
 // ---------------------------------------------------------------------------
@@ -518,18 +486,21 @@ async function seedVouchers(prisma: PrismaClient, stats: Stats): Promise<void> {
 async function main(): Promise<void> {
   const isProduction = process.env.NODE_ENV === 'production';
   const rounds = bcryptRounds();
-  const adminPassword = requirePassword('SEED_ADMIN_PASSWORD');
+  const databaseUrl = requireEnv('DATABASE_URL');
+  // Mật khẩu mẫu chỉ được dùng cho database trên máy của người phát triển.
+  const allowSample = !isProduction && !isRemoteDatabase(databaseUrl);
+  const adminPassword = requirePassword('SEED_ADMIN_PASSWORD', { allowSample });
   const adminEmail = requireEnv('SEED_ADMIN_EMAIL');
   // Đọc hết biến bắt buộc trước khi ghi, để thiếu biến thì không ghi dở dang.
   const userPassword = isProduction
     ? null
-    : requirePassword('SEED_USER_PASSWORD');
+    : requirePassword('SEED_USER_PASSWORD', { allowSample });
   if (!isProduction) {
     assertSeedDataValid();
   }
 
   const prisma = new PrismaClient({
-    adapter: new PrismaPg({ connectionString: requireEnv('DATABASE_URL') }),
+    adapter: new PrismaPg({ connectionString: databaseUrl }),
   });
   const stats: Stats = new Map();
 

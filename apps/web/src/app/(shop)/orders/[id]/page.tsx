@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Suspense, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
 import { StartChatButton } from "@/components/chat/start-chat-button";
 import { ActionDialog } from "@/components/dashboard/action-dialog";
 import { StatusBadge } from "@/components/dashboard/status-badge";
@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, ApiError } from "@/lib/api";
 import { formatDateTime, formatVnd } from "@/lib/format";
+import { packageAnchor } from "@/lib/notifications";
 import { cn } from "@/lib/utils";
 import type {
   OrderDetail,
@@ -223,6 +224,15 @@ function OrderDetailContent() {
       );
     },
   });
+
+  // Mở từ một thông báo về kiện hàng: cuộn tới kiện đó sau khi dữ liệu tải xong.
+  const loadedOrderId = orderQuery.data?.id;
+  useEffect(() => {
+    const anchor = window.location.hash.slice(1);
+    if (loadedOrderId && anchor) {
+      document.getElementById(anchor)?.scrollIntoView();
+    }
+  }, [loadedOrderId]);
 
   function handleReviewSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -449,6 +459,9 @@ function OrderDetailContent() {
           return (
             <Card
               key={so.id}
+              id={packageAnchor(so.id)}
+              // Chừa chỗ cho header dính trên đầu khi thông báo cuộn tới kiện này.
+              className="scroll-mt-24"
               data-testid={`seller-order-card-${so.code}`}
             >
               <CardHeader className="space-y-3 border-b pb-4">

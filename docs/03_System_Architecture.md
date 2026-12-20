@@ -262,7 +262,9 @@ Mỗi module dưới đây nêu mục tiêu, entity, business logic và lỗi ch
 - **Business logic:**
   - Access token JWT sống 15 phút, payload `{ sub, email, roles }`, gửi qua header `Authorization: Bearer`.
   - Refresh token là chuỗi ngẫu nhiên, sống 7 ngày, gửi qua cookie `httpOnly`, `sameSite=lax`, `secure` ở production. Database chỉ lưu SHA-256 của token.
-  - Rotation: mỗi lần refresh thu hồi token cũ, cấp token mới. Dùng lại token đã thu hồi thì thu hồi toàn bộ token của user đó.
+  - Rotation: mỗi lần refresh thu hồi token cũ, cấp token mới. Dùng lại token đã thu hồi thì thu hồi toàn bộ token của user đó. Riêng trong 30 giây sau khi xoay, token cũ vẫn đổi được ra đúng token kế tiếp, vì nhiều tab có thể refresh cùng lúc bằng một cookie. Token kế tiếp được suy ra bằng HMAC từ token cũ nên không phải lưu ở đâu. Đăng xuất, đổi mật khẩu và khóa tài khoản không có khoảng 30 giây này.
+  - Sai mật khẩu 10 lần trong 15 phút với cùng một email thì email đó phải chờ (429), dù các lần thử đến từ nhiều IP.
+  - Token hết hạn của user được xóa khi user đăng nhập.
   - `JwtAuthGuard` áp dụng toàn cục; route công khai đánh dấu `@Public()`. `RolesGuard` đọc `@Roles(...)`.
 - **Validation:** email hợp lệ; mật khẩu ≥ 8 ký tự, có chữ và số.
 - **Lỗi chính:** `EMAIL_ALREADY_EXISTS` (409), `INVALID_CREDENTIALS` (401), `ACCOUNT_BANNED` (403), `INVALID_REFRESH_TOKEN` (401).
@@ -384,7 +386,7 @@ Mỗi module dưới đây nêu mục tiêu, entity, business logic và lỗi ch
 
 - **Mục tiêu:** báo cho người dùng các sự kiện liên quan.
 - **Entities:** `notifications`.
-- **Business logic:** chỉ lắng nghe event và ghi vào bảng. Lỗi khi tạo thông báo được log lại, không làm hỏng nghiệp vụ chính. Frontend polling số chưa đọc mỗi 30 giây.
+- **Business logic:** chỉ lắng nghe event và ghi vào bảng. Lỗi khi tạo thông báo được log lại, không làm hỏng nghiệp vụ chính. Frontend polling số chưa đọc mỗi 30 giây. Trang mở ra khi bấm vào thông báo do frontend ghép từ `type` và `data` (`lib/notifications.ts`, bảng ở doc 05 mục 13).
 - **Lỗi chính:** `NOTIFICATION_NOT_FOUND` (404).
 
 ### 6.14 Theo dõi cửa hàng (Follows)
@@ -411,10 +413,11 @@ Mỗi module dưới đây nêu mục tiêu, entity, business logic và lỗi ch
 | Admin Dashboard | `/admin/*` | Client Components | Ứng dụng quản trị |
 
 - **Gọi API:** một wrapper duy nhất trong `lib/api.ts`, tự gắn access token, tự gọi `/auth/refresh` khi gặp 401 rồi thử lại một lần.
-- **Lưu token:** access token giữ trong bộ nhớ (React context), refresh token nằm trong cookie httpOnly. Không lưu token vào `localStorage`.
+- **Lưu token:** access token giữ trong bộ nhớ (React context), refresh token nằm trong cookie httpOnly. Không lưu token vào `localStorage`; ở đó chỉ có dấu `marketplace.session` (`0` hoặc `1`) để khách chưa đăng nhập không phải gọi `/auth/refresh` ở mỗi trang.
+- **Chuyển tiếp `/api`:** khi web và API nằm ở hai domain, `app/api/[...path]/route.ts` chuyển `/api/*` sang backend (`API_PROXY_TARGET`), để cookie `SameSite=Lax` vẫn gửi được (doc 09 mục 6.6).
 - **Server state:** TanStack Query (cache, refetch, trạng thái loading/lỗi).
-- **Form:** React Hook Form + Zod.
-- **Bảo vệ route:** `middleware.ts` kiểm tra sự tồn tại của cookie để chuyển hướng sớm; quyền thật sự do backend quyết định.
+- **Form:** `useState` và kiểm tra ở client, backend kiểm tra lại toàn bộ và trả lỗi tiếng Việt.
+- **Bảo vệ route:** `AccountShell`, `SellerShellLayout`, `AdminAuthProvider` và các trang giỏ hàng, checkout chuyển về `/login?redirect=…` khi chưa đăng nhập; quyền thật sự do backend quyết định. Không dùng `middleware.ts` vì cookie refresh chỉ gửi tới `/api/auth`.
 
 ## 8. Bảo mật
 
@@ -426,7 +429,7 @@ Mỗi module dưới đây nêu mục tiêu, entity, business logic và lỗi ch
 | CSRF | API xác thực bằng Bearer token (trình duyệt không tự gửi). Cookie refresh token `sameSite=lax`, chỉ gửi tới `/api/auth`. `CsrfGuard` toàn cục: request ghi dữ liệu có `Origin` lạ, `Origin: null` hoặc `Sec-Fetch-Site: cross-site` trả 403; body dạng form/text trả 415 |
 | IDOR (xem/sửa dữ liệu người khác) | Mọi truy vấn theo id đều kèm điều kiện chủ sở hữu trong service |
 | SQL injection | Prisma; truy vấn raw dùng tagged template của Prisma (tham số hóa), cột sắp xếp lấy từ danh sách cố định; `ValidationPipe` từ chối object thay cho chuỗi |
-| Brute force | `@nestjs/throttler` trên login, register |
+| Brute force | `@nestjs/throttler` trên login, register (theo IP); giới hạn số lần sai mật khẩu theo email |
 | Upload file độc hại | Kiểm tra MIME và kích thước; file lưu ở Cloudinary |
 | Giả mạo callback thanh toán | Kiểm tra chữ ký HMAC và số tiền |
 | Lộ secret | Biến môi trường; `.env` không commit |

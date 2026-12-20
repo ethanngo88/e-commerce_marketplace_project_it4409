@@ -206,15 +206,14 @@ npx prisma studio --port 5555
 
 ## 9. Hạn chế đã biết
 
-Các mục này rút ra từ đọc code, chưa tái hiện bằng test.
+Cập nhật 20/12/2026: bốn mục đầu đã được xử lý.
 
 | Hạn chế | Ảnh hưởng | Hướng xử lý |
 |---------|-----------|-------------|
-| Hai tab refresh cùng lúc bằng cùng một cookie bị coi là dùng lại token | Người dùng bị đăng xuất khỏi mọi phiên | Khi làm T-23, đồng bộ refresh giữa các tab, hoặc cho token vừa xoay một khoảng ân hạn ngắn |
-| Guard không đọc database | User bị khóa vẫn dùng được access token tới khi hết hạn (mặc định 15 phút) | Chấp nhận trong MVP |
-| bcrypt chỉ dùng 72 byte đầu, trong khi DTO giới hạn 72 ký tự | Mật khẩu dài có dấu tiếng Việt bị cắt bớt phần cuối | Giới hạn theo byte trong `register` và đổi mật khẩu (T-11) |
-| Refresh token hết hạn hoặc đã thu hồi không được xóa | Bảng `refresh_tokens` tăng dần | Thêm tác vụ dọn định kỳ |
+| Hai tab refresh cùng lúc bằng cùng một cookie bị coi là dùng lại token | Người dùng bị đăng xuất khỏi mọi phiên | **Đã sửa:** token vừa xoay có khoảng ân hạn 30 giây (doc 03 mục 6.1), integration test trong `core-flows` |
+| Guard không đọc database | User bị khóa vẫn dùng được access token tới khi hết hạn (mặc định 15 phút) | **Đã sửa:** danh sách user bị khóa được kiểm tra ở mọi request (doc 19) |
+| bcrypt chỉ dùng 72 byte đầu, trong khi DTO giới hạn 72 ký tự | Mật khẩu dài có dấu tiếng Việt bị cắt bớt phần cuối | **Đã sửa:** `MaxUtf8Bytes(72)` ở đăng ký và đổi mật khẩu |
+| Refresh token hết hạn hoặc đã thu hồi không được xóa | Bảng `refresh_tokens` tăng dần | **Đã sửa:** xóa token hết hạn của user mỗi lần user đăng nhập |
 | Bộ đếm rate limit nằm trong bộ nhớ | Mất khi khởi động lại; không dùng chung giữa nhiều instance | Chuyển sang Redis nếu chạy nhiều instance |
 | `register` trả `EMAIL_ALREADY_EXISTS` | Dò được email đã đăng ký (theo API contract) | Chấp nhận, đã có rate limit |
 
-Lỗi Prisma khác ngoài đăng ký vẫn trả 500, xem [doc 10](10_Phase1-3_Issues_and_Solutions.md) mục 6, O1.

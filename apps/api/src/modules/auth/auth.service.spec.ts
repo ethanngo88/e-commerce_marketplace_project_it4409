@@ -4,6 +4,7 @@ import { DeepMockProxy, mockDeep } from 'jest-mock-extended';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthService } from './auth.service';
+import { LoginAttemptsService } from './login-attempts.service';
 import { TokenService } from './token.service';
 
 describe('AuthService', () => {
@@ -37,7 +38,12 @@ describe('AuthService', () => {
       get: (key: string, defaultValue?: unknown) =>
         key === 'BCRYPT_ROUNDS' ? 4 : defaultValue,
     } as unknown as ConfigService;
-    service = new AuthService(prisma, tokens, config);
+    service = new AuthService(
+      prisma,
+      tokens,
+      new LoginAttemptsService(),
+      config,
+    );
   });
 
   describe('register', () => {

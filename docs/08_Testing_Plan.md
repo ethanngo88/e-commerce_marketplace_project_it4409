@@ -121,7 +121,7 @@ Mật khẩu của các tài khoản này chỉ dùng cho môi trường develop
 | E2E-01 | Guest duyệt sản phẩm | Mở trang chủ → tìm kiếm → lọc theo danh mục và giá → mở chi tiết sản phẩm |
 | E2E-02 | Đăng ký và mua hàng COD | Đăng ký → thêm địa chỉ → thêm 2 sản phẩm của 2 store vào giỏ → checkout COD → thấy đơn trong lịch sử với 2 phần đơn → hủy một kiện, số tiền phải trả giảm đúng phần đó, không có khoản hoàn tiền |
 | E2E-03 | Trở thành người bán | Customer gửi hồ sơ → Admin đăng nhập và duyệt → Seller tạo sản phẩm kèm ảnh → sản phẩm tìm thấy được ở trang công khai |
-| E2E-04 | Xử lý đơn và đánh giá | Seller xác nhận → giao → đã giao → Customer xác nhận nhận hàng → viết review → review hiển thị ở trang sản phẩm |
+| E2E-04 | Xử lý đơn và đánh giá | Seller mở đơn từ thông báo → xác nhận → giao → đã giao → Customer mở đơn từ thông báo, trang cuộn tới đúng kiện → xác nhận nhận hàng → viết review → review hiển thị ở trang sản phẩm |
 | E2E-05 | Quản trị | Admin khóa một user → user đó không đăng nhập được; Admin cấm một sản phẩm → sản phẩm biến mất khỏi tìm kiếm |
 | E2E-06 | Mã giảm giá | Admin tạo mã của sàn → khách áp mã của shop và tự nhập mã của sàn ở checkout → tổng tiền đã trừ giảm giá → đặt COD → chi tiết đơn hiện các khoản giảm |
 | E2E-07 | Theo dõi và chat với shop | Khách theo dõi An Fashion → mở chat từ trang sản phẩm, tin đầu kèm thẻ sản phẩm → seller1 thấy tin chưa đọc trong hộp thư Seller Center và trả lời → khách nhận câu trả lời nhờ polling, không tải lại trang → khách bỏ theo dõi |
@@ -211,6 +211,10 @@ Vị trí các bộ test theo mục 4 và mục 6:
 | `apps/api/src/common/pipes/safe-input.pipe.spec.ts` | Unit test chặn ký tự NUL, surrogate lẻ và JSON lồng sâu |
 | `apps/api/src/common/logging/request-logger.spec.ts` | Unit test log theo request: không ghi query string và email, thay mã request lạ, mức log theo mã trạng thái |
 | `e2e/tests/e2e-10-accessibility.spec.ts` | E2E-10: quét 22 trang bằng axe theo WCAG 2.2 AA, khổ máy tính và điện thoại |
+| `apps/api/src/common/http/visitor-ip.spec.ts` | Unit test nhận IP của khách từ web: chỉ tin khi đúng khóa chung, luôn gỡ hai header |
+| `apps/api/src/modules/auth/login-attempts.service.spec.ts` | Unit test giới hạn số lần sai mật khẩu theo email |
+| `apps/api/src/common/utils/vn-day.spec.ts` | Unit test chia ngày theo giờ Việt Nam |
+| `apps/api/src/scripts/seed-env.spec.ts` | Unit test từ chối mật khẩu mẫu khi database không nằm trên máy này |
 | `perf/` | Kiểm thử tải và Lighthouse, chạy tay trên máy local ([perf/README.md](../perf/README.md)) |
 
 CI chạy cả ba loại trên mỗi PR vào `develop` và `main`: job Backend (unit + integration) và job E2E (Playwright). Hai workflow riêng chạy hằng tuần, chạy tay, hoặc khi PR sửa file liên quan: `browsers.yml` (E2E trên Firefox, Edge) và `security.yml` (`npm audit`, OWASP ZAP).

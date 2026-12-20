@@ -2,16 +2,13 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, CheckCheck } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { NotificationRow } from "@/components/notifications/notification-row";
 import { AccountShell } from "@/components/shop/account-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, ApiError } from "@/lib/api";
-import { formatDateTime } from "@/lib/format";
-import { notificationHref } from "@/lib/notifications";
-import { cn } from "@/lib/utils";
 import type { NotificationItem } from "@/types/shop";
 
 const FILTERS = [
@@ -21,7 +18,6 @@ const FILTERS = [
 
 function NotificationsList() {
   const queryClient = useQueryClient();
-  const router = useRouter();
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["value"]>("all");
   const [page, setPage] = useState(1);
 
@@ -36,13 +32,6 @@ function NotificationsList() {
         },
         signal,
       }),
-  });
-
-  const markReadMutation = useMutation({
-    mutationFn: (id: string) => api.patch(`/notifications/${id}/read`),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["notifications"] });
-    },
   });
 
   const markAllMutation = useMutation({
@@ -123,36 +112,9 @@ function NotificationsList() {
             <p>Không có thông báo nào.</p>
           </div>
         ) : (
-          <div className="divide-y rounded-xl border">
+          <div className="divide-y overflow-hidden rounded-xl border">
             {items.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  if (!item.isRead) {
-                    markReadMutation.mutate(item.id);
-                  }
-                  const href = notificationHref(item);
-                  if (href) {
-                    router.push(href);
-                  }
-                }}
-                className={cn(
-                  "flex w-full flex-col gap-1 px-4 py-3 text-left transition-colors hover:bg-muted/40",
-                  !item.isRead && "bg-primary/5",
-                )}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <span className="text-sm font-medium">{item.title}</span>
-                  {!item.isRead ? (
-                    <span className="mt-1.5 size-2 shrink-0 rounded-full bg-primary" />
-                  ) : null}
-                </div>
-                <p className="text-sm text-muted-foreground">{item.body}</p>
-                <span className="text-xs text-muted-foreground">
-                  {formatDateTime(item.createdAt)}
-                </span>
-              </button>
+              <NotificationRow key={item.id} item={item} />
             ))}
           </div>
         )}

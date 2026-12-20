@@ -1,6 +1,12 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, ErrorCode } from '../../common/errors/error-codes';
 import { toCsv } from '../../common/utils/csv';
+import {
+  startOfVnDay,
+  VN_TIME_ZONE,
+  vnDay,
+  vnTimestamp,
+} from '../../common/utils/vn-day';
 import { Prisma } from '../../generated/prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { resolveDateRange } from '../sellers/sellers.service';
@@ -21,19 +27,11 @@ export interface CsvReport {
   content: Buffer;
 }
 
-function isoDay(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
-
-function isoTimestamp(date: Date | null): string | null {
-  return date ? date.toISOString().replace('T', ' ').slice(0, 19) : null;
-}
-
 @Injectable()
 export class AdminReportsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Mỗi dòng là một kiện hàng (seller order) đặt trong khoảng ngày, theo giờ UTC. */
+  /** Mỗi dòng là một kiện hàng (seller order) đặt trong khoảng ngày, theo giờ Việt Nam. */
   async ordersCsv(query: AdminOrdersReportQueryDto): Promise<CsvReport> {
     const { fromDate, toDate } = resolveDateRange(
       query.from,
@@ -85,7 +83,7 @@ export class AdminReportsService {
       [
         'Mã kiện hàng',
         'Mã đơn hàng',
-        'Thời điểm đặt (UTC)',
+        'Thời điểm đặt',
         'Cửa hàng',
         'Khách hàng',
         'Email khách hàng',
@@ -97,13 +95,13 @@ export class AdminReportsService {
         'Giảm giá sàn',
         'Khách trả',
         'Giá trị (gồm giảm giá sàn)',
-        'Thời điểm hoàn tất (UTC)',
-        'Thời điểm hủy (UTC)',
+        'Thời điểm hoàn tất',
+        'Thời điểm hủy',
       ],
       rows.map((row) => [
         row.code,
         row.order.code,
-        isoTimestamp(row.createdAt),
+        vnTimestamp(row.createdAt),
         row.store.name,
         row.order.customer.fullName,
         row.order.customer.email,
@@ -115,19 +113,19 @@ export class AdminReportsService {
         row.platformDiscount,
         row.total,
         row.total + row.platformDiscount,
-        isoTimestamp(row.completedAt),
-        isoTimestamp(row.cancelledAt),
+        row.completedAt && vnTimestamp(row.completedAt),
+        row.cancelledAt && vnTimestamp(row.cancelledAt),
       ]),
     );
 
     return {
-      filename: `don-hang_${isoDay(fromDate)}_${isoDay(toDate)}.csv`,
+      filename: `don-hang_${vnDay(fromDate)}_${vnDay(toDate)}.csv`,
       content,
     };
   }
 
   /**
-   * Doanh thu theo ngày UTC, cùng cách tính với biểu đồ ở trang tổng quan:
+   * Doanh thu theo ngày ở Việt Nam, cùng cách tính với biểu đồ ở trang tổng quan:
    * kiện hàng COMPLETED, doanh thu = total + platform_discount. Ngày không có
    * đơn vẫn có dòng (bằng 0); dòng cuối là tổng.
    */
@@ -149,7 +147,7 @@ export class AdminReportsService {
       }>
     >(Prisma.sql`
       SELECT
-        to_char(completed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS date,
+        to_char(completed_at AT TIME ZONE ${VN_TIME_ZONE}, 'YYYY-MM-DD') AS date,
         COUNT(*)::bigint AS order_count,
         COALESCE(SUM(total + platform_discount), 0)::bigint AS revenue,
         COALESCE(SUM(platform_discount), 0)::bigint AS platform_discount,
@@ -164,13 +162,9 @@ export class AdminReportsService {
 
     const body: Array<Array<string | number>> = [];
     const sum = { orders: 0, revenue: 0, platform: 0, shop: 0 };
-    const firstDay = Date.UTC(
-      fromDate.getUTCFullYear(),
-      fromDate.getUTCMonth(),
-      fromDate.getUTCDate(),
-    );
+    const firstDay = startOfVnDay(vnDay(fromDate)).getTime();
     for (let day = firstDay; day <= toDate.getTime(); day += DAY_MS) {
-      const key = isoDay(new Date(day));
+      const key = vnDay(new Date(day));
       const row = byDay.get(key);
       const orders = Number(row?.order_count ?? 0);
       const revenue = Number(row?.revenue ?? 0);
@@ -185,10 +179,10 @@ export class AdminReportsService {
     body.push(['Tổng', sum.orders, sum.revenue, sum.platform, sum.shop]);
 
     return {
-      filename: `doanh-thu_${isoDay(fromDate)}_${isoDay(toDate)}.csv`,
+      filename: `doanh-thu_${vnDay(fromDate)}_${vnDay(toDate)}.csv`,
       content: toCsv(
         [
-          'Ngày (UTC)',
+          'Ngày',
           'Số kiện hoàn tất',
           'Doanh thu (VND)',
           'Giảm giá sàn (VND)',

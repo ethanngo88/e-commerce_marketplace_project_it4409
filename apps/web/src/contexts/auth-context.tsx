@@ -15,7 +15,9 @@ import {
 } from "react";
 import {
   api,
+  endSession,
   getAccessToken,
+  mayHaveSession,
   onSessionExpire,
   refreshAccessToken,
   setAccessToken,
@@ -108,7 +110,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     restorePromiseRef.current ??= (async (): Promise<RestoreResult> => {
       try {
         if (!getAccessToken()) {
-          const refreshed = await refreshAccessToken();
+          const refreshed = mayHaveSession() && (await refreshAccessToken());
           if (!refreshed) {
             return { user: null, status: "unauthenticated" };
           }
@@ -180,7 +182,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Bỏ qua lỗi mạng khi đăng xuất cục bộ
     } finally {
       restoredRef.current = true;
-      setAccessToken(null);
+      endSession();
       setUser(null);
       setStatus("unauthenticated");
       clearUserData(queryClient);

@@ -26,6 +26,7 @@ Nền tảng thương mại điện tử nhiều người bán, lấy cảm hứ
 | [docker-compose.prod.yml](docker-compose.prod.yml), [deploy/](deploy/) | Triển khai production: Caddy, migration, sao lưu |
 | [docker-compose.yml](docker-compose.yml) | Hạ tầng đầy đủ 4 service: `postgres`, `redis`, `api`, `web` |
 | [docker-compose.supabase.yml](docker-compose.supabase.yml) | Bản production trên localhost, database Supabase |
+| [render.yaml](render.yaml) | Triển khai web và API lên Render, database Supabase ([hướng dẫn](docs/09_Deployment_Guide.md), mục 6.6) |
 
 ## Khởi chạy cục bộ
 

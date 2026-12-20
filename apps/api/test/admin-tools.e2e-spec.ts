@@ -601,6 +601,8 @@ describe('Admin tools API Real-DB Integration (e2e)', () => {
         });
 
       await order('ORD-A', new Date('2026-12-01T08:00:00Z'), true);
+      // Đặt 23:30 ngày 30/11, hoàn tất 00:30 ngày 01/12 giờ Việt Nam (17:30 UTC ngày 30/11).
+      await order('ORD-N', new Date('2026-11-30T16:30:00Z'), true);
       await order('ORD-B', new Date('2026-12-01T09:00:00Z'), true);
       await order('ORD-C', new Date('2026-12-03T10:00:00Z'), false);
       await order('ORD-OLD', new Date('2026-10-01T10:00:00Z'), true);
@@ -674,11 +676,11 @@ describe('Admin tools API Real-DB Integration (e2e)', () => {
           .trimEnd()
           .split('\r\n'),
       ).toEqual([
-        '"Ngày (UTC)","Số kiện hoàn tất","Doanh thu (VND)","Giảm giá sàn (VND)","Giảm giá shop (VND)"',
-        '"2026-12-01",2,460000,20000,0',
+        '"Ngày","Số kiện hoàn tất","Doanh thu (VND)","Giảm giá sàn (VND)","Giảm giá shop (VND)"',
+        '"2026-12-01",3,690000,30000,0',
         '"2026-12-02",0,0,0,0',
         '"2026-12-03",0,0,0,0',
-        '"Tổng",2,460000,20000,0',
+        '"Tổng",3,690000,30000,0',
       ]);
     });
 

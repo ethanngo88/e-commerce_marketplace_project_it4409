@@ -37,7 +37,7 @@ const RANGE_OPTIONS = [
 
 export default function AdminOverviewPage() {
   const [days, setDays] = useState<number>(30);
-  const from = isoDaysAgo(days);
+  const from = isoDaysAgo(days - 1);
   const to = isoToday();
 
   const overviewQuery = useQuery({

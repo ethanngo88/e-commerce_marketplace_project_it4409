@@ -20,7 +20,8 @@
     "prisma:generate": "prisma generate",
     "prisma:validate": "prisma validate",
     "prisma:migrate": "prisma migrate dev",
-    "prisma:seed": "prisma db seed"
+    "prisma:seed": "prisma db seed",
+    "seed:passwords": "tsx src/scripts/set-seed-passwords.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",
