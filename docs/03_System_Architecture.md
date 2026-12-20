@@ -164,11 +164,14 @@ Domain event dùng trong MVP:
 
 | Event | Phát từ | Lắng nghe | Tác dụng |
 |-------|---------|-----------|----------|
+| `seller.submitted` | Sellers | Notifications | Báo Admin có hồ sơ chờ duyệt |
 | `seller.approved`, `seller.rejected` | Sellers | Notifications | Báo cho người đăng ký |
-| `order.created` | Orders | Notifications | Báo cho từng Seller có đơn mới |
-| `seller-order.status-changed` | Orders | Notifications | Báo cho Customer |
-| `payment.succeeded` | Payments | Orders, Notifications | Order → PROCESSING; báo Customer |
+| `order.created` | Orders | Notifications | Báo cho từng Seller có đơn mới; đơn VNPay thì chờ `payment.succeeded` |
+| `seller-order.status-changed` | Orders | Notifications | Báo cho Customer; báo Seller khi khách hoặc Admin hủy, hoàn tất |
+| `payment.succeeded` | Payments | Orders, Notifications | Order → PROCESSING; báo Customer; báo từng Seller có đơn mới |
 | `payment.failed`, `payment.expired` | Payments | Orders, Notifications | Hủy đơn và hoàn kho (khi hết hạn) |
+| `payment.refund-required` | Orders | Notifications | Báo Admin có khoản cần hoàn |
+| `payment.refunded` | Payments | Notifications | Báo Customer đã hoàn tiền |
 | `product.published` | Products | Notifications | Báo mọi người theo dõi shop (đọc danh sách qua `FollowsService`, theo lô 500 người) |
 
 ## 5. Cấu trúc repository (monorepo)

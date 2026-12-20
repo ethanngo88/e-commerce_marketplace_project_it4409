@@ -1,12 +1,12 @@
 # 20 – Báo cáo kiểm thử
 
-- **Phiên bản được kiểm thử:** nhánh `fix/search-speed`, dựa trên `791a072` (bản đang chạy online). Mục 3.1 (bảng máy local), 3.2, 3.3 và các kịch bản thủ công ở mục 1 đo ở commit `a03cb91`.
+- **Phiên bản được kiểm thử:** nhánh `fix/seller-admin-notifications`, dựa trên `791a072`. Mục 3.1 (bảng máy local), 3.2, 3.3 và các kịch bản thủ công ở mục 1 đo ở commit `a03cb91`.
 - **Thời gian:** 19–20/12/2026.
 - **Kế hoạch:** [08_Testing_Plan.md](08_Testing_Plan.md). **Bảo mật:** chi tiết ở [19_T-32_Security_Review.md](19_T-32_Security_Review.md) mục 6.
 
 | Nhóm | Kết quả |
 |------|---------|
-| Chức năng | 760 ca tự động đạt, 0 ca không đạt |
+| Chức năng | 773 ca tự động đạt, 0 ca không đạt |
 | Hiệu năng | 200 người dùng đồng thời, 10.000 sản phẩm: p95 = 119 ms, không lỗi. Bão hòa ở khoảng 250 request/giây |
 | Giao diện | Bản demo online: Performance 95–100, Accessibility 100 ở 5 trang đo bằng Lighthouse; LCP của trang chủ và danh sách dưới 2 giây trên di động |
 | Bảo mật | 5 lỗi tìm thấy đã sửa trong mã nguồn (BUG-001, 002, 003, 020, 021). Rủi ro còn lại: doc 19 mục 3 và 6.3 |
@@ -15,12 +15,12 @@
 
 | Loại | Công cụ | Số ca | Đạt | Không đạt | Chưa chạy |
 |------|---------|-------|-----|-----------|-----------|
-| Unit test | Jest | 564 (58 file) | 564 | 0 | 0 |
-| Integration test | Jest, Supertest, PostgreSQL 16 | 178 (16 file) | 178 | 0 | 0 |
+| Unit test | Jest | 576 (58 file) | 576 | 0 | 0 |
+| Integration test | Jest, Supertest, PostgreSQL 16 | 179 (16 file) | 179 | 0 | 0 |
 | E2E | Playwright, Chromium | 18 (10 file) | 18 | 0 | 0 |
-| **Tổng** | | **760** | **760** | **0** | **0** |
+| **Tổng** | | **773** | **773** | **0** | **0** |
 
-E2E chạy ở commit `2279433` với Cloudinary giả lập; tải ảnh lên Cloudinary thật được thử trên bản demo (mục 1.2).
+E2E chạy với Cloudinary giả lập; tải ảnh lên Cloudinary thật được thử trên bản demo (mục 1.2).
 
 **Độ phủ** (Istanbul, gộp unit và integration, không tính mã do Prisma sinh): 94,4% dòng, 79,8% nhánh. Riêng tầng service 93,4% dòng, vượt ngưỡng 70% của NFR-11. Nếu chỉ tính unit test, tầng service đạt 76,0%; ba module `chat`, `vouchers`, `refunds` gần như chỉ được integration test phủ.
 
@@ -61,6 +61,8 @@ Cùng ngày, sau khi sửa tiếp BUG-017 đến BUG-023 và thêm cấu hình R
 
 Sau đó mã nguồn được dọn lại mà không đổi tính năng: gộp 5 đoạn đổi trạng thái kiện hàng của khách, người bán và Admin về một chỗ, chia nhỏ các file dài, bỏ khai báo, event và thư viện không dùng. Kết quả chạy lại: 564 unit (58 file), 178 integration, 18/18 E2E, 135/135 bước theo vai trò; không có lỗi nào trong log của API và web.
 
+Tối cùng ngày, sau khi sửa BUG-025, thử thêm 8 bước bấm thông báo của người bán và Admin trên trình duyệt (máy tính và điện thoại): đơn COD mới, khách hủy đơn, đơn VNPay vừa trả tiền, khoản cần hoàn, hai hồ sơ người bán chờ duyệt liên tiếp, hồ sơ được duyệt. Cả 8 bước mở đúng trang; 18/18 E2E chạy lại đều đạt.
+
 ### 1.2 Kiểm tra bản demo online ngày 20/12/2026
 
 Thử trên <https://ecommerce4409.xyz> bằng tài khoản khách hàng mẫu, khổ màn hình 375×812:
@@ -78,8 +80,10 @@ Thử trên <https://ecommerce4409.xyz> bằng tài khoản khách hàng mẫu, 
 | Mở cổng VNPay sandbox rồi hủy, quay về trang kết quả | Đạt, báo đúng lý do |
 | Đơn VNPay không trả tiền | Đạt, tự hủy và ghi "Hết hạn" sau 15 phút |
 | IPN không có chữ ký | Bị từ chối, mã 97 |
-| Thanh toán VNPay thành công, IPN thật từ VNPay | Chưa thử; IPN cần khai báo địa chỉ trong trang quản trị VNPay |
-| Seller, Admin trên tên miền thật | Chưa thử; đã thử cùng mã nguồn ở máy kiểm thử (mục 1.1) |
+| Thanh toán VNPay thành công bằng thẻ thử | Đạt: đơn 309.000đ ghi nhận đã trả tiền lúc 19:49 qua trang kết quả |
+| Người bán xử lý đơn COD và đơn VNPay tới khi hoàn tất | Đạt |
+| IPN thật từ VNPay | Chưa nhận được; cần khai báo địa chỉ trong trang quản trị VNPay |
+| Trang quản trị trên tên miền thật | Chưa thử; đã thử cùng mã nguồn ở máy kiểm thử (mục 1.1) |
 
 ## 2. Kiểm thử hiệu năng và chịu tải
 
@@ -226,6 +230,7 @@ axe quét 37 trang ở hai khổ màn hình theo WCAG 2.2 mức A và AA. Trư�
 | BUG-022 | Khách chưa đăng nhập mở trang nào cũng gọi `/auth/refresh` và nhận lỗi 401 | Thấp | Đọc log | Đã sửa, `fix(web)` |
 | BUG-023 | Mỗi lượt mở `/products` ghi một lỗi `Date.now()` kèm stack trace vào log của web (trang vẫn chạy đúng) | Thấp | Đọc log | Đã sửa, `fix(web)` |
 | BUG-024 | Sau khi sửa BUG-012, tìm kiếm tốn gấp đôi thời gian ở database: p95 từ 54 ms lên 438 ms với 100 người dùng | Trung bình | Đo lại hiệu năng | Đã sửa, `perf(search)` |
+| BUG-025 | Admin không nhận được thông báo nào. Người bán không được báo khi khách hủy hay nhận hàng, nhưng lại được báo "đơn mới" khi khách chưa trả tiền VNPay và đơn chưa có trong danh sách | Trung bình | Người dùng báo, đối chiếu database | Đã sửa, `fix(notifications)` |
 
 ## 5. Triển khai và sao lưu
 

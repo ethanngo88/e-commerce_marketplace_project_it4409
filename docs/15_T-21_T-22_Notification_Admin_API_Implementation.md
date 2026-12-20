@@ -27,6 +27,8 @@
 | `PAYMENT_FAILED` | `payment.failed` | Payments (M4 – T-19) | Orders, Notifications | `PAYMENT_FAILED` |
 | `PAYMENT_EXPIRED` | `payment.expired` | Payments (M4 – T-19) | Orders, Notifications | `PAYMENT_FAILED` (`expired: true`) |
 
+Bảng trên là lúc làm T-21. Danh sách hiện tại, gồm thông báo cho Admin và cho người bán khi khách hủy đơn, ở doc 03 mục 4 và doc 05 mục 13.
+
 Hai event `review.*` đã bỏ ngày 20/12/2026 vì không có nơi nào lắng nghe: rating được tính lại ngay trong transaction ghi đánh giá.
 
 ```mermaid

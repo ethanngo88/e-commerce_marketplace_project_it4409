@@ -551,19 +551,25 @@ Tên người đánh giá được che bớt khi hiển thị công khai.
 | PATCH | `/api/notifications/:id/read` | Đánh dấu đã đọc | User | – | 200 `Notification` | 404 `NOTIFICATION_NOT_FOUND` |
 | PATCH | `/api/notifications/read-all` | Đánh dấu tất cả đã đọc | User | – | 200 `{ updated }` | – |
 
-Giá trị `type`: `SELLER_APPROVED`, `SELLER_REJECTED`, `ORDER_NEW`, `ORDER_STATUS_CHANGED`, `PAYMENT_SUCCEEDED`, `PAYMENT_FAILED`, `PAYMENT_REFUNDED`, `STORE_NEW_PRODUCT`, `SYSTEM_ANNOUNCEMENT`.
+Giá trị `type`: `SELLER_APPROVED`, `SELLER_REJECTED`, `ORDER_NEW`, `SELLER_ORDER_UPDATED`, `ORDER_STATUS_CHANGED`, `PAYMENT_SUCCEEDED`, `PAYMENT_FAILED`, `PAYMENT_REFUNDED`, `STORE_NEW_PRODUCT`, `SYSTEM_ANNOUNCEMENT`, `ADMIN_SELLER_PENDING`, `ADMIN_REFUND_REQUIRED`.
 
 Trang mà frontend mở khi bấm vào thông báo, và các trường của `data` được dùng:
 
 | `type` | Trang mở ra | Trường trong `data` |
 |--------|-------------|---------------------|
-| `ORDER_NEW` | `/seller/orders/:sellerOrderId` | `sellerOrderId` |
+| `ORDER_NEW`, `SELLER_ORDER_UPDATED` | `/seller/orders/:sellerOrderId` | `sellerOrderId` |
 | `ORDER_STATUS_CHANGED` | `/orders/:orderId`, cuộn tới đúng kiện hàng | `orderId`, `sellerOrderId` |
 | `PAYMENT_SUCCEEDED`, `PAYMENT_FAILED`, `PAYMENT_REFUNDED` | `/orders/:orderId` | `orderId` |
 | `SELLER_APPROVED` | `/seller` | – |
 | `SELLER_REJECTED` | `/seller/register` | – |
 | `STORE_NEW_PRODUCT` | `/products/:productSlug` | `productSlug` |
 | `SYSTEM_ANNOUNCEMENT` | `link` nếu Admin có nhập | `link` |
+| `ADMIN_SELLER_PENDING` | `/admin/sellers?q=:storeName` | `storeName` |
+| `ADMIN_REFUND_REQUIRED` | `/admin/payments?q=:orderCode` | `orderCode` |
+
+`ORDER_NEW` của đơn COD gửi ngay khi đặt. Đơn VNPay chỉ gửi sau khi khách trả tiền xong, vì trước đó Seller chưa thấy đơn trong danh sách và chưa được xác nhận. `SELLER_ORDER_UPDATED` gửi khi khách hoặc Admin hủy hay hoàn tất kiện hàng; Seller tự đổi trạng thái thì không gửi.
+
+Hai loại `ADMIN_*` gửi cho mọi tài khoản ADMIN đang ACTIVE: khi có hồ sơ người bán mới hoặc gửi lại sau khi bị từ chối, và khi phát sinh khoản tiền online phải trả lại cho khách.
 
 `STORE_NEW_PRODUCT` gửi cho mọi người theo dõi khi Seller đăng bán (ACTIVE) một sản phẩm lần đầu; ẩn rồi đăng bán lại không gửi nữa. `data`: `{ productId, productSlug, storeId, storeSlug }`, frontend bấm vào thì mở `/products/:productSlug`.
 
@@ -610,7 +616,7 @@ Gỡ cấm đưa sản phẩm về HIDDEN để Seller tự bật lại.
 | GET | `/api/admin/orders/:id` | Chi tiết đơn, gồm mọi seller order và payment | – | 200 `Order` | 404 `ORDER_NOT_FOUND` |
 | POST | `/api/admin/seller-orders/:id/cancel` | Hủy một seller order (PENDING hoặc CONFIRMED) | `reason` | 200 `SellerOrder` | 404 `ORDER_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION`, `ORDER_NOT_PAID` |
 | POST | `/api/admin/seller-orders/:id/complete` | Hoàn tất thay khách (DELIVERED → COMPLETED) | – | 200 `SellerOrder` | 409 `INVALID_STATUS_TRANSITION` |
-| GET | `/api/admin/payments` | Danh sách thanh toán | Query: `status?`, `page`, `limit` | 200 danh sách + `meta`; mỗi phần tử có `refundableAmount` (tổng phải trả lại khách), `refundedAmount`, `outstandingAmount` (còn phải hoàn) và `refunds[]` mới nhất trước | – |
+| GET | `/api/admin/payments` | Danh sách thanh toán | Query: `q?` (mã đơn hàng), `status?`, `page`, `limit` | 200 danh sách + `meta`; mỗi phần tử có `refundableAmount` (tổng phải trả lại khách), `refundedAmount`, `outstandingAmount` (còn phải hoàn) và `refunds[]` mới nhất trước | – |
 | POST | `/api/admin/payments/:id/refund/vnpay` | Hoàn phần còn thiếu qua API refund của VNPay | `note?` | 200 `Payment`, kể cả khi VNPay từ chối hoặc chưa rõ kết quả: xem `refunds[0].status` và `message` | 404 `PAYMENT_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION`, `PAYMENT_METHOD_NOT_ONLINE`, `REFUND_IN_PROGRESS`; 503 `SERVICE_UNAVAILABLE` (chưa cấu hình VNPay) |
 | PATCH | `/api/admin/payments/:id/refund` | Xác nhận đã tự chuyển khoản phần còn thiếu | `note?` | 200 `Payment` | 404 `PAYMENT_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION`, `REFUND_IN_PROGRESS` |
 | PATCH | `/api/admin/payments/:id/refunds/:refundId` | Kết luận một yêu cầu hoàn VNPay còn PENDING sau khi tra cứu trên cổng VNPay. Chỉ dùng được sau khi gửi 30 giây | `succeeded`, `note?` | 200 `Payment` | 404 `REFUND_NOT_FOUND`; 409 `INVALID_STATUS_TRANSITION`, `REFUND_IN_PROGRESS` |
